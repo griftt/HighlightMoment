@@ -1,0 +1,68 @@
+/* 
+  Localizable.strings (Chinese - Simplified)
+  HighlightMoment
+*/
+
+// 通用
+"app_name" = "Highlight Moment";
+"ok" = "确定";
+"cancel" = "取消";
+"close" = "关闭";
+"done" = "完成";
+"error" = "错误";
+"warning" = "警告";
+"loading" = "加载中...";
+
+// 主页
+"home_title" = "Highlight Moment";
+"home_subtitle" = "AI 智能识别进球瞬间";
+"home_start_task" = "开始新任务";
+"home_workspace" = "工作台";
+"home_gallery" = "精彩库";
+"home_settings" = "系统配置";
+"home_ai_engine" = "AI 引擎";
+"home_version" = "版本";
+"home_ready" = "Ready";
+
+// 视频选择
+"select_video" = "选择视频";
+"select_video_hint" = "点击选择要分析的篮球视频";
+"video_selected" = "已选择视频";
+"no_video_selected" = "还没有选择视频";
+
+// 视频分析
+"analyzing" = "分析中";
+"analyzing_video" = "正在分析视频...";
+"analysis_complete" = "分析完成";
+"analysis_failed" = "分析失败";
+"found_highlights" = "发现 %d 个精彩瞬间";
+"no_highlights_found" = "未发现精彩瞬间";
+
+// 视频剪辑
+"clipping" = "剪辑中";
+"clipping_video" = "正在剪辑视频...";
+"clip_complete" = "剪辑完成";
+"clip_failed" = "剪辑失败";
+"exporting_clip" = "正在导出第 %d 个剪辑...";
+
+// 精彩库
+"gallery_title" = "精彩时刻";
+"no_clips" = "还没有生成集锦";
+"video_playback" = "回放";
+
+// 设置
+"settings_title" = "设置";
+"language" = "语言";
+"about" = "关于";
+"clear_cache" = "清除缓存";
+"clear_all_clips" = "清除所有集锦";
+
+// 错误消息
+"error_video_load" = "无法加载视频";
+"error_video_format" = "不支持的视频格式";
+"error_export_failed" = "导出失败";
+"error_no_permission" = "没有访问权限";
+
+// 进度提示
+"progress_analyzing" = "分析进度: %.0f%%";
+"progress_exporting" = "导出进度: %.0f%%";

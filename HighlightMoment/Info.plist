@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>需要访问相册以选择篮球视频进行进球检测</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>需要保存检测到的进球片段到相册</string>
+	<key>NSCameraUsageDescription</key>
+	<string>需要访问相机以录制篮球视频</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>需要访问媒体库以选择视频文件</string>
+</dict>
+</plist>

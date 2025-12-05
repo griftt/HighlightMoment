@@ -1,0 +1,226 @@
+//
+//  VideoAnalysisService.swift
+//  HighlightMoment
+//
+//  Created by grifft wu on 2025/11/29.
+//
+
+//
+//  VideoAnalysisService.swift
+//  HighlightMoment
+//
+//  Created by grifft wu on 2025/11/29.
+//
+
+import Foundation
+import AVFoundation
+import Vision
+import CoreML
+
+/// 视频分析主服务
+/// 职责：协调读取视频流、调用推理、处理业务逻辑、触发剪辑
+class VideoAnalysisService: NSObject {
+    
+    // MARK: - 回调接口 (全部在 Main Thread 触发)
+    
+    /// 日志输出
+    var onLog: ((String) -> Void)?
+    /// 进度更新 (0.0 ~ 1.0)
+    var onProgress: ((Double) -> Void)?
+    /// 产生了一个进球视频文件 (返回文件URL)
+    var onGoalClipCreated: ((URL) -> Void)?
+    /// 全部流程结束
+    var onCompletion: (() -> Void)?
+    /// 发生错误
+    var onError: ((String) -> Void)?
+    
+    // MARK: - 内部子服务
+    
+    private let inferenceService: InferenceService           // 视觉识别
+    private let logicService: BasketballLogicService         // 篮球逻辑
+    private let clipService: VideoClipService                // 视频剪辑
+    
+    // MARK: - 状态管理
+    
+    private let config: DetectorConfig
+    private var isRunning = false
+    private var shotCount = 0
+    private let exportGroup = DispatchGroup() // 用于等待所有剪辑任务完成
+    
+    // MARK: - 初始化
+    
+    init(config: DetectorConfig, model: MLModel) {
+        self.config = config
+        self.inferenceService = InferenceService(model: model)
+        self.logicService = BasketballLogicService(config: config)
+        self.clipService = VideoClipService()
+        super.init()
+    }
+    
+    // MARK: - 公共方法
+    
+    /// 停止当前任务
+    func stop() {
+        self.isRunning = false
+    }
+    
+    /// 开始分析视频
+    func start(videoURL: URL) {
+        guard !isRunning else { return }
+        self.isRunning = true
+        self.shotCount = 0
+        
+        notifyLog("🎬 [分析服务] 任务启动: \(videoURL.lastPathComponent)")
+        
+        // 关键优化：切换到高优先级的后台线程执行分析，避免卡顿 UI
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            self.runAnalysisLoop(videoURL: videoURL)
+        }
+    }
+    
+    // MARK: - 私有核心逻辑
+    
+    private func runAnalysisLoop(videoURL: URL) {
+        let asset = AVAsset(url: videoURL)
+        
+        // 1. 准备读取器
+        guard let reader = try? AVAssetReader(asset: asset),
+              let track = asset.tracks(withMediaType: .video).first else {
+            notifyError("❌ 无法读取视频流或轨道为空")
+            return
+        }
+        
+        // 获取视频正确方向 (解决竖屏/横屏识别问题)
+        let orientation = getOrientation(from: track)
+        
+        let outputSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        let readerOutput = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
+        reader.add(readerOutput)
+        
+        if !reader.startReading() {
+            notifyError("❌ 读取器启动失败: \(String(describing: reader.error))")
+            return
+        }
+        
+        var frameIndex = 0
+        let totalDuration = asset.duration.seconds > 0 ? asset.duration.seconds : 1.0
+        
+        // 2. 逐帧循环
+        while let sampleBuffer = readerOutput.copyNextSampleBuffer() {
+            if !isRunning { break }
+            
+            // 内存优化：使用 autoreleasepool 确保每帧处理完后内存及时释放
+            autoreleasepool {
+                guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+                let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                
+                // A. 跳帧策略：如果已经校准过篮筐位置，则按配置跳帧（提高性能）
+                if logicService.isCalibrated && frameIndex % config.frameSkip != 0 {
+                    frameIndex += 1
+                    return // continue current loop
+                }
+                
+                // B. 推理服务 (Vision)
+                let observations = inferenceService.performInference(
+                    pixelBuffer: pixelBuffer,
+                    orientation: orientation
+                )
+                
+                // C. 逻辑服务 (Logic)
+                if let event = logicService.processFrame(observations: observations, timestamp: timestamp) {
+                    handleEvent(event, videoURL: videoURL)
+                }
+                
+                // D. 进度汇报 (每30帧汇报一次，减少主线程压力)
+                if frameIndex % 30 == 0 {
+                    notifyProgress(timestamp / totalDuration)
+                }
+                frameIndex += 1
+            }
+        }
+        
+        // 3. 收尾
+        if isRunning {
+            notifyLog("⏳ 视频扫描结束，正在等待剪辑队列完成...")
+            // 设置超时时间，避免无限等待
+            let result = exportGroup.wait(timeout: .now() + 60) // 最多等待60秒
+            if result == .timedOut {
+                notifyLog("⚠️ 剪辑队列超时，可能有部分剪辑未完成")
+            }
+            notifyLog("✅ 分析任务全部完成")
+            notifyProgress(1.0)
+            
+            DispatchQueue.main.async { [weak self] in
+                self?.onCompletion?()
+            }
+        } else {
+            notifyLog("🛑 任务被手动停止")
+        }
+        
+        isRunning = false
+    }
+    
+    // MARK: - 事件分发
+    
+    private func handleEvent(_ event: AnalysisEvent, videoURL: URL) {
+        switch event {
+        case .calibrating(let current, let target):
+            if current % 10 == 0 { // 减少日志频次
+                notifyLog("🟢 正在校准篮筐... \(current)/\(target)")
+            }
+            
+        case .calibrated(let box):
+            notifyLog("✅ 篮筐位置锁定: \(box)")
+            
+        case .goalDetected(let timestamp):
+            self.shotCount += 1
+            notifyLog("🏀 [进球检测] 时间: \(String(format: "%.2f", timestamp))s")
+            
+            // 剪辑流程：异步导出
+            exportGroup.enter()
+            clipService.exportClip(from: videoURL, at: timestamp, index: shotCount) { [weak self] exportedURL, error in
+                if let url = exportedURL {
+                    // 剪辑完成，通知 UI
+                    DispatchQueue.main.async {
+                        self?.notifyLog("✅ [剪辑完成] 生成文件: \(url.lastPathComponent)")
+                        self?.onGoalClipCreated?(url)
+                    }
+                } else {
+                    // 剪辑失败，记录日志
+                    DispatchQueue.main.async {
+                        self?.notifyLog("❌ [剪辑失败] 时间: \(String(format: "%.2f", timestamp))s - \(error ?? "未知错误")")
+                    }
+                }
+                self?.exportGroup.leave()
+            }
+        }
+    }
+    
+    // MARK: - 辅助 Helper (线程安全封装)
+    
+    private func notifyLog(_ msg: String) {
+        DispatchQueue.main.async { self.onLog?(msg) }
+    }
+    
+    private func notifyError(_ msg: String) {
+        DispatchQueue.main.async {
+            self.onLog?(msg)
+            self.onError?(msg)
+        }
+    }
+    
+    private func notifyProgress(_ value: Double) {
+        DispatchQueue.main.async { self.onProgress?(value) }
+    }
+    
+    /// 获取视频正确的方向
+    private func getOrientation(from track: AVAssetTrack) -> CGImagePropertyOrientation {
+        let t = track.preferredTransform
+        if t.a == 0 && t.b == 1.0 && t.c == -1.0 { return .right }
+        if t.a == 0 && t.b == -1.0 && t.c == 1.0 { return .left }
+        if t.a == 1.0 && t.b == 0 && t.c == 0 { return .up }
+        if t.a == -1.0 && t.b == 0 && t.c == 0 { return .down }
+        return .up
+    }
+}
