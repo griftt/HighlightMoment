@@ -29,9 +29,32 @@
 		D50EED7C2ED99C3C00DCEE98 /* HighlightMomentUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HighlightMomentUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		D50EEDBD2ED9F55900DCEE98 /* Exceptions for "HighlightMoment" folder in "HighlightMomentTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Resources/merge.mp4,
+			);
+			target = D50EED712ED99C3C00DCEE98 /* HighlightMomentTests */;
+		};
+		D51F81BC2EDAEEA70012B2FF /* Exceptions for "HighlightMoment" folder in "HighlightMoment" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				Resources/merge.mp4,
+				Untitled.py,
+			);
+			target = D50EED602ED99C3B00DCEE98 /* HighlightMoment */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		D50EED632ED99C3B00DCEE98 /* HighlightMoment */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				D51F81BC2EDAEEA70012B2FF /* Exceptions for "HighlightMoment" folder in "HighlightMoment" target */,
+				D50EEDBD2ED9F55900DCEE98 /* Exceptions for "HighlightMoment" folder in "HighlightMomentTests" target */,
+			);
 			path = HighlightMoment;
 			sourceTree = "<group>";
 		};
@@ -192,6 +215,7 @@
 			knownRegions = (
 				en,
 				Base,
+				"zh-Hans",
 			);
 			mainGroup = D50EED582ED99C3B00DCEE98;
 			minimizedProjectReferenceProxies = 1;
@@ -389,9 +413,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = HighlightMoment/HighlightMoment.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"HighlightMoment/Preview Content\"";
+				DEVELOPMENT_TEAM = TC6DL8N6MU;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -426,9 +452,11 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = HighlightMoment/HighlightMoment.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"HighlightMoment/Preview Content\"";
+				DEVELOPMENT_TEAM = TC6DL8N6MU;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;

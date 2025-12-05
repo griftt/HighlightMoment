@@ -1,0 +1,68 @@
+/* 
+  Localizable.strings (English)
+  HighlightMoment
+*/
+
+// Common
+"app_name" = "Highlight Moment";
+"ok" = "OK";
+"cancel" = "Cancel";
+"close" = "Close";
+"done" = "Done";
+"error" = "Error";
+"warning" = "Warning";
+"loading" = "Loading...";
+
+// Home
+"home_title" = "Highlight Moment";
+"home_subtitle" = "AI-Powered Basketball Highlight Detection";
+"home_start_task" = "Start New Task";
+"home_workspace" = "Workspace";
+"home_gallery" = "Gallery";
+"home_settings" = "Settings";
+"home_ai_engine" = "AI Engine";
+"home_version" = "Version";
+"home_ready" = "Ready";
+
+// Video Selection
+"select_video" = "Select Video";
+"select_video_hint" = "Tap to select a basketball video to analyze";
+"video_selected" = "Video Selected";
+"no_video_selected" = "No Video Selected";
+
+// Video Analysis
+"analyzing" = "Analyzing";
+"analyzing_video" = "Analyzing video...";
+"analysis_complete" = "Analysis Complete";
+"analysis_failed" = "Analysis Failed";
+"found_highlights" = "Found %d highlights";
+"no_highlights_found" = "No highlights found";
+
+// Video Clipping
+"clipping" = "Clipping";
+"clipping_video" = "Clipping video...";
+"clip_complete" = "Clip Complete";
+"clip_failed" = "Clip Failed";
+"exporting_clip" = "Exporting clip %d...";
+
+// Gallery
+"gallery_title" = "Highlight Moments";
+"no_clips" = "No clips generated yet";
+"video_playback" = "Playback";
+
+// Settings
+"settings_title" = "Settings";
+"language" = "Language";
+"about" = "About";
+"clear_cache" = "Clear Cache";
+"clear_all_clips" = "Clear All Clips";
+
+// Error Messages
+"error_video_load" = "Failed to load video";
+"error_video_format" = "Unsupported video format";
+"error_export_failed" = "Export failed";
+"error_no_permission" = "No permission";
+
+// Progress
+"progress_analyzing" = "Analyzing: %.0f%%";
+"progress_exporting" = "Exporting: %.0f%%";
