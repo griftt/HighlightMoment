@@ -1,0 +1,71 @@
+name: highlight_moment_flutter
+description: "篮球进球检测与自动剪辑 - Flutter 跨平台版本"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+    
+  # UI 组件
+  cupertino_icons: ^1.0.6
+  
+  # ONNX 推理引擎
+  onnxruntime: ^1.4.1
+  
+  # 视频处理
+  video_player: ^2.8.2
+  ffmpeg_kit_flutter_new: ^4.1.0  # 替代已停止维护的 ffmpeg_kit_flutter
+  
+  # 相机和媒体
+  camera: ^0.10.5+9
+  photo_manager: ^3.0.0
+  image_picker: ^1.0.7
+  
+  # 图像处理
+  image: ^4.1.7
+  
+  # 文件和路径
+  path_provider: ^2.1.2
+  path: ^1.8.3
+  share_plus: ^7.2.2
+  
+  # 状态管理
+  provider: ^6.1.1
+  
+  # 本地存储
+  shared_preferences: ^2.2.2
+  
+  # 权限管理
+  permission_handler: ^11.2.0
+  
+  # 工具类
+  collection: ^1.18.0
+  intl: ^0.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.1
+  flutter_launcher_icons: ^0.13.1
+
+flutter:
+  uses-material-design: true
+  
+  assets:
+    - assets/models/
+    
+  # 使用系统默认字体
+
+# 应用图标配置
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/app_icon.png"  # 替换为你的图标路径
+  # image_path_android: "assets/icon/android_icon.png"  # Android 单独图标
+  # image_path_ios: "assets/icon/ios_icon.png"          # iOS 单独图标
+  adaptive_icon_background: "#FF6B35"  # Android 自适应图标背景色
+  adaptive_icon_foreground: "assets/icon/app_icon.png"

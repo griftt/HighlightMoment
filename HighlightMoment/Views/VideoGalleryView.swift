@@ -7,7 +7,7 @@
 
 import SwiftUI
 import AVKit
-import UIKit
+
 
 struct VideoGalleryView: View {
     @StateObject private var manager = ClipManager.shared

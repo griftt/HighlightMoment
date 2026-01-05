@@ -7,7 +7,7 @@
 
 // Models/AnalysisEvent.swift
 import Foundation
-
+import UIKit
 //enum AnalysisEvent {
 //    case calibrating(currentSamples: Int, targetSamples: Int)
 //    case calibrated(box: CGRect)
