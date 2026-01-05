@@ -1,0 +1,304 @@
+/// 篮球进球检测逻辑服务
+/// 移植自 iOS 版本的 BasketballLogicService
+/// 
+/// 核心算法：
+/// 1. 校准阶段: 锁定篮筐位置(30帧样本)
+/// 2. 检测逻辑: 篮球ID(0)/篮筐ID(1)双类别检测
+/// 3. 进球判定: 高位→进框轨迹+2.5秒时间窗
+/// 4. 自动剪辑: 进球前4秒+后2秒片段
+
+import 'dart:async';
+import 'dart:ui';
+import '../models/detection_models.dart';
+
+/// 进球检测服务
+class GoalDetectionService {
+  /// 配置参数
+  final DetectorConfig config;
+  
+  /// 校准状态
+  CalibrationState _calibrationState = CalibrationState.notStarted;
+  
+  /// 校准样本
+  final List<Rect> _rimSamples = [];
+  
+  /// 锁定的篮筐位置
+  Rect? _lockedRimBox;
+  
+  /// 高线（篮筐上边界，用于判断篮球是否在上方）
+  double? _highLine;
+  
+  /// 进球区域（篮筐下方的判定区域）
+  Rect? _goalZone;
+  
+  /// 上次篮球与篮筐交互时间
+  double _lastInteractionTime = -10.0;
+  
+  /// 上次进球时间（用于冷却）
+  double _lastGoalTime = -10.0;
+  
+  /// 篮球轨迹历史
+  final List<_BallTrackPoint> _ballTrack = [];
+  
+  /// 检测到的进球事件
+  final List<GoalEvent> _goalEvents = [];
+  
+  /// 进球事件流
+  final StreamController<GoalEvent> _goalStreamController = 
+      StreamController<GoalEvent>.broadcast();
+  
+  /// 日志流
+  final StreamController<String> _logStreamController = 
+      StreamController<String>.broadcast();
+  
+  /// 校准完成回调
+  void Function(Rect rimBox)? onCalibrationComplete;
+  
+  /// 获取进球事件流
+  Stream<GoalEvent> get goalStream => _goalStreamController.stream;
+  
+  /// 获取日志流
+  Stream<String> get logStream => _logStreamController.stream;
+  
+  /// 获取所有检测到的进球
+  List<GoalEvent> get goalEvents => List.unmodifiable(_goalEvents);
+  
+  /// 校准状态
+  CalibrationState get calibrationState => _calibrationState;
+  
+  /// 是否已校准
+  bool get isCalibrated => _calibrationState == CalibrationState.completed;
+  
+  /// 锁定的篮筐位置
+  Rect? get lockedRimBox => _lockedRimBox;
+  
+  /// 校准所需样本数
+  static const int calibrationSamplesNeeded = 30;
+  
+  /// 轨迹历史最大长度
+  static const int maxTrackLength = 60;
+  
+  GoalDetectionService({required this.config});
+  
+  /// 处理单帧检测结果
+  void processFrame(FrameDetection frameDetection) {
+    final rim = frameDetection.rim;
+    final ball = frameDetection.ball;
+    
+    // 1. 校准阶段
+    if (!isCalibrated) {
+      _processCalibration(rim, frameDetection.timestamp);
+      return;
+    }
+    
+    // 2. 进球检测阶段
+    _processGoalDetection(ball, rim, frameDetection.timestamp, frameDetection.frameIndex);
+  }
+  
+  /// 处理校准
+  void _processCalibration(Detection? rim, double timestamp) {
+    if (rim == null) {
+      _log('⏳ 校准中: 等待检测篮筐...');
+      return;
+    }
+    
+    _calibrationState = CalibrationState.inProgress;
+    _rimSamples.add(rim.boundingBox);
+    
+    final progress = _rimSamples.length / calibrationSamplesNeeded;
+    _log('📐 校准进度: ${_rimSamples.length}/$calibrationSamplesNeeded (${(progress * 100).toStringAsFixed(0)}%)');
+    
+    // 收集足够样本后完成校准
+    if (_rimSamples.length >= calibrationSamplesNeeded) {
+      _completeCalibration();
+    }
+  }
+  
+  /// 完成校准
+  void _completeCalibration() {
+    if (_rimSamples.isEmpty) return;
+    
+    // 计算平均位置
+    double sumLeft = 0, sumTop = 0, sumRight = 0, sumBottom = 0;
+    
+    for (final box in _rimSamples) {
+      sumLeft += box.left;
+      sumTop += box.top;
+      sumRight += box.right;
+      sumBottom += box.bottom;
+    }
+    
+    final count = _rimSamples.length;
+    _lockedRimBox = Rect.fromLTRB(
+      sumLeft / count,
+      sumTop / count,
+      sumRight / count,
+      sumBottom / count,
+    );
+    
+    // 计算高线（篮筐底部边界）
+    _highLine = _lockedRimBox!.bottom;
+    
+    // 计算进球区域（篮筐下方15%高度的区域）
+    const double goalOffset = 0.15;
+    _goalZone = Rect.fromLTRB(
+      _lockedRimBox!.left - 0.05,
+      _lockedRimBox!.top - goalOffset,
+      _lockedRimBox!.right + 0.05,
+      _lockedRimBox!.top,
+    );
+    
+    _calibrationState = CalibrationState.completed;
+    
+    _log('✅ 校准完成!');
+    _log('   篮筐位置: ${_lockedRimBox!.left.toStringAsFixed(2)}, ${_lockedRimBox!.top.toStringAsFixed(2)}, ${_lockedRimBox!.right.toStringAsFixed(2)}, ${_lockedRimBox!.bottom.toStringAsFixed(2)}');
+    _log('   高线 Y: ${_highLine!.toStringAsFixed(2)}');
+    _log('   进球区域: ${_goalZone!.top.toStringAsFixed(2)} - ${_goalZone!.bottom.toStringAsFixed(2)}');
+    
+    onCalibrationComplete?.call(_lockedRimBox!);
+  }
+  
+  /// 处理进球检测
+  void _processGoalDetection(
+    Detection? ball,
+    Detection? rim,
+    double timestamp,
+    int frameIndex,
+  ) {
+    // 检查冷却时间
+    final timeSinceLastGoal = timestamp - _lastGoalTime;
+    if (timeSinceLastGoal < config.goalCooldown) {
+      return;
+    }
+    
+    // 更新篮球轨迹
+    if (ball != null) {
+      _updateBallTrack(ball, timestamp);
+      
+      // 判断1: 篮球是否在篮筐上方或接触篮筐
+      final ballCenter = ball.center;
+      if (_highLine != null && _lockedRimBox != null) {
+        // 篮球在高线下方或篮筐包含篮球中心
+        if (ballCenter.dy > _highLine! || _lockedRimBox!.contains(ballCenter)) {
+          _lastInteractionTime = timestamp;
+          if (config.debugMode) {
+            _log('🟠 篮球与篮筐交互: Y=${ballCenter.dy.toStringAsFixed(2)}, highLine=${_highLine!.toStringAsFixed(2)}');
+          }
+        }
+      }
+    }
+    
+    // 判断2: 检测是否进球
+    if (ball != null && _checkGoalByZone(ball, timestamp)) {
+      final goalEvent = GoalEvent(
+        timestamp: timestamp,
+        frameIndex: frameIndex,
+        confidence: ball.confidence,
+      );
+      
+      _goalEvents.add(goalEvent);
+      _goalStreamController.add(goalEvent);
+      _lastGoalTime = timestamp;
+      
+      _log('🏀 进球! 时间: ${timestamp.toStringAsFixed(2)}s');
+      
+      // 清空轨迹
+      _ballTrack.clear();
+      _lastInteractionTime = -10.0;
+    }
+  }
+  
+  /// 更新篮球轨迹
+  void _updateBallTrack(Detection ball, double timestamp) {
+    _ballTrack.add(_BallTrackPoint(
+      position: ball.center,
+      timestamp: timestamp,
+      bottomY: ball.bottomY,
+    ));
+    
+    // 限制轨迹长度
+    while (_ballTrack.length > maxTrackLength) {
+      _ballTrack.removeAt(0);
+    }
+  }
+  
+  /// 检测是否进球（基于区域判定法）
+  bool _checkGoalByZone(Detection ball, double timestamp) {
+    if (_lockedRimBox == null || _highLine == null || _goalZone == null) {
+      return false;
+    }
+    
+    final ballCenter = ball.center;
+    
+    // 判断1: 篮球必须在进球区域内
+    final ballInGoalZone = _goalZone!.contains(ballCenter);
+    
+    if (!ballInGoalZone) {
+      return false;
+    }
+    
+    // 判断2: 必须在时间窗口内曾与篮筐交互
+    final timeDiff = timestamp - _lastInteractionTime;
+    final inTimeWindow = timeDiff > 0.05 && timeDiff < config.shotWindow;
+    
+    if (inTimeWindow) {
+      if (config.debugMode) {
+        _log('✅ 进球条件满足: 篮球在进球区 + 时间窗口=${timeDiff.toStringAsFixed(2)}s');
+      }
+      return true;
+    }
+    
+    return false;
+  }
+  
+
+  
+  /// 重置状态
+  void reset() {
+    _calibrationState = CalibrationState.notStarted;
+    _rimSamples.clear();
+    _lockedRimBox = null;
+    _highLine = null;
+    _goalZone = null;
+    _ballTrack.clear();
+    _lastInteractionTime = -10.0;
+    _lastGoalTime = -10.0;
+    _goalEvents.clear();
+    
+    _log('🔄 检测服务已重置');
+  }
+  
+  /// 记录日志
+  void _log(String message) {
+    if (config.debugMode) {
+      print('[GoalDetection] $message');
+    }
+    _logStreamController.add(message);
+  }
+  
+  /// 释放资源
+  void dispose() {
+    _goalStreamController.close();
+    _logStreamController.close();
+  }
+}
+
+/// 校准状态
+enum CalibrationState {
+  notStarted,
+  inProgress,
+  completed,
+}
+
+/// 篮球轨迹点
+class _BallTrackPoint {
+  final Offset position;
+  final double timestamp;
+  final double bottomY;
+  
+  _BallTrackPoint({
+    required this.position,
+    required this.timestamp,
+    required this.bottomY,
+  });
+}

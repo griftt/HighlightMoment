@@ -1,0 +1,114 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- 1. 背景主渐变 -->
+    <linearGradient id="bgGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#FFFFFF;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#E3E8F0;stop-opacity:1" />
+    </linearGradient>
+
+    <!-- 2. 科技网格 -->
+    <pattern id="gridPattern" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#1E3A8A" stroke-width="1" opacity="0.05"/>
+    </pattern>
+
+    <!-- 3. 扫描区域填充 -->
+    <linearGradient id="scanFillGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#FF6B35;stop-opacity:0.15" />
+      <stop offset="100%" style="stop-color:#FF6B35;stop-opacity:0.0" />
+    </linearGradient>
+
+    <!-- 4. 主轨迹渐变 (彗星尾迹) -->
+    <linearGradient id="pathGradient" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#FFAB91;stop-opacity:0.4" />
+      <stop offset="100%" style="stop-color:#FF4500;stop-opacity:1" />
+    </linearGradient>
+
+    <!-- 5. 靶心渐变 -->
+    <linearGradient id="targetGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1E3A8A;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#0F2354;stop-opacity:1" />
+    </linearGradient>
+
+    <!-- 6. 篮球渐变 (调整高光以适配侧视图) -->
+    <radialGradient id="ballGradient" cx="40%" cy="30%" r="70%">
+      <stop offset="0%" style="stop-color:#FF9F68;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#FF5510;stop-opacity:1" />
+    </radialGradient>
+
+    <!-- 7. 篮球光晕 -->
+    <filter id="ballGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur"/>
+      <feFlood flood-color="#FF6B35" flood-opacity="0.6" result="color"/>
+      <feComposite in="color" in2="blur" operator="in" result="coloredBlur"/>
+      <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- === 1. 背景层 === -->
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#bgGradient)" />
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#gridPattern)" />
+  
+  <!-- 装饰性大圆环 (位置微调以适配放大的主体) -->
+  <circle cx="200" cy="900" r="300" fill="none" stroke="#1E3A8A" stroke-width="2" opacity="0.03" />
+  <circle cx="200" cy="900" r="450" fill="none" stroke="#FF6B35" stroke-width="2" opacity="0.03" />
+
+  <!-- === 2. 核心内容组 (放大至 2.4 倍并居中) === -->
+  <!-- translate(-100, -50) 用于修正放大后的偏移 -->
+  <g transform="translate(-100, -50) scale(2.4)">
+    <g transform="translate(0, 0)">
+      
+      <!-- 1. 扫描区域填充 -->
+      <path d="M 100 380 Q 240 -40 400 140 L 400 380 L 100 380 Z" 
+            fill="url(#scanFillGradient)" />
+
+      <!-- 2. 幽灵/辅助轨迹 -->
+      <path d="M 100 380 Q 220 50 380 220" 
+            fill="none" 
+            stroke="#1E3A8A" 
+            stroke-width="3" 
+            stroke-dasharray="8 6" 
+            opacity="0.15"
+            stroke-linecap="round"/>
+
+      <!-- 3. 主投篮抛物线 -->
+      <path d="M 100 380 Q 240 -40 400 140" 
+            fill="none" stroke="url(#pathGradient)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <!-- 4. AI 节点 -->
+      <circle cx="100" cy="380" r="9" fill="#FFAB91" fill-opacity="0.6" stroke="#FFFFFF" stroke-width="2"/>
+      <circle cx="245" cy="110" r="9" fill="#FF6B35" fill-opacity="0.9" stroke="#FFFFFF" stroke-width="2"/> 
+      <circle cx="334" cy="94" r="9" fill="#FF4500" fill-opacity="1.0" stroke="#FFFFFF" stroke-width="2"/>
+
+      <!-- 5. 锁定靶心 -->
+      <g transform="translate(400, 140)">
+        <circle cx="0" cy="0" r="44" fill="url(#targetGradient)" stroke="#FFFFFF" stroke-width="3" />
+        
+        <!-- 准星 -->
+        <line x1="-44" y1="0" x2="-36" y2="0" stroke="#FFFFFF" stroke-width="2" opacity="0.9"/>
+        <line x1="44" y1="0" x2="36" y2="0" stroke="#FFFFFF" stroke-width="2" opacity="0.9"/>
+        <line x1="0" y1="-44" x2="0" y2="-36" stroke="#FFFFFF" stroke-width="2" opacity="0.9"/>
+        <line x1="0" y1="44" x2="0" y2="36" stroke="#FFFFFF" stroke-width="2" opacity="0.9"/>
+
+        <!-- 6. 篮球本体 (带光晕) -->
+        <g filter="url(#ballGlow)">
+          <circle cx="0" cy="0" r="26" fill="url(#ballGradient)" />
+          
+          <!-- [核心修改] 篮球侧面视图纹路 (Side View) -->
+          <g stroke="#1E3A8A" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+              
+              <!-- 1. 横向纬线 (Equator) - 略微弯曲 -->
+              <path d="M -26 0 Q 0 8 26 0" />
+              
+              <!-- 2. 侧面 S 形大曲线 (The "Snake") -->
+              <!-- 模拟篮球侧面接缝的视觉效果 -->
+              <path d="M 14 -22 Q -32 0 14 22" />
+              
+          </g>
+          
+          <!-- 增强质感的高光点 -->
+          <circle cx="-12" cy="-12" r="4" fill="#FFFFFF" opacity="0.4" />
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
