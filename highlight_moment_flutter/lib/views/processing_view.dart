@@ -15,6 +15,12 @@ import '../services/inference_service.dart';
 import '../services/goal_detection_service.dart';
 import '../services/video_analysis_service.dart';
 import '../providers/settings_provider.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common/app_card.dart';
+import '../widgets/common/app_button.dart';
+import '../widgets/common/stat_badge.dart';
+import '../widgets/common/app_progress.dart';
 
 class ProcessingView extends StatefulWidget {
   final String videoPath;
@@ -161,17 +167,17 @@ class _ProcessingViewState extends State<ProcessingView> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('视频分析'),
-        backgroundColor: Colors.orange,
-        foregroundColor: Colors.white,
         actions: [
           if (_progress.state == AnalysisState.analyzing ||
               _progress.state == AnalysisState.calibrating)
-            IconButton(
-              icon: const Icon(Icons.stop),
+            AppIconButton(
+              icon: Icons.stop,
               onPressed: () {
                 _videoAnalysisService.cancel();
               },
+              tooltip: '停止分析',
             ),
+          const SizedBox(width: AppSizes.spacingM),
         ],
       ),
       body: Column(
@@ -217,63 +223,84 @@ class _ProgressSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppSizes.spacingXL),
       decoration: BoxDecoration(
         color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-          ),
-        ],
+        boxShadow: AppColors.cardShadow,
       ),
       child: Column(
         children: [
-          // 状态图标
-          _buildStateIcon(),
+          // 状态图标和标题
+          Row(
+            children: [
+              _buildStateIcon(),
+              const SizedBox(width: AppSizes.spacingL),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _getStateTitle(),
+                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        color: _getStateColor(),
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: AppSizes.spacingXS),
+                    Text(
+                      progress.message,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
           
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSizes.spacingXL),
           
           // 进度条
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: progress.progress,
-              minHeight: 10,
-              backgroundColor: Colors.grey.shade200,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                _getStateColor(),
+          Container(
+            height: 10,
+            decoration: BoxDecoration(
+              color: _getStateColor().withOpacity(0.1),
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(5),
+              child: LinearProgressIndicator(
+                value: progress.progress,
+                minHeight: 10,
+                backgroundColor: Colors.transparent,
+                valueColor: AlwaysStoppedAnimation<Color>(_getStateColor()),
               ),
             ),
           ),
           
-          const SizedBox(height: 12),
-          
-          // 状态文本
-          Text(
-            progress.message,
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey.shade700,
-            ),
-          ),
-          
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSizes.spacingXL),
           
           // 统计信息
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _StatBadge(
-                icon: Icons.sports_basketball,
-                label: '进球',
-                value: '${progress.goalsDetected}',
+              Expanded(
+                child: StatBadge(
+                  icon: Icons.sports_basketball,
+                  label: '进球',
+                  value: '${progress.goalsDetected}',
+                  color: AppColors.successGreen,
+                ),
               ),
-              const SizedBox(width: 20),
-              _StatBadge(
-                icon: Icons.movie,
-                label: '帧',
-                value: '${progress.currentFrame}/${progress.totalFrames}',
+              const SizedBox(width: AppSizes.spacingL),
+              Expanded(
+                child: StatBadge(
+                  icon: Icons.movie,
+                  label: '帧数',
+                  value: '${progress.currentFrame}/${progress.totalFrames}',
+                  color: AppColors.infoBlue,
+                ),
               ),
             ],
           ),
@@ -283,96 +310,87 @@ class _ProgressSection extends StatelessWidget {
   }
   
   Widget _buildStateIcon() {
-    IconData icon;
-    Color color;
-    
+    return Container(
+      width: 64,
+      height: 64,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            _getStateColor().withOpacity(0.2),
+            _getStateColor().withOpacity(0.05),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(AppSizes.radiusL),
+        border: Border.all(
+          color: _getStateColor().withOpacity(0.3),
+          width: 1.5,
+        ),
+      ),
+      child: Icon(
+        _getStateIcon(),
+        size: 32,
+        color: _getStateColor(),
+      ),
+    );
+  }
+  
+  IconData _getStateIcon() {
     switch (progress.state) {
       case AnalysisState.loadingModel:
-        icon = Icons.downloading;
-        color = Colors.blue;
-        break;
+        return Icons.downloading;
       case AnalysisState.calibrating:
-        icon = Icons.tune;
-        color = Colors.amber;
-        break;
+        return Icons.tune;
       case AnalysisState.analyzing:
-        icon = Icons.analytics;
-        color = Colors.orange;
-        break;
+        return Icons.analytics;
       case AnalysisState.generatingClips:
-        icon = Icons.content_cut;
-        color = Colors.purple;
-        break;
+        return Icons.content_cut;
       case AnalysisState.completed:
-        icon = Icons.check_circle;
-        color = Colors.green;
-        break;
+        return Icons.check_circle;
       case AnalysisState.error:
-        icon = Icons.error;
-        color = Colors.red;
-        break;
+        return Icons.error;
       default:
-        icon = Icons.hourglass_empty;
-        color = Colors.grey;
+        return Icons.hourglass_empty;
     }
-    
-    return Icon(icon, size: 48, color: color);
+  }
+  
+  String _getStateTitle() {
+    switch (progress.state) {
+      case AnalysisState.loadingModel:
+        return '加载模型';
+      case AnalysisState.calibrating:
+        return '校准中';
+      case AnalysisState.analyzing:
+        return '分析中';
+      case AnalysisState.generatingClips:
+        return '生成剪辑';
+      case AnalysisState.completed:
+        return '分析完成';
+      case AnalysisState.error:
+        return '分析失败';
+      default:
+        return '准备中';
+    }
   }
   
   Color _getStateColor() {
     switch (progress.state) {
       case AnalysisState.loadingModel:
-        return Colors.blue;
+        return AppColors.infoBlue;
       case AnalysisState.calibrating:
-        return Colors.amber;
+        return AppColors.warningAmber;
       case AnalysisState.analyzing:
-        return Colors.orange;
+        return AppColors.primaryOrange;
       case AnalysisState.generatingClips:
-        return Colors.purple;
+        return AppColors.clipPurple;
       case AnalysisState.completed:
-        return Colors.green;
+        return AppColors.successGreen;
       case AnalysisState.error:
-        return Colors.red;
+        return AppColors.errorRed;
       default:
-        return Colors.grey;
+        return AppColors.textSecondary;
     }
-  }
-}
-
-/// 统计徽章
-class _StatBadge extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  
-  const _StatBadge({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.orange.shade50,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: Colors.orange),
-          const SizedBox(width: 6),
-          Text(
-            '$label: $value',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -384,13 +402,9 @@ class _LogsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade900,
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return AppCard(
+      margin: const EdgeInsets.all(AppSizes.spacingL),
+      backgroundColor: AppColors.backgroundDark,
       child: ListView.builder(
         itemCount: logs.length,
         itemBuilder: (context, index) {
@@ -398,10 +412,10 @@ class _LogsView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Text(
               logs[index],
-              style: const TextStyle(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontFamily: 'monospace',
-                fontSize: 12,
-                color: Colors.green,
+                color: AppColors.successGreen,
+                fontSize: 11,
               ),
             ),
           );
@@ -463,20 +477,36 @@ class _ClipsListView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (clips.isEmpty) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.videocam_off, size: 64, color: Colors.grey),
-            SizedBox(height: 16),
-            Text('未检测到进球', style: TextStyle(color: Colors.grey)),
+            Icon(
+              Icons.videocam_off,
+              size: 64,
+              color: AppColors.textHint,
+            ),
+            const SizedBox(height: AppSizes.spacingL),
+            Text(
+              '未检测到进球',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: AppSizes.spacingS),
+            Text(
+              '尝试选择包含篮球进球的视频',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.textHint,
+              ),
+            ),
           ],
         ),
       );
     }
     
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSizes.spacingL),
       itemCount: clips.length,
       itemBuilder: (context, index) {
         final clip = clips[index];
@@ -498,48 +528,97 @@ class _ClipCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: ListTile(
-        leading: Container(
-          width: 50,
-          height: 50,
-          decoration: BoxDecoration(
-            color: Colors.orange.shade100,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Center(
-            child: Text(
-              '${index + 1}',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Colors.orange,
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: AppSizes.spacingM),
+      onTap: () => _playClip(context, clip),
+      child: Row(
+        children: [
+          // 序号徽章
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              gradient: AppColors.orangeGradient,
+              borderRadius: BorderRadius.circular(AppSizes.radiusM),
+            ),
+            child: Center(
+              child: Text(
+                '${index + 1}',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
-        ),
-        title: Text('进球 #${index + 1}'),
-        subtitle: Text(
-          '时间: ${clip.goalEvent.timestamp.toStringAsFixed(1)}s\n'
-          '时长: ${clip.duration.toStringAsFixed(1)}s',
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: const Icon(Icons.play_circle_fill, color: Colors.orange),
-              onPressed: () => _playClip(context, clip),
+          
+          const SizedBox(width: AppSizes.spacingL),
+          
+          // 信息区域
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '进球 #${index + 1}',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: AppSizes.spacingXS),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.access_time,
+                      size: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                    const SizedBox(width: AppSizes.spacingXS),
+                    Text(
+                      '${clip.goalEvent.timestamp.toStringAsFixed(1)}s',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: AppSizes.spacingM),
+                    Icon(
+                      Icons.movie,
+                      size: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                    const SizedBox(width: AppSizes.spacingXS),
+                    Text(
+                      '${clip.duration.toStringAsFixed(1)}s',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            IconButton(
-              icon: const Icon(Icons.share, color: Colors.grey),
-              onPressed: () => _shareClip(clip),
-            ),
-          ],
-        ),
+          ),
+          
+          // 操作按钮
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIconButton(
+                icon: Icons.play_circle_fill,
+                onPressed: () => _playClip(context, clip),
+                tooltip: '播放',
+                iconColor: AppColors.primaryOrange,
+              ),
+              const SizedBox(width: AppSizes.spacingS),
+              AppIconButton(
+                icon: Icons.share,
+                onPressed: () => _shareClip(clip),
+                tooltip: '分享',
+                iconColor: AppColors.textSecondary,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -557,7 +636,6 @@ class _ClipCard extends StatelessWidget {
   }
   
   void _shareClip(VideoClip clip) {
-    // 使用 share_plus 分享
     Share.shareXFiles(
       [XFile(clip.filePath)],
       text: '进球精彩瞬间 - ${clip.goalEvent.timestamp.toStringAsFixed(1)}s',
@@ -605,33 +683,31 @@ class _VideoPlayerViewState extends State<_VideoPlayerView> {
     return Scaffold(
       appBar: AppBar(
         title: Text('进球 ${widget.goalEvent.timestamp.toStringAsFixed(1)}s'),
-        backgroundColor: Colors.black,
+        backgroundColor: AppColors.backgroundDark,
         foregroundColor: Colors.white,
         actions: [
           // 分享按钮
-          IconButton(
-            icon: const Icon(Icons.share),
+          AppIconButton(
+            icon: Icons.share,
             onPressed: _shareVideo,
             tooltip: '分享',
+            backgroundColor: Colors.white.withOpacity(0.1),
+            iconColor: Colors.white,
           ),
           // 保存到相册按钮
-          IconButton(
+          AppIconButton(
             icon: _isSaving 
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.download),
+                ? Icons.hourglass_empty
+                : Icons.download,
             onPressed: _isSaving ? null : _saveToGallery,
             tooltip: '保存到相册',
+            backgroundColor: Colors.white.withOpacity(0.1),
+            iconColor: Colors.white,
           ),
+          const SizedBox(width: AppSizes.spacingM),
         ],
       ),
-      backgroundColor: Colors.black,
+      backgroundColor: AppColors.backgroundDark,
       body: Column(
         children: [
           // 视频播放器
@@ -642,7 +718,10 @@ class _VideoPlayerViewState extends State<_VideoPlayerView> {
                       aspectRatio: _controller.value.aspectRatio,
                       child: VideoPlayer(_controller),
                     )
-                  : const CircularProgressIndicator(),
+                  : const AppCircularProgress(
+                      color: AppColors.primaryOrange,
+                      size: 60,
+                    ),
             ),
           ),
           
@@ -656,8 +735,11 @@ class _VideoPlayerViewState extends State<_VideoPlayerView> {
   /// 构建控制栏
   Widget _buildControlBar() {
     return Container(
-      color: Colors.black87,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      color: AppColors.backgroundDark.withOpacity(0.9),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSizes.spacingL,
+        vertical: AppSizes.spacingM,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -666,64 +748,76 @@ class _VideoPlayerViewState extends State<_VideoPlayerView> {
             _controller,
             allowScrubbing: true,
             colors: const VideoProgressColors(
-              playedColor: Colors.orange,
-              bufferedColor: Colors.grey,
+              playedColor: AppColors.primaryOrange,
+              bufferedColor: AppColors.textSecondary,
               backgroundColor: Colors.white24,
             ),
           ),
           
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSizes.spacingM),
           
           // 控制按钮
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               // 后退5秒
-              IconButton(
-                icon: const Icon(Icons.replay_5, color: Colors.white),
+              AppIconButton(
+                icon: Icons.replay_5,
                 onPressed: () {
                   final position = _controller.value.position;
                   _controller.seekTo(position - const Duration(seconds: 5));
                 },
+                backgroundColor: Colors.white.withOpacity(0.1),
+                iconColor: Colors.white,
               ),
               
-              const SizedBox(width: 20),
+              const SizedBox(width: AppSizes.spacingL),
               
               // 播放/暂停
-              IconButton(
-                icon: Icon(
-                  _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
-                  color: Colors.white,
-                  size: 36,
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.primaryOrange,
+                  borderRadius: BorderRadius.circular(AppSizes.radiusXL),
                 ),
-                onPressed: () {
-                  setState(() {
-                    _controller.value.isPlaying
-                        ? _controller.pause()
-                        : _controller.play();
-                  });
-                },
+                child: IconButton(
+                  icon: Icon(
+                    _controller.value.isPlaying ? Icons.pause : Icons.play_arrow,
+                    color: Colors.white,
+                    size: 36,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _controller.value.isPlaying
+                          ? _controller.pause()
+                          : _controller.play();
+                    });
+                  },
+                ),
               ),
               
-              const SizedBox(width: 20),
+              const SizedBox(width: AppSizes.spacingL),
               
               // 前进5秒
-              IconButton(
-                icon: const Icon(Icons.forward_5, color: Colors.white),
+              AppIconButton(
+                icon: Icons.forward_5,
                 onPressed: () {
                   final position = _controller.value.position;
                   _controller.seekTo(position + const Duration(seconds: 5));
                 },
+                backgroundColor: Colors.white.withOpacity(0.1),
+                iconColor: Colors.white,
               ),
             ],
           ),
           
           // 时间显示
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(top: AppSizes.spacingM),
             child: Text(
               '${_formatDuration(_controller.value.position)} / ${_formatDuration(_controller.value.duration)}',
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Colors.white70,
+              ),
             ),
           ),
         ],
@@ -827,35 +921,49 @@ class _ErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(AppSizes.spacingXL),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
-              Icons.error_outline,
-              size: 64,
-              color: Colors.red,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '分析失败',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
+            Container(
+              padding: const EdgeInsets.all(AppSizes.spacingL),
+              decoration: BoxDecoration(
+                color: AppColors.errorRed.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(AppSizes.radiusXL),
+              ),
+              child: const Icon(
+                Icons.error_outline,
+                size: 64,
+                color: AppColors.errorRed,
               ),
             ),
-            const SizedBox(height: 8),
+            
+            const SizedBox(height: AppSizes.spacingL),
+            
+            Text(
+              '分析失败',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: AppColors.errorRed,
+              ),
+            ),
+            
+            const SizedBox(height: AppSizes.spacingM),
+            
             Text(
               message,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.grey.shade600,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 24),
-            ElevatedButton(
+            
+            const SizedBox(height: AppSizes.spacingXL),
+            
+            AppButton(
+              text: '返回',
               onPressed: () => Navigator.pop(context),
-              child: const Text('返回'),
+              icon: Icons.arrow_back,
             ),
           ],
         ),

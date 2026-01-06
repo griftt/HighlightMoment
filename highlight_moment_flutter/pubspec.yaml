@@ -58,7 +58,25 @@ flutter:
   assets:
     - assets/models/
     
-  # 使用系统默认字体
+  # 运动风格字体配置
+  fonts:
+    - family: Barlow Condensed
+      fonts:
+        - asset: assets/fonts/BarlowCondensed-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/BarlowCondensed-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/BarlowCondensed-Bold.ttf
+          weight: 700  
+    - family: FreckleFace
+      fonts:
+        - asset: assets/fonts/FreckleFace-Regular.ttf
+    # - family: Barlow
+    #   fonts:
+    #     - asset: assets/fonts/Barlow-Regular.ttf
+    #       weight: 400
+    #     - asset: assets/fonts/Barlow-Bold.ttf
+    #       weight: 700
 
 # 应用图标配置
 flutter_launcher_icons:
