@@ -6,6 +6,7 @@
 /// 2. 检测逻辑: 篮球ID(0)/篮筐ID(1)双类别检测
 /// 3. 进球判定: 高位→进框轨迹+2.5秒时间窗
 /// 4. 自动剪辑: 进球前4秒+后2秒片段
+library;
 
 import 'dart:async';
 import 'dart:ui';
@@ -20,7 +21,7 @@ class GoalDetectionService {
   CalibrationState _calibrationState = CalibrationState.notStarted;
   
   /// 校准样本
-  final List<Rect> _rimSamples = [];
+  final List<_RimSample> _rimSamples = [];
   
   /// 锁定的篮筐位置
   Rect? _lockedRimBox;
@@ -75,8 +76,8 @@ class GoalDetectionService {
   /// 校准所需样本数
   static const int calibrationSamplesNeeded = 30;
   
-  /// 轨迹历史最大长度
-  static const int maxTrackLength = 60;
+  /// 轨迹历史最大长度（优化：从60减少到30，节省内存）
+  static const int maxTrackLength = 30;
   
   GoalDetectionService({required this.config});
   
@@ -103,7 +104,10 @@ class GoalDetectionService {
     }
     
     _calibrationState = CalibrationState.inProgress;
-    _rimSamples.add(rim.boundingBox);
+    _rimSamples.add(_RimSample(
+      boundingBox: rim.boundingBox,
+      confidence: rim.confidence,
+    ));
     
     final progress = _rimSamples.length / calibrationSamplesNeeded;
     _log('📐 校准进度: ${_rimSamples.length}/$calibrationSamplesNeeded (${(progress * 100).toStringAsFixed(0)}%)');
@@ -116,19 +120,27 @@ class GoalDetectionService {
   
   /// 完成校准
   void _completeCalibration() {
-    if (_rimSamples.isEmpty) return;
+    if (_rimSamples.isEmpty) {
+      _log('❌ 校准失败: 没有收集到篮筐样本');
+      return;
+    }
     
-    // 计算平均位置
+    // 计算平均位置和置信度
     double sumLeft = 0, sumTop = 0, sumRight = 0, sumBottom = 0;
+    double sumConfidence = 0;
     
-    for (final box in _rimSamples) {
+    for (final sample in _rimSamples) {
+      final box = sample.boundingBox;
       sumLeft += box.left;
       sumTop += box.top;
       sumRight += box.right;
       sumBottom += box.bottom;
+      sumConfidence += sample.confidence;
     }
     
     final count = _rimSamples.length;
+    final averageConfidence = sumConfidence / count;
+    
     _lockedRimBox = Rect.fromLTRB(
       sumLeft / count,
       sumTop / count,
@@ -140,20 +152,32 @@ class GoalDetectionService {
     _highLine = _lockedRimBox!.bottom;
     
     // 计算进球区域（篮筐下方15%高度的区域）
+    // 注意：归一化坐标系中Y轴向下递增（0在顶部，1在底部）
     const double goalOffset = 0.15;
     _goalZone = Rect.fromLTRB(
       _lockedRimBox!.left - 0.05,
-      _lockedRimBox!.top - goalOffset,
+      _lockedRimBox!.top,  // 进球区域上边界：篮筐顶部
       _lockedRimBox!.right + 0.05,
-      _lockedRimBox!.top,
+      _lockedRimBox!.bottom + goalOffset,  // 进球区域下边界：篮筐底部+15%
     );
+    
+    // 重置检测状态（关键修复）
+    _lastInteractionTime = -10.0;
+    _lastGoalTime = -10.0;
+    _ballTrack.clear();
     
     _calibrationState = CalibrationState.completed;
     
     _log('✅ 校准完成!');
-    _log('   篮筐位置: ${_lockedRimBox!.left.toStringAsFixed(2)}, ${_lockedRimBox!.top.toStringAsFixed(2)}, ${_lockedRimBox!.right.toStringAsFixed(2)}, ${_lockedRimBox!.bottom.toStringAsFixed(2)}');
-    _log('   高线 Y: ${_highLine!.toStringAsFixed(2)}');
-    _log('   进球区域: ${_goalZone!.top.toStringAsFixed(2)} - ${_goalZone!.bottom.toStringAsFixed(2)}');
+    _log('   样本数: $count');
+    _log('   平均置信度: ${averageConfidence.toStringAsFixed(3)}');
+    _log('   篮筐位置: [${_lockedRimBox!.left.toStringAsFixed(3)}, ${_lockedRimBox!.top.toStringAsFixed(3)}, ${_lockedRimBox!.right.toStringAsFixed(3)}, ${_lockedRimBox!.bottom.toStringAsFixed(3)}]');
+    _log('   高线 Y: ${_highLine!.toStringAsFixed(3)}');
+    _log('   进球区域: [${_goalZone!.top.toStringAsFixed(3)}, ${_goalZone!.bottom.toStringAsFixed(3)}]');
+    _log('   检测状态已重置: lastInteractionTime=${_lastInteractionTime}, lastGoalTime=${_lastGoalTime}');
+    
+    // 验证校准结果
+    _verifyCalibration();
     
     onCalibrationComplete?.call(_lockedRimBox!);
   }
@@ -165,11 +189,7 @@ class GoalDetectionService {
     double timestamp,
     int frameIndex,
   ) {
-    // 检查冷却时间
-    final timeSinceLastGoal = timestamp - _lastGoalTime;
-    if (timeSinceLastGoal < config.goalCooldown) {
-      return;
-    }
+    final isFirstGoal = _goalEvents.isEmpty;
     
     // 更新篮球轨迹
     if (ball != null) {
@@ -178,11 +198,18 @@ class GoalDetectionService {
       // 判断1: 篮球是否在篮筐上方或接触篮筐
       final ballCenter = ball.center;
       if (_highLine != null && _lockedRimBox != null) {
-        // 篮球在高线下方或篮筐包含篮球中心
-        if (ballCenter.dy > _highLine! || _lockedRimBox!.contains(ballCenter)) {
+        // 篮球在高线上方（Y < highLine）或篮筐包含篮球中心
+        if (ballCenter.dy < _highLine! || _lockedRimBox!.contains(ballCenter)) {
+          final previousInteractionTime = _lastInteractionTime;
           _lastInteractionTime = timestamp;
+          
           if (config.debugMode) {
-            _log('🟠 篮球与篮筐交互: Y=${ballCenter.dy.toStringAsFixed(2)}, highLine=${_highLine!.toStringAsFixed(2)}');
+            _log('🟠 篮球与篮筐交互: Y=${ballCenter.dy.toStringAsFixed(3)}, highLine=${_highLine!.toStringAsFixed(3)}, 上次交互=${previousInteractionTime.toStringAsFixed(2)}s');
+          }
+          
+          // 第一个进球特别日志
+          if (isFirstGoal && previousInteractionTime < 0) {
+            _log('🎯 [第一个进球] 首次检测到篮球与篮筐交互');
           }
         }
       }
@@ -200,11 +227,54 @@ class GoalDetectionService {
       _goalStreamController.add(goalEvent);
       _lastGoalTime = timestamp;
       
-      _log('🏀 进球! 时间: ${timestamp.toStringAsFixed(2)}s');
+      // 第一个进球特别日志
+      if (isFirstGoal) {
+        _log('🎉🎉🎉 [第一个进球] 检测成功! 🎉🎉🎉');
+        _log('   时间: ${timestamp.toStringAsFixed(2)}s');
+        _log('   帧索引: $frameIndex');
+        _log('   置信度: ${ball.confidence.toStringAsFixed(3)}');
+        _log('   篮球位置: ${ball.center.dx.toStringAsFixed(3)}, ${ball.center.dy.toStringAsFixed(3)}');
+      } else {
+        _log('🏀 进球! 时间: ${timestamp.toStringAsFixed(2)}s (第${_goalEvents.length}个)');
+      }
       
       // 清空轨迹
       _ballTrack.clear();
       _lastInteractionTime = -10.0;
+    }
+  }
+  
+  /// 验证校准结果
+  void _verifyCalibration() {
+    final issues = <String>[];
+    
+    if (_lockedRimBox == null) {
+      issues.add('篮筐位置未设置');
+    } else {
+      // 检查篮筐位置是否合理
+      if (_lockedRimBox!.width < 0.01 || _lockedRimBox!.width > 0.5) {
+        issues.add('篮筐宽度异常: ${_lockedRimBox!.width.toStringAsFixed(3)}');
+      }
+      if (_lockedRimBox!.height < 0.01 || _lockedRimBox!.height > 0.5) {
+        issues.add('篮筐高度异常: ${_lockedRimBox!.height.toStringAsFixed(3)}');
+      }
+    }
+    
+    if (_highLine == null) {
+      issues.add('高线未设置');
+    }
+    
+    if (_goalZone == null) {
+      issues.add('进球区域未设置');
+    }
+    
+    if (issues.isNotEmpty) {
+      _log('⚠️ 校准验证发现问题:');
+      for (final issue in issues) {
+        _log('   - $issue');
+      }
+    } else {
+      _log('✅ 校准验证通过');
     }
   }
   
@@ -233,18 +303,33 @@ class GoalDetectionService {
     // 判断1: 篮球必须在进球区域内
     final ballInGoalZone = _goalZone!.contains(ballCenter);
     
+    if (config.debugMode && ballInGoalZone) {
+      _log('🟢 篮球进入goalZone: Y=${ballCenter.dy.toStringAsFixed(2)}, goalZone=[${_goalZone!.top.toStringAsFixed(2)}, ${_goalZone!.bottom.toStringAsFixed(2)}]');
+    }
+    
     if (!ballInGoalZone) {
       return false;
     }
     
-    // 判断2: 必须在时间窗口内曾与篮筐交互
+    // 判断2: 检查冷却时间（只在进球区域内才应用冷却）
+    final timeSinceLastGoal = timestamp - _lastGoalTime;
+    if (timeSinceLastGoal < config.goalCooldown) {
+      if (config.debugMode) {
+        _log('⏸️ 冷却中: 距离上次进球 ${timeSinceLastGoal.toStringAsFixed(2)}s < ${config.goalCooldown}s');
+      }
+      return false;
+    }
+    
+    // 判断3: 必须在时间窗口内曾与篮筐交互
     final timeDiff = timestamp - _lastInteractionTime;
     final inTimeWindow = timeDiff > 0.05 && timeDiff < config.shotWindow;
     
+    if (config.debugMode) {
+      _log('⏱️ 时间窗口检查: timeDiff=${timeDiff.toStringAsFixed(2)}s, 范围=[0.05, ${config.shotWindow}], 结果=$inTimeWindow');
+    }
+    
     if (inTimeWindow) {
-      if (config.debugMode) {
-        _log('✅ 进球条件满足: 篮球在进球区 + 时间窗口=${timeDiff.toStringAsFixed(2)}s');
-      }
+      _log('✅ 进球条件满足: 篮球在进球区 + 时间窗口=${timeDiff.toStringAsFixed(2)}s');
       return true;
     }
     
@@ -288,6 +373,17 @@ enum CalibrationState {
   notStarted,
   inProgress,
   completed,
+}
+
+/// 篮筐样本（用于校准）
+class _RimSample {
+  final Rect boundingBox;
+  final double confidence;
+  
+  _RimSample({
+    required this.boundingBox,
+    required this.confidence,
+  });
 }
 
 /// 篮球轨迹点

@@ -1,5 +1,6 @@
 /// 设置管理Provider
 /// 管理检测配置参数，支持持久化存储
+library;
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';

@@ -1,26 +1,31 @@
 /// 检测结果数据模型
 /// 对应 iOS 版本的 DetectorConfig 和检测结果
+library;
 
 import 'dart:ui';
 
 /// 检测配置参数
 class DetectorConfig {
-  /// 篮筐置信度阈值
+  /// 篮筐置信度阈值 (0.1-0.9)
   final double confThresRim;
   
-  /// 篮球置信度阈值
+  /// 篮球置信度阈值 (0.1-0.9)
   final double confThresBall;
   
-  /// 跳帧间隔（每N帧处理一次）
+  /// 跳帧间隔（每N帧处理一次）(1-10)
+  /// 值越大处理越快，但可能漏检进球
   final int frameSkip;
   
-  /// 进球检测时间窗口（秒）
+  /// 进球检测时间窗口（秒）(1.0-5.0)
+  /// 从接触篮筐到进框的最大时间
   final double shotWindow;
   
-  /// 进球冷却时间（秒）- 防止重复检测
+  /// 进球冷却时间（秒）(1.0-10.0)
+  /// 两次进球检测的最小时间间隔，防止重复检测
   final double goalCooldown;
   
-  /// 推理输入尺寸
+  /// 推理输入尺寸 (320/480/640/800)
+  /// 越大越精确但速度越慢
   final int inferenceSize;
   
   /// 调试模式
@@ -29,11 +34,11 @@ class DetectorConfig {
   const DetectorConfig({
     this.confThresRim = 0.5,
     this.confThresBall = 0.4,
-    this.frameSkip = 3,
+    this.frameSkip = 5,  // 默认跳更5帧，加快处理速度
     this.shotWindow = 2.5,
-    this.goalCooldown = 3.0,
+    this.goalCooldown = 2.0,  // 减少冷却时间到2秒
     this.inferenceSize = 640,
-    this.debugMode = false,
+    this.debugMode = true,  // 默认开启调试模式
   });
   
   DetectorConfig copyWith({
