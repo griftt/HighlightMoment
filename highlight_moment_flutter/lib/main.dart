@@ -2,6 +2,7 @@
 /// 篮球进球检测与自动剪辑 - 跨平台版本
 /// 
 /// 支持平台: iOS, Android
+library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

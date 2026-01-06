@@ -1,5 +1,6 @@
 /// 主界面 - 首页
 /// 提供视频选择和分析入口
+library;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -117,9 +118,15 @@ class HomeView extends StatelessWidget {
   /// 选择视频
   Future<void> _selectVideo(BuildContext context) async {
     try {
+      debugPrint('🎬 开始选择视频...');
+      
       // 请求权限
+      debugPrint('📋 请求相册权限...');
       final permission = await PhotoManager.requestPermissionExtend();
+      debugPrint('📋 权限结果: ${permission.isAuth}');
+      
       if (!permission.isAuth) {
+        debugPrint('❌ 权限被拒绝');
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -142,27 +149,36 @@ class HomeView extends StatelessWidget {
       }
       
       // 使用 ImagePicker
+      debugPrint('📸 调用 ImagePicker.pickVideo()...');
       final picker = ImagePicker();
       final video = await picker.pickVideo(
         source: ImageSource.gallery,
       );
+      debugPrint('📸 ImagePicker 返回: ${video?.path ?? "null"}');
       
       if (video != null && context.mounted) {
+        debugPrint('✅ 视频已选择: ${video.path}');
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => ProcessingView(videoPath: video.path),
           ),
         );
-      } else if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('未选择视频'),
-            duration: Duration(seconds: 2),
-          ),
-        );
+      } else {
+        debugPrint('⚠️ 未选择视频或 context 已销毁');
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('未选择视频'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('❌ 选择视频错误: $e');
+      debugPrint('堆栈: $stackTrace');
+      
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -172,9 +188,6 @@ class HomeView extends StatelessWidget {
           ),
         );
       }
-      
-      // 打印错误日志
-      debugPrint('选择视频错误: $e');
     }
   }
 }
