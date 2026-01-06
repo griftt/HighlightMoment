@@ -5,6 +5,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/settings_provider.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common/app_card.dart';
+import '../widgets/common/app_button.dart';
 
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key});
@@ -15,50 +19,49 @@ class SettingsView extends StatelessWidget {
       appBar: AppBar(
         title: const Text('检测参数设置'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
+          AppIconButton(
+            icon: Icons.refresh,
             onPressed: () => _showResetDialog(context),
             tooltip: '重置为默认值',
           ),
+          const SizedBox(width: AppSizes.spacingM),
         ],
       ),
       body: Consumer<SettingsProvider>(
         builder: (context, settings, child) {
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(AppSizes.spacingL),
             children: [
               // 校准参数
-              _buildSectionHeader('校准参数', Icons.tune),
+              _buildSectionHeader(context, '校准参数', Icons.tune, AppColors.warningAmber),
               _buildRimConfidenceSlider(context, settings),
-              const SizedBox(height: 8),
-              _buildInferenceSizeSelector(context, settings),
               
-              const Divider(height: 40),
+              const SizedBox(height: AppSizes.spacingXL),
               
               // 检测参数
-              _buildSectionHeader('检测参数', Icons.sports_basketball),
+              _buildSectionHeader(context, '检测参数', Icons.sports_basketball, AppColors.primaryOrange),
               _buildBallConfidenceSlider(context, settings),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSizes.spacingM),
               _buildFrameSkipSlider(context, settings),
               
-              const Divider(height: 40),
+              const SizedBox(height: AppSizes.spacingXL),
               
               // 进球判定参数
-              _buildSectionHeader('进球判定', Icons.sports_score),
+              _buildSectionHeader(context, '进球判定', Icons.sports_score, AppColors.successGreen),
               _buildShotWindowSlider(context, settings),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSizes.spacingM),
               _buildGoalCooldownSlider(context, settings),
               
-              const Divider(height: 40),
+              const SizedBox(height: AppSizes.spacingXL),
               
               // 高级选项
-              _buildSectionHeader('高级选项', Icons.settings_applications),
+              _buildSectionHeader(context, '高级选项', Icons.settings_applications, AppColors.clipPurple),
               _buildDebugModeSwitch(context, settings),
               
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSizes.spacingXL),
               
               // 参数说明
-              _buildParameterInfo(),
+              _buildParameterInfo(context),
             ],
           );
         },
@@ -67,19 +70,25 @@ class SettingsView extends StatelessWidget {
   }
   
   /// 构建分段标题
-  Widget _buildSectionHeader(String title, IconData icon) {
+  Widget _buildSectionHeader(BuildContext context, String title, IconData icon, Color color) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12, top: 8),
+      padding: const EdgeInsets.only(bottom: AppSizes.spacingL),
       child: Row(
         children: [
-          Icon(icon, color: Colors.orange, size: 24),
-          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.all(AppSizes.spacingM),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(AppSizes.radiusM),
+            ),
+            child: Icon(icon, color: color, size: 24),
+          ),
+          const SizedBox(width: AppSizes.spacingL),
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 18,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.bold,
-              color: Colors.black87,
+              color: color,
             ),
           ),
         ],
@@ -158,73 +167,52 @@ class SettingsView extends StatelessWidget {
     );
   }
   
-  /// 推理尺寸选择器
-  Widget _buildInferenceSizeSelector(BuildContext context, SettingsProvider settings) {
-    final sizes = [320, 480, 640, 800];
-    
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '推理输入尺寸',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '模型输入图像尺寸，越大越精确但速度越慢',
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey.shade600,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: sizes.map((size) {
-                final isSelected = settings.config.inferenceSize == size;
-                return ChoiceChip(
-                  label: Text('${size}px'),
-                  selected: isSelected,
-                  onSelected: (selected) {
-                    if (selected) {
-                      settings.updateInferenceSize(size);
-                    }
-                  },
-                  selectedColor: Colors.orange,
-                  labelStyle: TextStyle(
-                    color: isSelected ? Colors.white : Colors.black87,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  
   /// 调试模式开关
   Widget _buildDebugModeSwitch(BuildContext context, SettingsProvider settings) {
-    return Card(
-      child: SwitchListTile(
-        title: const Text(
-          '调试模式',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
+    return AppCard(
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppSizes.spacingM),
+            decoration: BoxDecoration(
+              color: AppColors.clipPurple.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(AppSizes.radiusM),
+            ),
+            child: const Icon(
+              Icons.bug_report,
+              color: AppColors.clipPurple,
+              size: 24,
+            ),
           ),
-        ),
-        subtitle: const Text('开启后会在控制台输出详细日志'),
-        value: settings.config.debugMode,
-        onChanged: (value) => settings.toggleDebugMode(),
-        activeThumbColor: Colors.orange,
+          const SizedBox(width: AppSizes.spacingL),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '调试模式',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: AppSizes.spacingXS),
+                Text(
+                  '开启后会在控制台输出详细日志',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: settings.config.debugMode,
+            onChanged: (value) => settings.toggleDebugMode(),
+            activeColor: AppColors.clipPurple,
+          ),
+        ],
       ),
     );
   }
@@ -241,146 +229,182 @@ class SettingsView extends StatelessWidget {
     required String unit,
     bool isInteger = false,
   }) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
                   title,
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.orange.shade50,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    isInteger 
-                        ? '${value.toInt()}$unit'
-                        : '${value.toStringAsFixed(1)}$unit',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.orange,
-                    ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSizes.spacingM,
+                  vertical: AppSizes.spacingS,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryOrange.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(AppSizes.radiusM),
+                ),
+                child: Text(
+                  isInteger 
+                      ? '${value.toInt()}$unit'
+                      : '${value.toStringAsFixed(1)}$unit',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryOrange,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey.shade600,
               ),
+            ],
+          ),
+          const SizedBox(height: AppSizes.spacingS),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
             ),
-            Slider(
-              value: value,
-              min: min,
-              max: max,
-              divisions: divisions,
-              onChanged: onChanged,
-              activeColor: Colors.orange,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppSizes.spacingM),
+          Slider(
+            value: value,
+            min: min,
+            max: max,
+            divisions: divisions,
+            onChanged: onChanged,
+            thumbColor: AppColors.primaryOrange,
+            activeColor: AppColors.primaryOrange,
+            inactiveColor: AppColors.primaryOrange.withAlpha(51),
+          ),
+        ],
       ),
     );
   }
   
   /// 参数说明
-  Widget _buildParameterInfo() {
-    return Card(
-      color: Colors.blue.shade50,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+  Widget _buildParameterInfo(BuildContext context) {
+    return AppCard(
+      backgroundColor: AppColors.infoBlue.withOpacity(0.05),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSizes.spacingS),
+                decoration: BoxDecoration(
+                  color: AppColors.infoBlue.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(AppSizes.radiusS),
+                ),
+                child: Icon(
+                  Icons.info_outline,
+                  color: AppColors.infoBlue,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: AppSizes.spacingM),
+              Text(
+                '参数调整建议',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.infoBlue,
+                ),
+              ),
+            ],
+          ),
+          
+          const SizedBox(height: AppSizes.spacingL),
+          
+          // 性能优化提示
+          Container(
+            padding: const EdgeInsets.all(AppSizes.spacingL),
+            decoration: BoxDecoration(
+              color: AppColors.primaryOrange.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(AppSizes.radiusM),
+              border: Border.all(
+                color: AppColors.primaryOrange.withOpacity(0.3),
+                width: 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.info_outline, color: Colors.blue.shade700),
-                const SizedBox(width: 8),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.speed,
+                      color: AppColors.primaryOrange,
+                      size: 18,
+                    ),
+                    const SizedBox(width: AppSizes.spacingS),
+                    Text(
+                      '跳帧配置建议',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primaryOrange,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSizes.spacingM),
+                _buildInfoItem('高端设备: 跳帧 3', AppColors.primaryOrange),
+                _buildInfoItem('中端设备: 跳帧 5', AppColors.primaryOrange),
+                _buildInfoItem('低端设备: 跳帧 8', AppColors.primaryOrange),
+              ],
+            ),
+          ),
+          
+          const SizedBox(height: AppSizes.spacingL),
+          
+          // 通用建议
+          _buildInfoItem('• 光线较暗时，可适当降低置信度阈值', AppColors.textPrimary),
+          _buildInfoItem('• 帧率高的视频可适当增大跳帧间隔以加快处理', AppColors.textPrimary),
+          _buildInfoItem('• 进球时间窗口建议保持在 2-3 秒之间', AppColors.textPrimary),
+          
+          const SizedBox(height: AppSizes.spacingM),
+          
+          Container(
+            padding: const EdgeInsets.all(AppSizes.spacingM),
+            decoration: BoxDecoration(
+              color: AppColors.successGreen.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(AppSizes.radiusM),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.rocket_launch,
+                  color: AppColors.successGreen,
+                  size: 16,
+                ),
+                const SizedBox(width: AppSizes.spacingS),
                 Text(
-                  '参数调整建议',
-                  style: TextStyle(
-                    fontSize: 16,
+                  'v1.1.0 性能优化：处理速度提升 50-70%',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.bold,
-                    color: Colors.blue.shade900,
+                    color: AppColors.successGreen,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            
-            // 性能优化提示
-            Container(
-              padding: const EdgeInsets.all(12),
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: Colors.orange.shade50,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.orange.shade200),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.speed, color: Colors.orange.shade700, size: 18),
-                      const SizedBox(width: 6),
-                      Text(
-                        '设备性能配置建议',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.orange.shade900,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  _buildInfoItem('高端设备: 推理尺寸 640px, 跳帧 3', Colors.orange.shade900),
-                  _buildInfoItem('中端设备: 推理尺寸 480px, 跳帧 5', Colors.orange.shade900),
-                  _buildInfoItem('低端设备: 推理尺寸 320px, 跳帧 8', Colors.orange.shade900),
-                ],
-              ),
-            ),
-            
-            // 通用建议
-            _buildInfoItem('• 光线较暗时，可适当降低置信度阈值', Colors.blue.shade900),
-            _buildInfoItem('• 视频清晰度高时，可提高推理尺寸以获得更好效果', Colors.blue.shade900),
-            _buildInfoItem('• 帧率高的视频可适当增大跳帧间隔以加快处理', Colors.blue.shade900),
-            _buildInfoItem('• 进球时间窗口建议保持在 2-3 秒之间', Colors.blue.shade900),
-            
-            const SizedBox(height: 8),
-            Text(
-              '💡 v1.1.0 性能优化：处理速度提升 50-70%',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.green.shade700,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
   
   Widget _buildInfoItem(String text, Color color) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: AppSizes.spacingS),
       child: Text(
         text,
         style: TextStyle(
@@ -397,25 +421,59 @@ class SettingsView extends StatelessWidget {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('重置参数'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSizes.radiusL),
+        ),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppSizes.spacingS),
+              decoration: BoxDecoration(
+                color: AppColors.warningAmber.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(AppSizes.radiusS),
+              ),
+              child: const Icon(
+                Icons.refresh,
+                color: AppColors.warningAmber,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: AppSizes.spacingM),
+            const Text('重置参数'),
+          ],
+        ),
         content: const Text('确定要将所有参数重置为默认值吗？'),
         actions: [
-          TextButton(
+          AppOutlinedButton(
+            text: '取消',
             onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
+            size: ButtonSize.small,
           ),
-          TextButton(
+          const SizedBox(width: AppSizes.spacingM),
+          AppButton(
+            text: '确定',
             onPressed: () {
               context.read<SettingsProvider>().resetToDefaults();
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('参数已重置为默认值'),
-                  duration: Duration(seconds: 2),
+                SnackBar(
+                  content: const Row(
+                    children: [
+                      Icon(Icons.check_circle, color: Colors.white),
+                      SizedBox(width: AppSizes.spacingM),
+                      Text('参数已重置为默认值'),
+                    ],
+                  ),
+                  backgroundColor: AppColors.successGreen,
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppSizes.radiusM),
+                  ),
+                  duration: const Duration(seconds: 2),
                 ),
               );
             },
-            child: const Text('确定'),
+            size: ButtonSize.small,
           ),
         ],
       ),

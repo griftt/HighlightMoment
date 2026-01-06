@@ -3,10 +3,15 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:photo_manager/photo_manager.dart';
 import 'processing_view.dart';
 import 'settings_view.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common/app_card.dart';
+import '../widgets/common/app_button.dart';
 
 class HomeView extends StatelessWidget {
   const HomeView({super.key});
@@ -17,9 +22,13 @@ class HomeView extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        systemOverlayStyle: const SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: Brightness.dark,
+        ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.settings, color: Colors.black87),
+          AppIconButton(
+            icon: Icons.settings_outlined,
             onPressed: () {
               Navigator.push(
                 context,
@@ -30,79 +39,86 @@ class HomeView extends StatelessWidget {
             },
             tooltip: '设置',
           ),
+          const SizedBox(width: AppSizes.spacingM),
         ],
       ),
       extendBodyBehindAppBar: true,
       body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.orange.shade100,
-              Colors.white,
-            ],
-          ),
+        decoration: const BoxDecoration(
+          gradient: AppColors.backgroundGradient,
         ),
         child: SafeArea(
-          bottom: true,
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(AppSizes.spacingM),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Header
                 const _HeaderSection(),
                 
-                const SizedBox(height: 40),
+                const SizedBox(height: AppSizes.spacingL),
                 
                 // Hero Card - 开始分析
-                _HeroCard(
+                HeroCard(
                   title: '开始分析',
-                  subtitle: '选择篮球视频，自动检测进球精彩瞬间',
+                  subtitle: '选择篮球视频，AI 自动检测进球精彩瞬间',
                   icon: Icons.sports_basketball,
-                  gradient: const LinearGradient(
-                    colors: [Colors.orange, Colors.deepOrange],
-                  ),
                   onTap: () => _selectVideo(context),
                 ),
                 
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSizes.spacingL),
                 
-                // 功能介绍
-                const Text(
-                  '功能特点',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                // 功能介绍标题
+                Row(
+                  children: [
+                    Container(
+                      width: 3,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryOrange,
+                        borderRadius: BorderRadius.circular(1.5),
+                      ),
+                    ),
+                    const SizedBox(width: AppSizes.spacingS),
+                    Text(
+                      '功能特点',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                  ],
                 ),
                 
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSizes.spacingM),
                 
                 // 功能卡片列表
                 Expanded(
                   child: ListView(
                     children: const [
-                      _FeatureCard(
+                      FeatureCard(
                         icon: Icons.auto_awesome,
                         title: 'AI 智能检测',
                         description: '基于 YOLO 深度学习模型，自动识别篮球和篮筐',
+                        iconColor: AppColors.primaryOrange,
                       ),
-                      _FeatureCard(
+                      FeatureCard(
                         icon: Icons.sports_score,
                         title: '进球判定',
                         description: '轨迹分析算法，精准判断进球瞬间',
+                        iconColor: AppColors.successGreen,
                       ),
-                      _FeatureCard(
+                      FeatureCard(
                         icon: Icons.content_cut,
                         title: '自动剪辑',
                         description: '进球前4秒+后2秒，自动生成精彩片段',
+                        iconColor: AppColors.clipPurple,
                       ),
-                      _FeatureCard(
+                      FeatureCard(
                         icon: Icons.devices,
                         title: '跨平台支持',
                         description: 'iOS 和 Android 双平台运行',
+                        iconColor: AppColors.infoBlue,
                       ),
                     ],
                   ),
@@ -198,194 +214,68 @@ class _HeaderSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.orange,
-                borderRadius: BorderRadius.circular(16),
+        // 应用图标 - 更有质感
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            gradient: AppColors.heroGradient,
+            borderRadius: BorderRadius.circular(AppSizes.radiusM),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.primaryOrange.withOpacity(0.3),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
-              child: const Icon(
-                Icons.sports_basketball,
-                color: Colors.white,
-                size: 32,
+            ],
+          ),
+          child: const Icon(
+            Icons.sports_basketball,
+            color: Colors.white,
+            size: 26,
+          ),
+        ),
+        const SizedBox(width: AppSizes.spacingM),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'HIGHLIGHT',
+                style: TextStyle(
+                  fontFamily: 'FreckleFace',
+                  fontSize: 26,
+                  color: AppColors.textPrimary,
+                  letterSpacing: 0.5,
+                  height: 1.0,
+                ),
               ),
-            ),
-            const SizedBox(width: 16),
-            const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Highlight Moment',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                  ),
+              Text(
+                'MOMENT',
+                style: TextStyle(
+                  fontFamily: 'FreckleFace',
+                  fontSize: 26,
+                  color: AppColors.primaryOrange,
+                  letterSpacing: 0.5,
+                  height: 1.0,
                 ),
-                Text(
-                  '篮球进球检测',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.grey,
-                  ),
+              ),
+              const SizedBox(height: AppSizes.spacingXS),
+              Text(
+                '篮球进球 AI 检测',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w500,
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 }
 
-/// Hero 卡片
-class _HeroCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Gradient gradient;
-  final VoidCallback onTap;
 
-  const _HeroCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.gradient,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          gradient: gradient,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.orange.withOpacity(0.4),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: Colors.white.withOpacity(0.9),
-                      fontSize: 14,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(
-                icon,
-                color: Colors.white,
-                size: 40,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 功能卡片
-class _FeatureCard extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String description;
-
-  const _FeatureCard({
-    required this.icon,
-    required this.title,
-    required this.description,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.orange.shade50,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              icon,
-              color: Colors.orange,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  description,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
