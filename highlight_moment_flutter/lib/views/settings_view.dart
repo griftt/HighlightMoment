@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/settings_provider.dart';
+import '../services/hardware_acceleration.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common/app_card.dart';
@@ -56,6 +57,8 @@ class SettingsView extends StatelessWidget {
               
               // 高级选项
               _buildSectionHeader(context, '高级选项', Icons.settings_applications, AppColors.clipPurple),
+              _buildHardwareAccelerationSwitch(context, settings),
+              const SizedBox(height: AppSizes.spacingM),
               _buildDebugModeSwitch(context, settings),
               
               const SizedBox(height: AppSizes.spacingXL),
@@ -211,6 +214,100 @@ class SettingsView extends StatelessWidget {
             value: settings.config.debugMode,
             onChanged: (value) => settings.toggleDebugMode(),
             activeColor: AppColors.clipPurple,
+          ),
+        ],
+      ),
+    );
+  }
+  
+  /// 硬件加速开关
+  Widget _buildHardwareAccelerationSwitch(BuildContext context, SettingsProvider settings) {
+    final isEnabled = settings.config.hardwareAcceleration.enabled;
+    final effectiveType = settings.config.hardwareAcceleration.effectiveType;
+    
+    String subtitle;
+    if (isEnabled) {
+      switch (effectiveType) {
+        case AccelerationType.coreML:
+          subtitle = 'iOS Neural Engine 加速已启用';
+          break;
+        case AccelerationType.nnapi:
+          subtitle = 'Android NNAPI 加速已启用';
+          break;
+        default:
+          subtitle = '将在下次加载模型时生效';
+      }
+    } else {
+      subtitle = '启用后可利用设备 GPU/NPU 加速推理';
+    }
+    
+    return AppCard(
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppSizes.spacingM),
+            decoration: BoxDecoration(
+              color: AppColors.successGreen.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(AppSizes.radiusM),
+            ),
+            child: Icon(
+              isEnabled ? Icons.bolt : Icons.bolt_outlined,
+              color: isEnabled ? AppColors.successGreen : AppColors.textHint,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: AppSizes.spacingL),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Text(
+                      '硬件加速',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (isEnabled) ...[
+                      const SizedBox(width: AppSizes.spacingS),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.successGreen,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          'GPU',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: AppSizes.spacingXS),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: isEnabled,
+            onChanged: (value) => settings.toggleHardwareAcceleration(),
+            activeColor: AppColors.successGreen,
           ),
         ],
       ),
