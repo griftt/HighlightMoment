@@ -3,6 +3,7 @@
 library;
 
 import 'dart:ui';
+import '../services/hardware_acceleration.dart';
 
 /// 检测配置参数
 class DetectorConfig {
@@ -31,6 +32,9 @@ class DetectorConfig {
   /// 调试模式
   final bool debugMode;
   
+  /// 硬件加速配置
+  final HardwareAccelerationConfig hardwareAcceleration;
+  
   const DetectorConfig({
     this.confThresRim = 0.5,
     this.confThresBall = 0.4,
@@ -39,7 +43,30 @@ class DetectorConfig {
     this.goalCooldown = 2.0,  // 减少冷却时间到2秒
     this.inferenceSize = 640,
     this.debugMode = true,  // 默认开启调试模式
+    this.hardwareAcceleration = const HardwareAccelerationConfig(),
   });
+  
+  /// 创建启用硬件加速的配置
+  factory DetectorConfig.withHardwareAcceleration({
+    double confThresRim = 0.5,
+    double confThresBall = 0.4,
+    int frameSkip = 5,
+    double shotWindow = 2.5,
+    double goalCooldown = 2.0,
+    int inferenceSize = 640,
+    bool debugMode = true,
+  }) {
+    return DetectorConfig(
+      confThresRim: confThresRim,
+      confThresBall: confThresBall,
+      frameSkip: frameSkip,
+      shotWindow: shotWindow,
+      goalCooldown: goalCooldown,
+      inferenceSize: inferenceSize,
+      debugMode: debugMode,
+      hardwareAcceleration: HardwareAccelerationConfig.autoConfig(),
+    );
+  }
   
   DetectorConfig copyWith({
     double? confThresRim,
@@ -49,6 +76,7 @@ class DetectorConfig {
     double? goalCooldown,
     int? inferenceSize,
     bool? debugMode,
+    HardwareAccelerationConfig? hardwareAcceleration,
   }) {
     return DetectorConfig(
       confThresRim: confThresRim ?? this.confThresRim,
@@ -58,6 +86,7 @@ class DetectorConfig {
       goalCooldown: goalCooldown ?? this.goalCooldown,
       inferenceSize: inferenceSize ?? this.inferenceSize,
       debugMode: debugMode ?? this.debugMode,
+      hardwareAcceleration: hardwareAcceleration ?? this.hardwareAcceleration,
     );
   }
 }

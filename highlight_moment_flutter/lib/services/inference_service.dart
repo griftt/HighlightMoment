@@ -1,6 +1,6 @@
 /// ONNX 推理服务
 /// 使用 onnxruntime 进行跨平台模型推理
-/// 优化版本：使用 isolate 后台推理 + 内存优化
+/// 优化版本：使用 isolate 后台推理 + 内存优化 + 硬件加速
 library;
 
 import 'dart:typed_data';
@@ -11,14 +11,29 @@ import 'package:flutter/foundation.dart';
 import 'package:onnxruntime/onnxruntime.dart';
 import 'package:image/image.dart' as img;
 import '../models/detection_models.dart';
+import 'hardware_acceleration.dart';
 
 /// ONNX 推理服务
 class InferenceService {
   OrtSession? _session;
   OrtSessionOptions? _sessionOptions;
   
+  /// 硬件加速管理器
+  final HardwareAccelerationManager _accelerationManager = 
+      HardwareAccelerationManager();
+  
+  /// 硬件加速配置
+  HardwareAccelerationConfig _accelerationConfig = 
+      HardwareAccelerationConfig.defaultConfig;
+  
   /// 模型是否已加载
   bool get isModelLoaded => _session != null;
+  
+  /// 是否启用了硬件加速
+  bool get isHardwareAccelerated => _accelerationManager.isHardwareAccelerated;
+  
+  /// 获取加速类型描述
+  String get accelerationDescription => _accelerationManager.accelerationDescription;
   
   /// 预热状态
   bool _isWarmedUp = false;
@@ -52,7 +67,22 @@ class InferenceService {
   final List<Float32List> _tensorPool = [];
   static const int _maxPoolSize = 3;
   
-  InferenceService({this.inputSize = 640});
+  InferenceService({
+    this.inputSize = 640,
+    HardwareAccelerationConfig? accelerationConfig,
+  }) {
+    if (accelerationConfig != null) {
+      _accelerationConfig = accelerationConfig;
+      _accelerationManager.updateConfig(accelerationConfig);
+    }
+  }
+  
+  /// 更新硬件加速配置（需要重新加载模型生效）
+  void updateAccelerationConfig(HardwareAccelerationConfig config) {
+    _accelerationConfig = config;
+    _accelerationManager.updateConfig(config);
+    print('🔧 硬件加速配置已更新: ${config.effectiveType}');
+  }
   
   /// 加载 ONNX 模型
   Future<void> loadModel({String modelPath = 'assets/models/best.onnx'}) async {
@@ -68,6 +98,14 @@ class InferenceService {
           GraphOptimizationLevel.ortEnableAll,
         );
       
+      // 应用硬件加速配置
+      final accelerated = _accelerationManager.applyToSessionOptions(_sessionOptions!);
+      if (accelerated) {
+        print('🚀 硬件加速已启用: ${_accelerationManager.accelerationDescription}');
+      } else {
+        print('💻 使用 CPU 推理');
+      }
+      
       // 从 assets 加载模型
       final modelBytes = await rootBundle.load(modelPath);
       final modelData = modelBytes.buffer.asUint8List();
@@ -76,9 +114,21 @@ class InferenceService {
       _session = OrtSession.fromBuffer(modelData, _sessionOptions!);
       
       print('✅ ONNX 模型加载成功 (输入尺寸: ${inputSize}x$inputSize)');
+      print('   加速方式: ${_accelerationManager.accelerationDescription}');
       _printModelInfo();
     } catch (e) {
       print('❌ 模型加载失败: $e');
+      
+      // 如果硬件加速失败且配置了回退，尝试 CPU 模式
+      if (_accelerationConfig.fallbackToCPU && 
+          _accelerationConfig.enabled &&
+          _session == null) {
+        print('🔄 尝试回退到 CPU 模式...');
+        _accelerationManager.updateConfig(HardwareAccelerationConfig.defaultConfig);
+        await loadModel(modelPath: modelPath);
+        return;
+      }
+      
       rethrow;
     }
   }
