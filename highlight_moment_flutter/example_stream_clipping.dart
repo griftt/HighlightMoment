@@ -40,7 +40,7 @@ class _StreamClippingExampleState extends State<StreamClippingExample> {
       inferenceSize: 480,
       frameSkip: 5,
       confThresBall: 0.4,
-      confThresRim: 0.5,
+      confThresRim: 0.3,  // 优化: 降低默认篮筐置信度
       debugMode: true,
     );
 

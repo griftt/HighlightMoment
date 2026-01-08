@@ -1,15 +1,16 @@
-/// 篮球进球检测逻辑服务
-/// 移植自 iOS 版本的 BasketballLogicService
+/// 篮球进球检测逻辑服务（重构版）
+/// 两阶段检测：1. 校准阶段（30帧） 2. 进球检测阶段（从头开始）
 /// 
 /// 核心算法：
-/// 1. 校准阶段: 锁定篮筐位置(30帧样本)
-/// 2. 检测逻辑: 篮球ID(0)/篮筐ID(1)双类别检测
+/// 1. 校准阶段: 锁定篮筐位置(30帧样本)，不进行进球检测
+/// 2. 检测阶段: 从头开始重新分析，进行完整的进球检测
 /// 3. 进球判定: 高位→进框轨迹+2.5秒时间窗
 /// 4. 自动剪辑: 进球前4秒+后2秒片段
 library;
 
 import 'dart:async';
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import '../models/detection_models.dart';
 
 /// 进球检测服务
@@ -73,10 +74,10 @@ class GoalDetectionService {
   /// 锁定的篮筐位置
   Rect? get lockedRimBox => _lockedRimBox;
   
-  /// 校准所需样本数
+  /// 校准所需样本数（优化：增加到30帧，提高校准精度）
   static const int calibrationSamplesNeeded = 30;
   
-  /// 轨迹历史最大长度（优化：从60减少到30，节省内存）
+  /// 轨迹历史最大长度
   static const int maxTrackLength = 30;
   
   GoalDetectionService({required this.config});
@@ -86,23 +87,25 @@ class GoalDetectionService {
     final rim = frameDetection.rim;
     final ball = frameDetection.ball;
     
-    // 1. 校准阶段
+    // 校准阶段：只进行篮筐检测，不进行进球检测
     if (!isCalibrated) {
       _processCalibration(rim, frameDetection.timestamp);
       return;
     }
     
-    // 2. 进球检测阶段
+    // 正式进球检测阶段
     _processGoalDetection(ball, rim, frameDetection.timestamp, frameDetection.frameIndex);
   }
   
-  /// 处理校准
+  /// 处理校准（收集30个样本后计算平均位置）
   void _processCalibration(Detection? rim, double timestamp) {
-    if (rim == null) {
-      _log('⏳ 校准中: 等待检测篮筐...');
+    // 1. 筛选出满足置信度的篮筐检测结果
+    if (rim == null || rim.confidence <= config.confThresRim) {
+      _log('⏳ 校准中: 等待检测篮筐... (已收集: ${_rimSamples.length}/$calibrationSamplesNeeded)');
       return;
     }
     
+    // 2. 收集篮筐样本
     _calibrationState = CalibrationState.inProgress;
     _rimSamples.add(_RimSample(
       boundingBox: rim.boundingBox,
@@ -110,16 +113,33 @@ class GoalDetectionService {
     ));
     
     final progress = _rimSamples.length / calibrationSamplesNeeded;
-    _log('📐 校准进度: ${_rimSamples.length}/$calibrationSamplesNeeded (${(progress * 100).toStringAsFixed(0)}%)');
+    _log('📐 校准进度: ${_rimSamples.length}/$calibrationSamplesNeeded (${(progress * 100).toStringAsFixed(0)}%) - 置信度: ${rim.confidence.toStringAsFixed(3)}');
     
-    // 收集足够样本后完成校准
+    // 3. 达到30个样本后，计算平均位置并完成校准
     if (_rimSamples.length >= calibrationSamplesNeeded) {
-      _completeCalibration();
+      _finalizeCalibration();
     }
   }
   
-  /// 完成校准
-  void _completeCalibration() {
+  /// 检查校准是否失败（在处理完30帧后调用）
+  void checkCalibrationFailure(int processedFrames) {
+    if (!isCalibrated && processedFrames >= calibrationSamplesNeeded) {
+      // 检查是否收集到足够的样本
+      if (_rimSamples.isEmpty) {
+        throw Exception('校准失败：在前$calibrationSamplesNeeded帧中未检测到任何满足置信度(${config.confThresRim.toStringAsFixed(2)})的篮筐，请确保视频中包含清晰的篮筐画面');
+      } else if (_rimSamples.length < calibrationSamplesNeeded * 0.2) {
+        // 样本太少，但有一些检测结果，可以尝试强制完成校准
+        _log('⚠️ 样本不足但尝试完成校准：收集到 ${_rimSamples.length} 个样本');
+        _finalizeCalibration();
+      } else {
+        // 有足够样本，正常完成校准
+        _finalizeCalibration();
+      }
+    }
+  }
+  
+  /// 完成校准（计算平均位置并锁定篮筐）
+  void _finalizeCalibration() {
     if (_rimSamples.isEmpty) {
       _log('❌ 校准失败: 没有收集到篮筐样本');
       return;
@@ -152,35 +172,35 @@ class GoalDetectionService {
     _highLine = _lockedRimBox!.bottom;
     
     // 计算进球区域（篮筐下方15%高度的区域）
-    // 注意：归一化坐标系中Y轴向下递增（0在顶部，1在底部）
     const double goalOffset = 0.15;
     _goalZone = Rect.fromLTRB(
       _lockedRimBox!.left - 0.05,
-      _lockedRimBox!.top,  // 进球区域上边界：篮筐顶部
+      _lockedRimBox!.top,
       _lockedRimBox!.right + 0.05,
-      _lockedRimBox!.bottom + goalOffset,  // 进球区域下边界：篮筐底部+15%
+      _lockedRimBox!.bottom + goalOffset,
     );
     
-    // 重置检测状态（关键修复）
+    // 重置检测状态，准备开始进球检测
     _lastInteractionTime = -10.0;
     _lastGoalTime = -10.0;
     _ballTrack.clear();
+    _goalEvents.clear(); // 清空之前可能的检测结果
     
     _calibrationState = CalibrationState.completed;
     
-    _log('✅ 校准完成!');
+    _log('✅ 校准完成! 准备开始进球检测');
     _log('   样本数: $count');
     _log('   平均置信度: ${averageConfidence.toStringAsFixed(3)}');
     _log('   篮筐位置: [${_lockedRimBox!.left.toStringAsFixed(3)}, ${_lockedRimBox!.top.toStringAsFixed(3)}, ${_lockedRimBox!.right.toStringAsFixed(3)}, ${_lockedRimBox!.bottom.toStringAsFixed(3)}]');
     _log('   高线 Y: ${_highLine!.toStringAsFixed(3)}');
     _log('   进球区域: [${_goalZone!.top.toStringAsFixed(3)}, ${_goalZone!.bottom.toStringAsFixed(3)}]');
-    _log('   检测状态已重置: lastInteractionTime=${_lastInteractionTime}, lastGoalTime=${_lastGoalTime}');
     
     // 验证校准结果
     _verifyCalibration();
     
     onCalibrationComplete?.call(_lockedRimBox!);
   }
+  
   
   /// 处理进球检测
   void _processGoalDetection(
@@ -356,7 +376,7 @@ class GoalDetectionService {
   /// 记录日志
   void _log(String message) {
     if (config.debugMode) {
-      print('[GoalDetection] $message');
+      debugPrint('[GoalDetection] $message');
     }
     _logStreamController.add(message);
   }
