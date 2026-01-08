@@ -13,8 +13,9 @@ class DetectorConfig {
   /// 篮球置信度阈值 (0.1-0.9)
   final double confThresBall;
   
-  /// 跳帧间隔（每N帧处理一次）(1-10)
+  /// 跳帧间隔（每N帧处理一次）(1-15)
   /// 值越大处理越快，但可能漏检进球
+  /// 推荐值: 5-8 (平衡速度和精度)
   final int frameSkip;
   
   /// 进球检测时间窗口（秒）(1.0-5.0)
@@ -27,6 +28,7 @@ class DetectorConfig {
   
   /// 推理输入尺寸 (320/480/640/800)
   /// 越大越精确但速度越慢
+  /// 推荐值: 480 (平衡速度和精度)
   final int inferenceSize;
   
   /// 调试模式
@@ -36,24 +38,24 @@ class DetectorConfig {
   final HardwareAccelerationConfig hardwareAcceleration;
   
   const DetectorConfig({
-    this.confThresRim = 0.5,
+    this.confThresRim = 0.3,  // 优化: 降低篮筐置信度阈值，提高校准成功率
     this.confThresBall = 0.4,
-    this.frameSkip = 5,  // 默认跳更5帧，加快处理速度
+    this.frameSkip = 8,  // 优化: 增加跳帧间隔，减少处理帧数
     this.shotWindow = 2.5,
-    this.goalCooldown = 2.0,  // 减少冷却时间到2秒
-    this.inferenceSize = 640,
-    this.debugMode = true,  // 默认开启调试模式
+    this.goalCooldown = 2.0,
+    this.inferenceSize = 384,  // 优化: 进一步降低推理尺寸，提升速度
+    this.debugMode = true,
     this.hardwareAcceleration = const HardwareAccelerationConfig(),
   });
   
   /// 创建启用硬件加速的配置
   factory DetectorConfig.withHardwareAcceleration({
-    double confThresRim = 0.5,
+    double confThresRim = 0.3,  // 优化: 降低默认篮筐置信度阈值
     double confThresBall = 0.4,
-    int frameSkip = 5,
+    int frameSkip = 8,  // 优化默认值
     double shotWindow = 2.5,
     double goalCooldown = 2.0,
-    int inferenceSize = 640,
+    int inferenceSize = 480,  // 优化默认值
     bool debugMode = true,
   }) {
     return DetectorConfig(
@@ -216,10 +218,14 @@ class GoalEvent {
   /// 置信度
   final double confidence;
   
+  /// 是否在校准阶段检测到
+  final bool detectedDuringCalibration;
+  
   const GoalEvent({
     required this.timestamp,
     required this.frameIndex,
     this.confidence = 1.0,
+    this.detectedDuringCalibration = false,
   });
   
   /// 剪辑开始时间（进球前4秒）
@@ -233,7 +239,8 @@ class GoalEvent {
   
   @override
   String toString() {
-    return 'GoalEvent(time: ${timestamp.toStringAsFixed(2)}s, frame: $frameIndex)';
+    final calibrationFlag = detectedDuringCalibration ? ' [校准阶段]' : '';
+    return 'GoalEvent(time: ${timestamp.toStringAsFixed(2)}s, frame: $frameIndex$calibrationFlag)';
   }
 }
 
@@ -270,7 +277,10 @@ class AnalysisProgress {
     return const AnalysisProgress(
       progress: 0,
       state: AnalysisState.idle,
-      message: '准备就绪',
+      message: '准备开始视频分析',
+      goalsDetected: 0,
+      currentFrame: 0,
+      totalFrames: 0,
     );
   }
 }
@@ -280,17 +290,35 @@ enum AnalysisState {
   /// 空闲
   idle,
   
-  /// 加载模型中
+  /// 步骤1: 验证推理服务
+  verifyingService,
+  
+  /// 步骤2: 加载模型中
   loadingModel,
   
-  /// 校准中（检测篮筐位置）
+  /// 步骤3: 推理引擎预热
+  warmingUpEngine,
+  
+  /// 步骤4: 获取视频信息
+  extractingVideoInfo,
+  
+  /// 步骤5: 创建临时目录
+  preparingTempDir,
+  
+  /// 步骤6: FFmpeg帧提取（最耗时）
+  extractingFrames,
+  
+  /// 步骤7: 校准中（检测篮筐位置）
   calibrating,
   
-  /// 分析中
+  /// 步骤8: 帧分析中
   analyzing,
   
-  /// 生成剪辑中
+  /// 步骤9: 生成剪辑中
   generatingClips,
+  
+  /// 步骤10: 清理临时文件
+  cleaningUp,
   
   /// 完成
   completed,

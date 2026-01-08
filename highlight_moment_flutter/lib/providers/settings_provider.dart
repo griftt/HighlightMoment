@@ -28,7 +28,7 @@ class SettingsProvider with ChangeNotifier {
           : const HardwareAccelerationConfig();
       
       _config = DetectorConfig(
-        confThresRim: prefs.getDouble('confThresRim') ?? 0.5,
+        confThresRim: prefs.getDouble('confThresRim') ?? 0.3,  // 优化: 降低默认篮筐置信度
         confThresBall: prefs.getDouble('confThresBall') ?? 0.4,
         frameSkip: prefs.getInt('frameSkip') ?? 3,
         shotWindow: prefs.getDouble('shotWindow') ?? 2.5,
