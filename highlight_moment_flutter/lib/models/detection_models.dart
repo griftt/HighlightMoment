@@ -43,7 +43,7 @@ class DetectorConfig {
     this.frameSkip = 8,  // 优化: 增加跳帧间隔，减少处理帧数
     this.shotWindow = 2.5,
     this.goalCooldown = 2.0,
-    this.inferenceSize = 384,  // 优化: 进一步降低推理尺寸，提升速度
+    this.inferenceSize = 640,  // TFLite 模型固定为 640
     this.debugMode = true,
     this.hardwareAcceleration = const HardwareAccelerationConfig(),
   });

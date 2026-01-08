@@ -50,67 +50,63 @@ class StepProgress extends StatelessWidget {
     );
   }
   
-  /// 获取分析步骤列表
+  /// 获取分析步骤列表（按新的进度流程排序）
+  /// 0-5%: 准备 → 5-10%: 视频信息 → 10-30%: 校准 → 30-35%: 帧提取 → 35-90%: 检测 → 90-100%: 清理
   List<AnalysisStep> _getAnalysisSteps() {
     return [
+      // 阶段1: 准备 (0-5%)
       AnalysisStep(
-        title: '验证推理服务',
-        description: '检查推理服务状态',
-        icon: Icons.verified_user,
-        state: AnalysisState.verifyingService,
-      ),
-      AnalysisStep(
-        title: '加载检测模型',
-        description: '加载AI检测模型到内存',
-        icon: Icons.download,
+        title: '加载 AI 模型',
+        description: '加载检测模型并预热推理引擎',
+        icon: Icons.rocket_launch,
         state: AnalysisState.loadingModel,
       ),
       AnalysisStep(
         title: '预热推理引擎',
         description: '初始化推理引擎，优化性能',
-        icon: Icons.rocket_launch,
+        icon: Icons.speed,
         state: AnalysisState.warmingUpEngine,
       ),
+      // 阶段2: 视频信息 (5-10%)
       AnalysisStep(
-        title: '获取视频信息',
-        description: '解析视频时长、帧率等信息',
-        icon: Icons.info,
+        title: '解析视频信息',
+        description: '获取视频时长、帧率等参数',
+        icon: Icons.info_outline,
         state: AnalysisState.extractingVideoInfo,
       ),
+      // 阶段3: 校准 (10-30%)
       AnalysisStep(
-        title: '准备临时目录',
-        description: '创建临时文件存储空间',
-        icon: Icons.folder,
-        state: AnalysisState.preparingTempDir,
-      ),
-      AnalysisStep(
-        title: 'FFmpeg帧提取',
-        description: '提取视频帧图像（最耗时）',
-        icon: Icons.movie_filter,
-        state: AnalysisState.extractingFrames,
-        isTimeConsuming: true,
-      ),
-      AnalysisStep(
-        title: '校准检测器',
-        description: '检测篮筐位置，校准参数',
+        title: '定位篮筐',
+        description: '检测篮筐位置，校准检测参数',
         icon: Icons.tune,
         state: AnalysisState.calibrating,
+        isTimeConsuming: true,
       ),
+      // 阶段4: 帧提取 (30-35%)
       AnalysisStep(
-        title: '帧分析处理',
-        description: 'AI分析每一帧，检测进球',
-        icon: Icons.analytics,
+        title: '提取视频帧',
+        description: '从视频中提取关键帧',
+        icon: Icons.movie_filter,
+        state: AnalysisState.extractingFrames,
+      ),
+      // 阶段5: 进球检测 (35-90%)
+      AnalysisStep(
+        title: '检测进球',
+        description: 'AI 分析每一帧，识别进球瞬间',
+        icon: Icons.sports_basketball,
         state: AnalysisState.analyzing,
+        isTimeConsuming: true,
       ),
+      // 阶段6: 清理和完成 (90-100%)
       AnalysisStep(
-        title: '生成视频剪辑',
+        title: '生成剪辑',
         description: '根据检测结果生成精彩剪辑',
         icon: Icons.content_cut,
         state: AnalysisState.generatingClips,
       ),
       AnalysisStep(
-        title: '清理临时文件',
-        description: '清理临时文件，释放存储空间',
+        title: '清理完成',
+        description: '清理临时文件，完成分析',
         icon: Icons.cleaning_services,
         state: AnalysisState.cleaningUp,
       ),
