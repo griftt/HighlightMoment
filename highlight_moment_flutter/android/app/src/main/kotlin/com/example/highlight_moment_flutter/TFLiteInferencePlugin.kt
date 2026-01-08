@@ -71,34 +71,50 @@ class TFLiteInferencePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 val options = Interpreter.Options()
                 options.setNumThreads(4)
                 
-                // 尝试 GPU 加速
-                var delegateSuccess = false
-                try {
-                    val compatList = org.tensorflow.lite.gpu.CompatibilityList()
-                    if (compatList.isDelegateSupportedOnThisDevice) {
-                        val gpuOptions = compatList.bestOptionsForThisDevice
-                        gpuDelegate = GpuDelegate(gpuOptions)
-                        options.addDelegate(gpuDelegate)
-                        accelerator = "GPU"
-                        delegateSuccess = true
-                    }
-                } catch (e: Exception) {
-                    gpuDelegate?.close()
-                    gpuDelegate = null
-                }
+                // 检测是否是模拟器
+                val isEmulator = android.os.Build.FINGERPRINT.contains("generic") ||
+                    android.os.Build.MODEL.contains("Emulator") ||
+                    android.os.Build.MODEL.contains("Android SDK") ||
+                    android.os.Build.MANUFACTURER.contains("Genymotion") ||
+                    android.os.Build.PRODUCT.contains("sdk") ||
+                    android.os.Build.HARDWARE.contains("goldfish") ||
+                    android.os.Build.HARDWARE.contains("ranchu")
                 
-                // GPU 失败则尝试 NNAPI
-                if (!delegateSuccess) {
+                var delegateSuccess = false
+                
+                // 模拟器上跳过 GPU 加速（避免 OpenGL 问题）
+                if (!isEmulator) {
+                    // 尝试 GPU 加速
                     try {
-                        nnApiDelegate = NnApiDelegate()
-                        options.addDelegate(nnApiDelegate)
-                        accelerator = "NNAPI"
-                        delegateSuccess = true
+                        val compatList = org.tensorflow.lite.gpu.CompatibilityList()
+                        if (compatList.isDelegateSupportedOnThisDevice) {
+                            val gpuOptions = compatList.bestOptionsForThisDevice
+                            gpuDelegate = GpuDelegate(gpuOptions)
+                            options.addDelegate(gpuDelegate)
+                            accelerator = "GPU"
+                            delegateSuccess = true
+                        }
                     } catch (e: Exception) {
-                        nnApiDelegate?.close()
-                        nnApiDelegate = null
-                        accelerator = "CPU"
+                        gpuDelegate?.close()
+                        gpuDelegate = null
                     }
+                    
+                    // GPU 失败则尝试 NNAPI
+                    if (!delegateSuccess) {
+                        try {
+                            nnApiDelegate = NnApiDelegate()
+                            options.addDelegate(nnApiDelegate)
+                            accelerator = "NNAPI"
+                            delegateSuccess = true
+                        } catch (e: Exception) {
+                            nnApiDelegate?.close()
+                            nnApiDelegate = null
+                            accelerator = "CPU"
+                        }
+                    }
+                } else {
+                    android.util.Log.i("TFLitePlugin", "检测到模拟器，使用 CPU 模式")
+                    accelerator = "CPU"
                 }
                 
                 // 创建解释器
@@ -216,27 +232,39 @@ class TFLiteInferencePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val inputBuffer = ByteBuffer.allocateDirect(1 * inputSize * inputSize * 3 * 4)
         inputBuffer.order(ByteOrder.nativeOrder())
         
-        // 如果是原始 RGB 数据
-        if (imageBytes.size == width * height * 3) {
-            // 需要缩放到 inputSize x inputSize
+        // 检查是否是原始 RGB 数据（允许一定误差）
+        val expectedRgbSize = width * height * 3
+        val isRawRgb = imageBytes.size >= expectedRgbSize * 0.9 && imageBytes.size <= expectedRgbSize * 1.1
+        
+        if (isRawRgb && width > 0 && height > 0) {
+            // 原始 RGB 数据，需要缩放到 inputSize x inputSize
             for (y in 0 until inputSize) {
                 for (x in 0 until inputSize) {
+                    // 双线性插值的简化版本：最近邻采样
                     val srcX = (x * width / inputSize).coerceIn(0, width - 1)
                     val srcY = (y * height / inputSize).coerceIn(0, height - 1)
                     val srcIdx = (srcY * width + srcX) * 3
                     
-                    // 归一化到 [0, 1]
-                    val r = (imageBytes[srcIdx].toInt() and 0xFF) / 255.0f
-                    val g = (imageBytes[srcIdx + 1].toInt() and 0xFF) / 255.0f
-                    val b = (imageBytes[srcIdx + 2].toInt() and 0xFF) / 255.0f
-                    
-                    inputBuffer.putFloat(r)
-                    inputBuffer.putFloat(g)
-                    inputBuffer.putFloat(b)
+                    // 边界检查
+                    if (srcIdx + 2 < imageBytes.size) {
+                        // 归一化到 [0, 1]
+                        val r = (imageBytes[srcIdx].toInt() and 0xFF) / 255.0f
+                        val g = (imageBytes[srcIdx + 1].toInt() and 0xFF) / 255.0f
+                        val b = (imageBytes[srcIdx + 2].toInt() and 0xFF) / 255.0f
+                        
+                        inputBuffer.putFloat(r)
+                        inputBuffer.putFloat(g)
+                        inputBuffer.putFloat(b)
+                    } else {
+                        // 越界时填充灰色
+                        inputBuffer.putFloat(0.5f)
+                        inputBuffer.putFloat(0.5f)
+                        inputBuffer.putFloat(0.5f)
+                    }
                 }
             }
         } else {
-            // 尝试解码为图像
+            // 尝试解码为图像（JPEG/PNG等格式）
             val bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
             if (bitmap != null) {
                 val scaledBitmap = Bitmap.createScaledBitmap(bitmap, inputSize, inputSize, true)
@@ -251,7 +279,8 @@ class TFLiteInferencePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 if (scaledBitmap != bitmap) scaledBitmap.recycle()
                 bitmap.recycle()
             } else {
-                // 填充灰色
+                // 无法解码，填充灰色
+                android.util.Log.w("TFLitePlugin", "无法解码图像，填充灰色。输入大小: ${imageBytes.size}, 期望RGB大小: $expectedRgbSize")
                 for (i in 0 until inputSize * inputSize * 3) {
                     inputBuffer.putFloat(0.5f)
                 }

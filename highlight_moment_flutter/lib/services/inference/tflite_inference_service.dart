@@ -50,6 +50,7 @@ class TFLiteInferenceService implements IInferenceService {
   Future<void> loadModel({String? modelPath}) async {
     try {
       debugPrint('📦 加载 TFLite 模型...');
+      debugPrint('   输入尺寸: $inputSize');
       
       final result = await _channel.invokeMethod<Map>('loadModel', {
         'modelName': 'best',  // 模型名称（不含扩展名）

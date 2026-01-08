@@ -89,8 +89,13 @@ class VideoAnalysisService {
       debugPrint('⚠️ 预加载服务不可用');
     }
     
-    debugPrint('🔧 创建新的推理服务');
-    return InferenceServiceFactory.create(preferNative: true);
+    // TFLite 模型输入尺寸固定为 640
+    const defaultInferenceSize = 640;
+    debugPrint('🔧 创建新的推理服务 (inputSize: $defaultInferenceSize)');
+    return InferenceServiceFactory.create(
+      preferNative: true,
+      inputSize: defaultInferenceSize,
+    );
   }
   
   /// 分析视频（支持流式剪辑生成）
@@ -239,10 +244,10 @@ class VideoAnalysisService {
     int extractedFrameIndex = 0;
     final calibrationStartTime = DateTime.now();
     
-    // 校准阶段使用更小的跳帧间隔，确保能够处理30帧
-    final calibrationFrameSkip = 2;  // 校准专用跳帧间隔（减少到2，确保有足够帧数）
+    // 校准阶段不跳帧，逐帧分析确保能检测到篮筐
+    final calibrationFrameSkip = 1;  // 校准专用：不跳帧
     
-    _log('📊 校准阶段: 使用跳帧间隔=$calibrationFrameSkip (更密集采样，提高精度)');
+    _log('📊 校准阶段: 不跳帧，逐帧分析 (确保短视频也能完成校准)');
     _log('🎯 校准策略: 收集30个篮筐样本，计算平均位置确定篮筐');
     _log('🔧 篮筐置信度阈值: ${config.confThresRim} (使用系统配置)');
     _log('⚡ 启用原生视频提取器: iOS AVFoundation / Android MediaMetadataRetriever');
@@ -350,12 +355,23 @@ class VideoAnalysisService {
     int totalFrames,
     int expectedExtractedFrames,
   ) async {
+    // 添加帧提取进度提示，并等待 UI 更新
+    _emitProgress(AnalysisState.extractingFrames, '正在用 FFmpeg 提取视频帧，请稍候...', 0.42);
+    await Future.delayed(const Duration(milliseconds: 50)); // 让 UI 有机会更新
+    
     int processedFrames = 0;
     int extractedFrameIndex = 0;
     int totalInferenceTime = 0;
+    bool firstFrame = true;
     
     // 直接使用FFmpeg批量提取
     await for (final frameData in _extractFramesOptimized(videoPath, tempDir, fps)) {
+      // 第一帧到达时更新进度，表示 FFmpeg 提取完成
+      if (firstFrame) {
+        firstFrame = false;
+        _emitProgress(AnalysisState.analyzing, '开始进球检测...', 0.45);
+      }
+      
       if (_isCancelled) {
         _log('⏹️ 用户取消检测');
         break;
@@ -425,12 +441,24 @@ class VideoAnalysisService {
     int expectedExtractedFrames,
     int totalFrames,
   ) async {
+    // 添加帧提取进度提示，并等待 UI 更新
+    _emitProgress(AnalysisState.extractingFrames, '尝试原生提取视频帧...', 0.42);
+    await Future.delayed(const Duration(milliseconds: 50)); // 让 UI 有机会更新
+    
     int processedFrames = 0;
     int extractedFrameIndex = 0;
     int totalInferenceTime = 0;
+    bool firstFrame = true;
     
-    // 使用原生提取器进行检测阶段
+    // 使用原生提取器进行检测阶段（如果失败会自动回退到 FFmpeg）
     await for (final frameData in _extractFramesForDetectionNative(videoPath, fps, config.frameSkip, expectedExtractedFrames)) {
+      // 第一帧到达时更新进度
+      if (firstFrame) {
+        firstFrame = false;
+        _emitProgress(AnalysisState.analyzing, '开始进球检测...', 0.45);
+        await Future.delayed(const Duration(milliseconds: 10)); // 让 UI 更新
+      }
+      
       if (_isCancelled) {
         _log('⏹️ 用户取消检测');
         break;
@@ -950,8 +978,18 @@ class VideoAnalysisService {
       }
       
       final extractElapsed = DateTime.now().difference(extractStartTime).inMilliseconds;
+      
+      // 检查是否提取到帧，如果没有则回退到 FFmpeg
+      if (yieldedFrames == 0) {
+        _log('⚠️ 原生检测提取器返回 0 帧，回退到 FFmpeg');
+        yield* _extractFramesOptimized(videoPath, await _createTempDir(), fps);
+        return;
+      }
+      
       _log('⚡ 原生检测帧提取完成 [耗时: ${extractElapsed}ms, 提取: $yieldedFrames 帧]');
-      _log('   平均每帧: ${(extractElapsed / yieldedFrames).toStringAsFixed(1)}ms');
+      if (yieldedFrames > 0) {
+        _log('   平均每帧: ${(extractElapsed / yieldedFrames).toStringAsFixed(1)}ms');
+      }
       
     } catch (e) {
       _log('⚠️ 原生检测提取失败，回退到FFmpeg: $e');
@@ -1012,8 +1050,18 @@ class VideoAnalysisService {
       }
       
       final extractElapsed = DateTime.now().difference(extractStartTime).inMilliseconds;
+      
+      // 检查是否提取到足够的帧，如果没有则回退到 FFmpeg
+      if (yieldedFrames == 0) {
+        _log('⚠️ 原生提取器返回 0 帧，回退到 FFmpeg');
+        yield* _extractFramesForCalibration(videoPath, await _createTempDir(), fps, frameSkip);
+        return;
+      }
+      
       _log('⚡ 原生校准帧提取完成 [耗时: ${extractElapsed}ms, 提取: $yieldedFrames 帧]');
-      _log('   平均每帧: ${(extractElapsed / yieldedFrames).toStringAsFixed(1)}ms');
+      if (yieldedFrames > 0) {
+        _log('   平均每帧: ${(extractElapsed / yieldedFrames).toStringAsFixed(1)}ms');
+      }
       
     } catch (e) {
       _log('⚠️ 原生校准提取失败，回退到FFmpeg: $e');

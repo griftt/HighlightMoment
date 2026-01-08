@@ -59,7 +59,7 @@ class PerformanceOptimizer {
       
       // 1. 创建推理服务
       _emitProgress(PreloadState.creatingService, '初始化推理服务...', 0.1);
-      final inferenceSize = config?.inferenceSize ?? 480;
+      final inferenceSize = config?.inferenceSize ?? 640;  // TFLite 模型固定为 640
       _preloadedService = InferenceServiceFactory.create(
         preferNative: true,
         inputSize: inferenceSize,
