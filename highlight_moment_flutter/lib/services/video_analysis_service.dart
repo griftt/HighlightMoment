@@ -355,23 +355,15 @@ class VideoAnalysisService {
     int totalFrames,
     int expectedExtractedFrames,
   ) async {
-    // 添加帧提取进度提示，并等待 UI 更新
-    _emitProgress(AnalysisState.extractingFrames, '正在用 FFmpeg 提取视频帧，请稍候...', 0.42);
-    await Future.delayed(const Duration(milliseconds: 50)); // 让 UI 有机会更新
+    // 添加帧提取进度提示
+    _emitProgress(AnalysisState.extractingFrames, '正在提取视频帧，请稍候...', 0.42);
     
     int processedFrames = 0;
     int extractedFrameIndex = 0;
     int totalInferenceTime = 0;
-    bool firstFrame = true;
     
     // 直接使用FFmpeg批量提取
     await for (final frameData in _extractFramesOptimized(videoPath, tempDir, fps)) {
-      // 第一帧到达时更新进度，表示 FFmpeg 提取完成
-      if (firstFrame) {
-        firstFrame = false;
-        _emitProgress(AnalysisState.analyzing, '开始进球检测...', 0.45);
-      }
-      
       if (_isCancelled) {
         _log('⏹️ 用户取消检测');
         break;
@@ -441,24 +433,15 @@ class VideoAnalysisService {
     int expectedExtractedFrames,
     int totalFrames,
   ) async {
-    // 添加帧提取进度提示，并等待 UI 更新
-    _emitProgress(AnalysisState.extractingFrames, '尝试原生提取视频帧...', 0.42);
-    await Future.delayed(const Duration(milliseconds: 50)); // 让 UI 有机会更新
+    // 添加帧提取进度提示
+    _emitProgress(AnalysisState.extractingFrames, '正在提取视频帧...', 0.42);
     
     int processedFrames = 0;
     int extractedFrameIndex = 0;
     int totalInferenceTime = 0;
-    bool firstFrame = true;
     
-    // 使用原生提取器进行检测阶段（如果失败会自动回退到 FFmpeg）
+    // 使用原生提取器进行检测阶段
     await for (final frameData in _extractFramesForDetectionNative(videoPath, fps, config.frameSkip, expectedExtractedFrames)) {
-      // 第一帧到达时更新进度
-      if (firstFrame) {
-        firstFrame = false;
-        _emitProgress(AnalysisState.analyzing, '开始进球检测...', 0.45);
-        await Future.delayed(const Duration(milliseconds: 10)); // 让 UI 更新
-      }
-      
       if (_isCancelled) {
         _log('⏹️ 用户取消检测');
         break;
@@ -978,18 +961,8 @@ class VideoAnalysisService {
       }
       
       final extractElapsed = DateTime.now().difference(extractStartTime).inMilliseconds;
-      
-      // 检查是否提取到帧，如果没有则回退到 FFmpeg
-      if (yieldedFrames == 0) {
-        _log('⚠️ 原生检测提取器返回 0 帧，回退到 FFmpeg');
-        yield* _extractFramesOptimized(videoPath, await _createTempDir(), fps);
-        return;
-      }
-      
       _log('⚡ 原生检测帧提取完成 [耗时: ${extractElapsed}ms, 提取: $yieldedFrames 帧]');
-      if (yieldedFrames > 0) {
-        _log('   平均每帧: ${(extractElapsed / yieldedFrames).toStringAsFixed(1)}ms');
-      }
+      _log('   平均每帧: ${(extractElapsed / yieldedFrames).toStringAsFixed(1)}ms');
       
     } catch (e) {
       _log('⚠️ 原生检测提取失败，回退到FFmpeg: $e');
