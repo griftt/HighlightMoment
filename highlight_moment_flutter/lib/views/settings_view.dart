@@ -5,7 +5,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/settings_provider.dart';
-import '../services/hardware_acceleration.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common/app_card.dart';
@@ -57,9 +56,13 @@ class SettingsView extends StatelessWidget {
               
               // 高级选项
               _buildSectionHeader(context, '高级选项', Icons.settings_applications, AppColors.clipPurple),
-              _buildHardwareAccelerationSwitch(context, settings),
-              const SizedBox(height: AppSizes.spacingM),
-              _buildDebugModeSwitch(context, settings),
+              _buildFixedCameraSwitch(context, settings),
+              
+              const SizedBox(height: AppSizes.spacingXL),
+              
+              // 时间范围设置
+              _buildSectionHeader(context, '检测时间范围', Icons.timer, AppColors.infoBlue),
+              _buildTimeRangeSection(context, settings),
               
               const SizedBox(height: AppSizes.spacingXL),
               
@@ -170,76 +173,9 @@ class SettingsView extends StatelessWidget {
     );
   }
   
-  /// 调试模式开关
-  Widget _buildDebugModeSwitch(BuildContext context, SettingsProvider settings) {
-    return AppCard(
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(AppSizes.spacingM),
-            decoration: BoxDecoration(
-              color: AppColors.clipPurple.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(AppSizes.radiusM),
-            ),
-            child: const Icon(
-              Icons.bug_report,
-              color: AppColors.clipPurple,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: AppSizes.spacingL),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '调试模式',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: AppSizes.spacingXS),
-                Text(
-                  '开启后会在控制台输出详细日志',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: settings.config.debugMode,
-            onChanged: (value) => settings.toggleDebugMode(),
-            activeColor: AppColors.clipPurple,
-          ),
-        ],
-      ),
-    );
-  }
-  
-  /// 硬件加速开关
-  Widget _buildHardwareAccelerationSwitch(BuildContext context, SettingsProvider settings) {
-    final isEnabled = settings.config.hardwareAcceleration.enabled;
-    final effectiveType = settings.config.hardwareAcceleration.effectiveType;
-    
-    String subtitle;
-    if (isEnabled) {
-      switch (effectiveType) {
-        case AccelerationType.coreML:
-          subtitle = 'iOS Neural Engine 加速已启用';
-          break;
-        case AccelerationType.nnapi:
-          subtitle = 'Android NNAPI 加速已启用';
-          break;
-        default:
-          subtitle = '将在下次加载模型时生效';
-      }
-    } else {
-      subtitle = '启用后可利用设备 GPU/NPU 加速推理';
-    }
+  /// 固定机位开关
+  Widget _buildFixedCameraSwitch(BuildContext context, SettingsProvider settings) {
+    final isFixed = settings.config.fixedCamera;
     
     return AppCard(
       child: Row(
@@ -247,12 +183,12 @@ class SettingsView extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(AppSizes.spacingM),
             decoration: BoxDecoration(
-              color: AppColors.successGreen.withOpacity(0.1),
+              color: AppColors.infoBlue.withOpacity(0.1),
               borderRadius: BorderRadius.circular(AppSizes.radiusM),
             ),
             child: Icon(
-              isEnabled ? Icons.bolt : Icons.bolt_outlined,
-              color: isEnabled ? AppColors.successGreen : AppColors.textHint,
+              isFixed ? Icons.videocam : Icons.videocam_off,
+              color: AppColors.infoBlue,
               size: 24,
             ),
           ),
@@ -264,13 +200,13 @@ class SettingsView extends StatelessWidget {
                 Row(
                   children: [
                     const Text(
-                      '硬件加速',
+                      '固定机位',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    if (isEnabled) ...[
+                    if (isFixed) ...[
                       const SizedBox(width: AppSizes.spacingS),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -278,11 +214,11 @@ class SettingsView extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.successGreen,
+                          color: AppColors.infoBlue,
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: const Text(
-                          'GPU',
+                          '稳定',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
@@ -295,7 +231,9 @@ class SettingsView extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSizes.spacingXS),
                 Text(
-                  subtitle,
+                  isFixed 
+                      ? '校准锁定篮筐位置，适合三脚架/固定拍摄'
+                      : '跳过校准，每帧实时检测篮筐（手持/移动）',
                   style: TextStyle(
                     fontSize: 13,
                     color: AppColors.textSecondary,
@@ -305,12 +243,327 @@ class SettingsView extends StatelessWidget {
             ),
           ),
           Switch(
-            value: isEnabled,
-            onChanged: (value) => settings.toggleHardwareAcceleration(),
-            activeColor: AppColors.successGreen,
+            value: isFixed,
+            onChanged: (value) => settings.toggleFixedCamera(),
+            activeColor: AppColors.infoBlue,
           ),
         ],
       ),
+    );
+  }
+  
+  /// 时间范围设置区域
+  Widget _buildTimeRangeSection(BuildContext context, SettingsProvider settings) {
+    final isEnabled = settings.config.enableTimeRange;
+    final startTime = settings.config.detectionStartTime;
+    final endTime = settings.config.detectionEndTime;
+    
+    return Column(
+      children: [
+        // 启用开关
+        AppCard(
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSizes.spacingM),
+                decoration: BoxDecoration(
+                  color: AppColors.infoBlue.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(AppSizes.radiusM),
+                ),
+                child: Icon(
+                  isEnabled ? Icons.timer : Icons.timer_off,
+                  color: AppColors.infoBlue,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: AppSizes.spacingL),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          '限制检测范围',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (isEnabled) ...[
+                          const SizedBox(width: AppSizes.spacingS),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.infoBlue,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Text(
+                              '已启用',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: AppSizes.spacingXS),
+                    Text(
+                      isEnabled 
+                          ? '只检测指定时间范围内的进球'
+                          : '检测整个视频',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: isEnabled,
+                onChanged: (value) => settings.toggleTimeRange(),
+                activeColor: AppColors.infoBlue,
+              ),
+            ],
+          ),
+        ),
+        
+        // 时间输入区域（仅在启用时显示）
+        if (isEnabled) ...[
+          const SizedBox(height: AppSizes.spacingM),
+          _buildTimeInputCard(
+            context: context,
+            title: '开始时间',
+            subtitle: '从视频的第几分钟开始检测',
+            icon: Icons.play_arrow,
+            value: startTime,
+            onChanged: (value) => settings.updateDetectionStartTime(value),
+          ),
+          const SizedBox(height: AppSizes.spacingM),
+          _buildTimeInputCard(
+            context: context,
+            title: '结束时间',
+            subtitle: '检测到视频的第几分钟',
+            icon: Icons.stop,
+            value: endTime,
+            onChanged: (value) => settings.updateDetectionEndTime(value),
+          ),
+          const SizedBox(height: AppSizes.spacingM),
+          // 清除按钮
+          AppCard(
+            backgroundColor: AppColors.warningAmber.withOpacity(0.05),
+            child: InkWell(
+              onTap: () => settings.clearTimeRange(),
+              borderRadius: BorderRadius.circular(AppSizes.radiusM),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSizes.spacingS),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.clear,
+                      color: AppColors.warningAmber,
+                      size: 20,
+                    ),
+                    const SizedBox(width: AppSizes.spacingS),
+                    Text(
+                      '清除时间范围设置',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.warningAmber,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+  
+  /// 时间输入卡片
+  Widget _buildTimeInputCard({
+    required BuildContext context,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required double? value,
+    required ValueChanged<double?> onChanged,
+  }) {
+    // 将秒转换为分钟和秒
+    final minutes = value != null ? (value / 60).floor() : 0;
+    final seconds = value != null ? (value % 60).floor() : 0;
+    
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSizes.spacingS),
+                decoration: BoxDecoration(
+                  color: AppColors.infoBlue.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(AppSizes.radiusS),
+                ),
+                child: Icon(icon, color: AppColors.infoBlue, size: 20),
+              ),
+              const SizedBox(width: AppSizes.spacingM),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // 当前值显示
+              if (value != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSizes.spacingM,
+                    vertical: AppSizes.spacingS,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.infoBlue.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(AppSizes.radiusM),
+                  ),
+                  child: Text(
+                    '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.infoBlue,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSizes.spacingL),
+          // 分钟和秒输入
+          Row(
+            children: [
+              Expanded(
+                child: _buildTimeField(
+                  label: '分钟',
+                  value: minutes,
+                  maxValue: 999,
+                  onChanged: (newMinutes) {
+                    final totalSeconds = newMinutes * 60 + seconds;
+                    onChanged(totalSeconds > 0 ? totalSeconds.toDouble() : null);
+                  },
+                ),
+              ),
+              const SizedBox(width: AppSizes.spacingM),
+              const Text(
+                ':',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(width: AppSizes.spacingM),
+              Expanded(
+                child: _buildTimeField(
+                  label: '秒',
+                  value: seconds,
+                  maxValue: 59,
+                  onChanged: (newSeconds) {
+                    final totalSeconds = minutes * 60 + newSeconds;
+                    onChanged(totalSeconds > 0 ? totalSeconds.toDouble() : null);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+  
+  /// 时间输入字段
+  Widget _buildTimeField({
+    required String label,
+    required int value,
+    required int maxValue,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: AppSizes.spacingXS),
+        Row(
+          children: [
+            // 减少按钮
+            IconButton(
+              onPressed: value > 0 ? () => onChanged(value - 1) : null,
+              icon: const Icon(Icons.remove_circle_outline),
+              color: AppColors.infoBlue,
+              iconSize: 28,
+            ),
+            // 数值显示
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  vertical: AppSizes.spacingM,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.backgroundLight,
+                  borderRadius: BorderRadius.circular(AppSizes.radiusM),
+                  border: Border.all(
+                    color: AppColors.infoBlue.withOpacity(0.3),
+                  ),
+                ),
+                child: Text(
+                  value.toString().padLeft(2, '0'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+            // 增加按钮
+            IconButton(
+              onPressed: value < maxValue ? () => onChanged(value + 1) : null,
+              icon: const Icon(Icons.add_circle_outline),
+              color: AppColors.infoBlue,
+              iconSize: 28,
+            ),
+          ],
+        ),
+      ],
     );
   }
   
@@ -485,7 +738,7 @@ class SettingsView extends StatelessWidget {
                 ),
                 const SizedBox(width: AppSizes.spacingS),
                 Text(
-                  'v1.1.0 性能优化：处理速度提升 50-70%',
+                  'v1.0.0 性能优化：处理速度提升 50-70%',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: AppColors.successGreen,

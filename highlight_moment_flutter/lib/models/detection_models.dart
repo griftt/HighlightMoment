@@ -31,11 +31,25 @@ class DetectorConfig {
   /// 推荐值: 480 (平衡速度和精度)
   final int inferenceSize;
   
+  /// 是否固定机位模式
+  /// true: 校准后锁定篮筐位置（适合三脚架/固定摄像头）
+  /// false: 每帧实时检测篮筐位置（适合手持/移动拍摄）
+  final bool fixedCamera;
+  
   /// 调试模式
   final bool debugMode;
   
   /// 硬件加速配置
   final HardwareAccelerationConfig hardwareAcceleration;
+  
+  /// 检测开始时间（秒），null表示从视频开头开始
+  final double? detectionStartTime;
+  
+  /// 检测结束时间（秒），null表示到视频结尾
+  final double? detectionEndTime;
+  
+  /// 是否启用时间范围限制
+  final bool enableTimeRange;
   
   const DetectorConfig({
     this.confThresRim = 0.3,  // 优化: 降低篮筐置信度阈值，提高校准成功率
@@ -44,8 +58,12 @@ class DetectorConfig {
     this.shotWindow = 2.5,
     this.goalCooldown = 2.0,
     this.inferenceSize = 640,  // TFLite 模型固定为 640
+    this.fixedCamera = true,  // 默认固定机位模式
     this.debugMode = true,
     this.hardwareAcceleration = const HardwareAccelerationConfig(),
+    this.detectionStartTime,
+    this.detectionEndTime,
+    this.enableTimeRange = false,
   });
   
   /// 创建启用硬件加速的配置
@@ -57,6 +75,9 @@ class DetectorConfig {
     double goalCooldown = 2.0,
     int inferenceSize = 480,  // 优化默认值
     bool debugMode = true,
+    double? detectionStartTime,
+    double? detectionEndTime,
+    bool enableTimeRange = false,
   }) {
     return DetectorConfig(
       confThresRim: confThresRim,
@@ -67,6 +88,9 @@ class DetectorConfig {
       inferenceSize: inferenceSize,
       debugMode: debugMode,
       hardwareAcceleration: HardwareAccelerationConfig.autoConfig(),
+      detectionStartTime: detectionStartTime,
+      detectionEndTime: detectionEndTime,
+      enableTimeRange: enableTimeRange,
     );
   }
   
@@ -77,8 +101,12 @@ class DetectorConfig {
     double? shotWindow,
     double? goalCooldown,
     int? inferenceSize,
+    bool? fixedCamera,
     bool? debugMode,
     HardwareAccelerationConfig? hardwareAcceleration,
+    double? detectionStartTime,
+    double? detectionEndTime,
+    bool? enableTimeRange,
   }) {
     return DetectorConfig(
       confThresRim: confThresRim ?? this.confThresRim,
@@ -87,8 +115,30 @@ class DetectorConfig {
       shotWindow: shotWindow ?? this.shotWindow,
       goalCooldown: goalCooldown ?? this.goalCooldown,
       inferenceSize: inferenceSize ?? this.inferenceSize,
+      fixedCamera: fixedCamera ?? this.fixedCamera,
       debugMode: debugMode ?? this.debugMode,
       hardwareAcceleration: hardwareAcceleration ?? this.hardwareAcceleration,
+      detectionStartTime: detectionStartTime ?? this.detectionStartTime,
+      detectionEndTime: detectionEndTime ?? this.detectionEndTime,
+      enableTimeRange: enableTimeRange ?? this.enableTimeRange,
+    );
+  }
+  
+  /// 清除时间范围设置
+  DetectorConfig clearTimeRange() {
+    return DetectorConfig(
+      confThresRim: confThresRim,
+      confThresBall: confThresBall,
+      frameSkip: frameSkip,
+      shotWindow: shotWindow,
+      goalCooldown: goalCooldown,
+      inferenceSize: inferenceSize,
+      fixedCamera: fixedCamera,
+      debugMode: debugMode,
+      hardwareAcceleration: hardwareAcceleration,
+      detectionStartTime: null,
+      detectionEndTime: null,
+      enableTimeRange: false,
     );
   }
 }

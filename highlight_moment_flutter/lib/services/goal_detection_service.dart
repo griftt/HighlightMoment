@@ -87,7 +87,17 @@ class GoalDetectionService {
     final rim = frameDetection.rim;
     final ball = frameDetection.ball;
     
-    // 校准阶段：只进行篮筐检测，不进行进球检测
+    // 动态机位模式：跳过校准，直接进行进球检测
+    if (!config.fixedCamera) {
+      if (_calibrationState != CalibrationState.completed) {
+        _calibrationState = CalibrationState.completed;
+        _log('🎥 动态机位模式：跳过校准阶段，直接开始进球检测');
+      }
+      _processGoalDetection(ball, rim, frameDetection.timestamp, frameDetection.frameIndex);
+      return;
+    }
+    
+    // 固定机位模式：需要校准阶段
     if (!isCalibrated) {
       _processCalibration(rim, frameDetection.timestamp);
       return;
@@ -211,20 +221,44 @@ class GoalDetectionService {
   ) {
     final isFirstGoal = _goalEvents.isEmpty;
     
+    // 动态机位模式：使用当前帧检测到的篮筐位置
+    Rect? currentRimBox = _lockedRimBox;
+    double? currentHighLine = _highLine;
+    Rect? currentGoalZone = _goalZone;
+    
+    if (!config.fixedCamera && rim != null && rim.confidence > config.confThresRim) {
+      // 动态模式：使用当前帧的篮筐位置
+      currentRimBox = rim.boundingBox;
+      currentHighLine = rim.boundingBox.bottom;
+      
+      // 动态计算进球区域
+      const double goalOffset = 0.15;
+      currentGoalZone = Rect.fromLTRB(
+        rim.boundingBox.left - 0.05,
+        rim.boundingBox.top,
+        rim.boundingBox.right + 0.05,
+        rim.boundingBox.bottom + goalOffset,
+      );
+      
+      if (config.debugMode) {
+        _log('🔄 动态机位: 使用当前帧篮筐位置 [${currentRimBox.left.toStringAsFixed(3)}, ${currentRimBox.top.toStringAsFixed(3)}]');
+      }
+    }
+    
     // 更新篮球轨迹
     if (ball != null) {
       _updateBallTrack(ball, timestamp);
       
       // 判断1: 篮球是否在篮筐上方或接触篮筐
       final ballCenter = ball.center;
-      if (_highLine != null && _lockedRimBox != null) {
+      if (currentHighLine != null && currentRimBox != null) {
         // 篮球在高线上方（Y < highLine）或篮筐包含篮球中心
-        if (ballCenter.dy < _highLine! || _lockedRimBox!.contains(ballCenter)) {
+        if (ballCenter.dy < currentHighLine || currentRimBox.contains(ballCenter)) {
           final previousInteractionTime = _lastInteractionTime;
           _lastInteractionTime = timestamp;
           
           if (config.debugMode) {
-            _log('🟠 篮球与篮筐交互: Y=${ballCenter.dy.toStringAsFixed(3)}, highLine=${_highLine!.toStringAsFixed(3)}, 上次交互=${previousInteractionTime.toStringAsFixed(2)}s');
+            _log('🟠 篮球与篮筐交互: Y=${ballCenter.dy.toStringAsFixed(3)}, highLine=${currentHighLine.toStringAsFixed(3)}, 上次交互=${previousInteractionTime.toStringAsFixed(2)}s');
           }
           
           // 第一个进球特别日志
@@ -236,7 +270,7 @@ class GoalDetectionService {
     }
     
     // 判断2: 检测是否进球
-    if (ball != null && _checkGoalByZone(ball, timestamp)) {
+    if (ball != null && _checkGoalByZoneDynamic(ball, timestamp, currentRimBox, currentHighLine, currentGoalZone)) {
       final goalEvent = GoalEvent(
         timestamp: timestamp,
         frameIndex: frameIndex,
@@ -262,6 +296,56 @@ class GoalDetectionService {
       _ballTrack.clear();
       _lastInteractionTime = -10.0;
     }
+  }
+  
+  /// 检测是否进球（支持动态篮筐位置）
+  bool _checkGoalByZoneDynamic(
+    Detection ball,
+    double timestamp,
+    Rect? rimBox,
+    double? highLine,
+    Rect? goalZone,
+  ) {
+    if (rimBox == null || highLine == null || goalZone == null) {
+      return false;
+    }
+    
+    final ballCenter = ball.center;
+    
+    // 判断1: 篮球必须在进球区域内
+    final ballInGoalZone = goalZone.contains(ballCenter);
+    
+    if (config.debugMode && ballInGoalZone) {
+      _log('🟢 篮球进入goalZone: Y=${ballCenter.dy.toStringAsFixed(2)}, goalZone=[${goalZone.top.toStringAsFixed(2)}, ${goalZone.bottom.toStringAsFixed(2)}]');
+    }
+    
+    if (!ballInGoalZone) {
+      return false;
+    }
+    
+    // 判断2: 检查冷却时间（只在进球区域内才应用冷却）
+    final timeSinceLastGoal = timestamp - _lastGoalTime;
+    if (timeSinceLastGoal < config.goalCooldown) {
+      if (config.debugMode) {
+        _log('⏸️ 冷却中: 距离上次进球 ${timeSinceLastGoal.toStringAsFixed(2)}s < ${config.goalCooldown}s');
+      }
+      return false;
+    }
+    
+    // 判断3: 必须在时间窗口内曾与篮筐交互
+    final timeDiff = timestamp - _lastInteractionTime;
+    final inTimeWindow = timeDiff > 0.05 && timeDiff < config.shotWindow;
+    
+    if (config.debugMode) {
+      _log('⏱️ 时间窗口检查: timeDiff=${timeDiff.toStringAsFixed(2)}s, 范围=[0.05, ${config.shotWindow}], 结果=$inTimeWindow');
+    }
+    
+    if (inTimeWindow) {
+      _log('✅ 进球条件满足: 篮球在进球区 + 时间窗口=${timeDiff.toStringAsFixed(2)}s');
+      return true;
+    }
+    
+    return false;
   }
   
   /// 验证校准结果
@@ -312,49 +396,6 @@ class GoalDetectionService {
     }
   }
   
-  /// 检测是否进球（基于区域判定法）
-  bool _checkGoalByZone(Detection ball, double timestamp) {
-    if (_lockedRimBox == null || _highLine == null || _goalZone == null) {
-      return false;
-    }
-    
-    final ballCenter = ball.center;
-    
-    // 判断1: 篮球必须在进球区域内
-    final ballInGoalZone = _goalZone!.contains(ballCenter);
-    
-    if (config.debugMode && ballInGoalZone) {
-      _log('🟢 篮球进入goalZone: Y=${ballCenter.dy.toStringAsFixed(2)}, goalZone=[${_goalZone!.top.toStringAsFixed(2)}, ${_goalZone!.bottom.toStringAsFixed(2)}]');
-    }
-    
-    if (!ballInGoalZone) {
-      return false;
-    }
-    
-    // 判断2: 检查冷却时间（只在进球区域内才应用冷却）
-    final timeSinceLastGoal = timestamp - _lastGoalTime;
-    if (timeSinceLastGoal < config.goalCooldown) {
-      if (config.debugMode) {
-        _log('⏸️ 冷却中: 距离上次进球 ${timeSinceLastGoal.toStringAsFixed(2)}s < ${config.goalCooldown}s');
-      }
-      return false;
-    }
-    
-    // 判断3: 必须在时间窗口内曾与篮筐交互
-    final timeDiff = timestamp - _lastInteractionTime;
-    final inTimeWindow = timeDiff > 0.05 && timeDiff < config.shotWindow;
-    
-    if (config.debugMode) {
-      _log('⏱️ 时间窗口检查: timeDiff=${timeDiff.toStringAsFixed(2)}s, 范围=[0.05, ${config.shotWindow}], 结果=$inTimeWindow');
-    }
-    
-    if (inTimeWindow) {
-      _log('✅ 进球条件满足: 篮球在进球区 + 时间窗口=${timeDiff.toStringAsFixed(2)}s');
-      return true;
-    }
-    
-    return false;
-  }
   
 
   

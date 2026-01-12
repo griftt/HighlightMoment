@@ -55,7 +55,7 @@ class NativeVideoExtractor {
     }
   }
   
-  /// 批量提取帧（流式，内存友好）
+  /// 批量提取帧（流式，内存友好，支持时间范围）
   static Stream<FrameData> extractFramesStream({
     required String videoPath,
     required double fps,
@@ -63,18 +63,37 @@ class NativeVideoExtractor {
     int targetWidth = 320,
     int targetHeight = 320,
     int maxFrames = 50,
+    double startTime = 0.0,
+    double? endTime,
   }) async* {
     try {
+      // 计算起始帧索引
+      final startFrameIndex = (startTime * fps).round();
+      
       // 计算需要提取的帧索引
       final frameIndices = <int>[];
       for (int i = 0; i < maxFrames; i++) {
-        frameIndices.add(i * frameSkip);
+        final frameIndex = startFrameIndex + i * frameSkip;
+        // 如果设置了结束时间，检查是否超出范围
+        if (endTime != null) {
+          final frameTime = frameIndex / fps;
+          if (frameTime > endTime) break;
+        }
+        frameIndices.add(frameIndex);
+      }
+      
+      if (frameIndices.isEmpty) {
+        debugPrint('[NativeVideoExtractor] 没有需要提取的帧');
+        return;
       }
       
       // 优化批次大小：校准阶段用更大的批次减少调用开销
-      final batchSize = maxFrames <= 30 ? maxFrames : 25;  // 30帧以下一次性提取
+      final batchSize = frameIndices.length <= 30 ? frameIndices.length : 25;  // 30帧以下一次性提取
       
-      debugPrint('[NativeVideoExtractor] 提取$maxFrames帧，批次大小: $batchSize');
+      debugPrint('[NativeVideoExtractor] 提取${frameIndices.length}帧，批次大小: $batchSize');
+      if (startTime > 0 || endTime != null) {
+        debugPrint('[NativeVideoExtractor] 时间范围: ${startTime.toStringAsFixed(1)}s - ${endTime?.toStringAsFixed(1) ?? "结束"}s');
+      }
       
       for (int i = 0; i < frameIndices.length; i += batchSize) {
         final batchStart = DateTime.now();

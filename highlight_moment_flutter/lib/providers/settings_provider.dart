@@ -27,6 +27,11 @@ class SettingsProvider with ChangeNotifier {
           ? HardwareAccelerationConfig.autoConfig()
           : const HardwareAccelerationConfig();
       
+      // 加载时间范围配置
+      final enableTimeRange = prefs.getBool('enableTimeRange') ?? false;
+      final detectionStartTime = prefs.getDouble('detectionStartTime');
+      final detectionEndTime = prefs.getDouble('detectionEndTime');
+      
       _config = DetectorConfig(
         confThresRim: prefs.getDouble('confThresRim') ?? 0.3,  // 优化: 降低默认篮筐置信度
         confThresBall: prefs.getDouble('confThresBall') ?? 0.4,
@@ -35,7 +40,11 @@ class SettingsProvider with ChangeNotifier {
         goalCooldown: prefs.getDouble('goalCooldown') ?? 3.0,
         inferenceSize: prefs.getInt('inferenceSize') ?? 640,
         debugMode: prefs.getBool('debugMode') ?? false,
+        fixedCamera: prefs.getBool('fixedCamera') ?? true,  // 默认固定机位
         hardwareAcceleration: hwAccelConfig,
+        enableTimeRange: enableTimeRange,
+        detectionStartTime: detectionStartTime,
+        detectionEndTime: detectionEndTime,
       );
       
       notifyListeners();
@@ -56,7 +65,22 @@ class SettingsProvider with ChangeNotifier {
       await prefs.setDouble('goalCooldown', _config.goalCooldown);
       await prefs.setInt('inferenceSize', _config.inferenceSize);
       await prefs.setBool('debugMode', _config.debugMode);
+      await prefs.setBool('fixedCamera', _config.fixedCamera);
       await prefs.setBool('hardwareAcceleration', _config.hardwareAcceleration.enabled);
+      await prefs.setBool('enableTimeRange', _config.enableTimeRange);
+      
+      // 保存时间范围（如果有值）
+      if (_config.detectionStartTime != null) {
+        await prefs.setDouble('detectionStartTime', _config.detectionStartTime!);
+      } else {
+        await prefs.remove('detectionStartTime');
+      }
+      
+      if (_config.detectionEndTime != null) {
+        await prefs.setDouble('detectionEndTime', _config.detectionEndTime!);
+      } else {
+        await prefs.remove('detectionEndTime');
+      }
     } catch (e) {
       debugPrint('保存设置失败: $e');
     }
@@ -109,6 +133,47 @@ class SettingsProvider with ChangeNotifier {
     _config = _config.copyWith(debugMode: !_config.debugMode);
     notifyListeners();
     await _saveSettings();
+  }
+  
+  /// 切换固定机位模式
+  Future<void> toggleFixedCamera() async {
+    _config = _config.copyWith(fixedCamera: !_config.fixedCamera);
+    notifyListeners();
+    await _saveSettings();
+    
+    debugPrint('固定机位模式已${_config.fixedCamera ? "启用" : "禁用"}');
+  }
+  
+  /// 更新检测开始时间
+  Future<void> updateDetectionStartTime(double? value) async {
+    _config = _config.copyWith(detectionStartTime: value);
+    notifyListeners();
+    await _saveSettings();
+  }
+  
+  /// 更新检测结束时间
+  Future<void> updateDetectionEndTime(double? value) async {
+    _config = _config.copyWith(detectionEndTime: value);
+    notifyListeners();
+    await _saveSettings();
+  }
+  
+  /// 切换时间范围限制
+  Future<void> toggleTimeRange() async {
+    _config = _config.copyWith(enableTimeRange: !_config.enableTimeRange);
+    notifyListeners();
+    await _saveSettings();
+    
+    debugPrint('时间范围限制已${_config.enableTimeRange ? "启用" : "禁用"}');
+  }
+  
+  /// 清除时间范围设置
+  Future<void> clearTimeRange() async {
+    _config = _config.clearTimeRange();
+    notifyListeners();
+    await _saveSettings();
+    
+    debugPrint('时间范围设置已清除');
   }
   
   /// 切换硬件加速
