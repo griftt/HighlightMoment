@@ -166,6 +166,25 @@ class VideoAnalysisService {
       _log('✅ 步骤4: 视频信息获取 [耗时: ${stepElapsed}ms]');
       _log('📹 视频信息: ${videoInfo.duration.toStringAsFixed(1)}s, ${fps.toStringAsFixed(1)} fps, $totalFrames 帧');
       
+      // 计算时间范围
+      double effectiveStartTime = 0.0;
+      double effectiveEndTime = videoInfo.duration;
+      
+      if (config.enableTimeRange) {
+        if (config.detectionStartTime != null && config.detectionStartTime! > 0) {
+          effectiveStartTime = config.detectionStartTime!.clamp(0.0, videoInfo.duration);
+        }
+        if (config.detectionEndTime != null && config.detectionEndTime! > 0) {
+          effectiveEndTime = config.detectionEndTime!.clamp(effectiveStartTime, videoInfo.duration);
+        }
+        _log('⏱️ 时间范围限制: ${effectiveStartTime.toStringAsFixed(1)}s - ${effectiveEndTime.toStringAsFixed(1)}s');
+      }
+      
+      // 计算有效帧范围
+      final startFrame = (effectiveStartTime * fps).round();
+      final endFrame = (effectiveEndTime * fps).round();
+      final effectiveFrameCount = endFrame - startFrame;
+      
       // 5. 创建临时目录存放帧图像
       stepStartTime = DateTime.now();
       _emitProgress(AnalysisState.preparingTempDir, '准备临时目录...', 0.10);
@@ -182,13 +201,29 @@ class VideoAnalysisService {
       // 6. 提取帧并分析（两阶段检测：校准 + 进球检测）
       _emitProgress(AnalysisState.extractingFrames, '正在提取视频帧，这可能需要一些时间...', 0.12);
       
-      // 阶段1：校准阶段（前30帧）
-      _log('📊 开始阶段1：篮筐校准 (前30帧)');
-      await _performCalibrationPhase(videoPath, tempDir, fps, totalFrames);
+      // 动态机位模式：跳过校准阶段
+      if (!config.fixedCamera) {
+        _log('🎥 动态机位模式：跳过校准阶段，直接进行进球检测');
+        _emitProgress(AnalysisState.analyzing, '动态机位模式，开始进球检测...', 0.15);
+      } else {
+        // 阶段1：校准阶段（前30帧）- 仅固定机位模式
+        // 校准阶段始终从视频开头开始，不受时间范围限制
+        _log('📊 开始阶段1：篮筐校准 (前30帧)');
+        await _performCalibrationPhase(videoPath, tempDir, fps, totalFrames);
+      }
       
-      // 阶段2：进球检测阶段（从头开始重新分析）
-      _log('📊 开始阶段2：进球检测 (完整视频)');
-      await _performGoalDetectionPhase(videoPath, tempDir, fps, totalFrames);
+      // 阶段2：进球检测阶段（使用时间范围）
+      _log('📊 开始阶段2：进球检测 (${config.enableTimeRange ? "时间范围: ${effectiveStartTime.toStringAsFixed(1)}s - ${effectiveEndTime.toStringAsFixed(1)}s" : "完整视频"})');
+      await _performGoalDetectionPhase(
+        videoPath, 
+        tempDir, 
+        fps, 
+        totalFrames,
+        startTime: effectiveStartTime,
+        endTime: effectiveEndTime,
+        startFrame: startFrame,
+        effectiveFrameCount: effectiveFrameCount,
+      );
       
       // 7. 清理临时文件
       stepStartTime = DateTime.now();
@@ -315,13 +350,20 @@ class VideoAnalysisService {
     }
   }
   
-  /// 阶段2：进球检测阶段（从头开始重新分析）
+  /// 阶段2：进球检测阶段（支持时间范围）
   Future<void> _performGoalDetectionPhase(
     String videoPath,
     String tempDir,
     double fps,
-    int totalFrames,
-  ) async {
+    int totalFrames, {
+    double startTime = 0.0,
+    double? endTime,
+    int startFrame = 0,
+    int? effectiveFrameCount,
+  }) async {
+    final actualEndTime = endTime ?? (totalFrames / fps);
+    final actualEffectiveFrameCount = effectiveFrameCount ?? totalFrames;
+    
     _emitProgress(AnalysisState.analyzing, '🚀 智能进球检测...', 0.40);
     
     int processedFrames = 0;
@@ -330,31 +372,50 @@ class VideoAnalysisService {
     int totalInferenceTime = 0;
     
     // 预计提取的帧数
-    final expectedExtractedFrames = (totalFrames / config.frameSkip).ceil();
+    final expectedExtractedFrames = (actualEffectiveFrameCount / config.frameSkip).ceil();
     
-    _log('📊 进球检测阶段: 总帧数=$totalFrames, 跳帧间隔=${config.frameSkip}, 预计处理帧数=$expectedExtractedFrames');
+    _log('📊 进球检测阶段: 总帧数=$totalFrames, 有效帧数=$actualEffectiveFrameCount, 跳帧间隔=${config.frameSkip}, 预计处理帧数=$expectedExtractedFrames');
+    _log('⏱️ 检测时间范围: ${startTime.toStringAsFixed(1)}s - ${actualEndTime.toStringAsFixed(1)}s');
     _log('⚡ 性能优化: 推理尺寸=${config.inferenceSize}, 跳帧间隔=${config.frameSkip}');
     
     // 智能选择提取方式：优先FFmpeg（因为4K视频原生提取器会失败）
-    final useFFmpegDirectly = totalFrames > 1000; // 大视频直接用FFmpeg
+    final useFFmpegDirectly = actualEffectiveFrameCount > 1000; // 大视频直接用FFmpeg
     
     if (useFFmpegDirectly) {
       _log('🎯 大视频优化: 直接使用FFmpeg批量提取');
-      await _performDetectionWithFFmpeg(videoPath, tempDir, fps, totalFrames, expectedExtractedFrames);
+      await _performDetectionWithFFmpeg(
+        videoPath, 
+        tempDir, 
+        fps, 
+        totalFrames, 
+        expectedExtractedFrames,
+        startTime: startTime,
+        endTime: actualEndTime,
+      );
     } else {
       _log('🎯 小视频优化: 尝试原生提取器');
-      await _performDetectionWithNative(videoPath, fps, expectedExtractedFrames, totalFrames);
+      await _performDetectionWithNative(
+        videoPath, 
+        fps, 
+        expectedExtractedFrames, 
+        totalFrames,
+        startTime: startTime,
+        endTime: actualEndTime,
+        startFrame: startFrame,
+      );
     }
   }
   
-  /// 使用FFmpeg进行检测（大视频优化）
+  /// 使用FFmpeg进行检测（大视频优化，支持时间范围）
   Future<void> _performDetectionWithFFmpeg(
     String videoPath,
     String tempDir,
     double fps,
     int totalFrames,
-    int expectedExtractedFrames,
-  ) async {
+    int expectedExtractedFrames, {
+    double startTime = 0.0,
+    double? endTime,
+  }) async {
     // 添加帧提取进度提示
     _emitProgress(AnalysisState.extractingFrames, '正在提取视频帧，请稍候...', 0.42);
     
@@ -362,15 +423,21 @@ class VideoAnalysisService {
     int extractedFrameIndex = 0;
     int totalInferenceTime = 0;
     
-    // 直接使用FFmpeg批量提取
-    await for (final frameData in _extractFramesOptimized(videoPath, tempDir, fps)) {
+    // 直接使用FFmpeg批量提取（支持时间范围）
+    await for (final frameData in _extractFramesOptimized(
+      videoPath, 
+      tempDir, 
+      fps,
+      startTime: startTime,
+      endTime: endTime,
+    )) {
       if (_isCancelled) {
         _log('⏹️ 用户取消检测');
         break;
       }
       
-      // 计算原始视频中的帧索引
-      final originalFrameIndex = extractedFrameIndex * config.frameSkip;
+      // 计算原始视频中的帧索引（考虑起始时间偏移）
+      final originalFrameIndex = (startTime * fps).round() + extractedFrameIndex * config.frameSkip;
       final timestamp = originalFrameIndex / fps;
       
       // 运行推理
@@ -426,13 +493,16 @@ class VideoAnalysisService {
     _log('   检测到进球: ${goalDetectionService.goalEvents.length} 个');
   }
   
-  /// 使用原生提取器进行检测（小视频优化）
+  /// 使用原生提取器进行检测（小视频优化，支持时间范围）
   Future<void> _performDetectionWithNative(
     String videoPath,
     double fps,
     int expectedExtractedFrames,
-    int totalFrames,
-  ) async {
+    int totalFrames, {
+    double startTime = 0.0,
+    double? endTime,
+    int startFrame = 0,
+  }) async {
     // 添加帧提取进度提示
     _emitProgress(AnalysisState.extractingFrames, '正在提取视频帧...', 0.42);
     
@@ -440,15 +510,22 @@ class VideoAnalysisService {
     int extractedFrameIndex = 0;
     int totalInferenceTime = 0;
     
-    // 使用原生提取器进行检测阶段
-    await for (final frameData in _extractFramesForDetectionNative(videoPath, fps, config.frameSkip, expectedExtractedFrames)) {
+    // 使用原生提取器进行检测阶段（支持时间范围）
+    await for (final frameData in _extractFramesForDetectionNative(
+      videoPath, 
+      fps, 
+      config.frameSkip, 
+      expectedExtractedFrames,
+      startTime: startTime,
+      endTime: endTime,
+    )) {
       if (_isCancelled) {
         _log('⏹️ 用户取消检测');
         break;
       }
       
-      // 计算原始视频中的帧索引
-      final originalFrameIndex = extractedFrameIndex * config.frameSkip;
+      // 计算原始视频中的帧索引（考虑起始时间偏移）
+      final originalFrameIndex = startFrame + extractedFrameIndex * config.frameSkip;
       final timestamp = originalFrameIndex / fps;
       
       // 运行推理
@@ -918,17 +995,22 @@ class VideoAnalysisService {
     }
   }
   
-  /// 专门用于检测阶段的原生帧提取（与校准保持一致）
+  /// 专门用于检测阶段的原生帧提取（支持时间范围）
   Stream<_FrameData> _extractFramesForDetectionNative(
     String videoPath,
     double fps,
     int frameSkip,
-    int maxFrames,
-  ) async* {
+    int maxFrames, {
+    double startTime = 0.0,
+    double? endTime,
+  }) async* {
     _log('\n🚀 开始原生检测帧提取（与校准一致的高性能模式）...');
     _log('   检测跳帧间隔: $frameSkip');
     _log('   目标提取FPS: ${(fps / frameSkip).toStringAsFixed(2)}');
     _log('   预计提取帧数: $maxFrames');
+    if (startTime > 0 || endTime != null) {
+      _log('   时间范围: ${startTime.toStringAsFixed(1)}s - ${endTime?.toStringAsFixed(1) ?? "结束"}s');
+    }
     
     final detectionSize = config.inferenceSize;  // 使用配置的推理尺寸
     
@@ -937,7 +1019,7 @@ class VideoAnalysisService {
     try {
       _log('⚡ 调用原生视频提取器（检测阶段）...');
       
-      // 使用原生提取器
+      // 使用原生提取器（支持时间范围）
       int yieldedFrames = 0;
       await for (final frameData in NativeVideoExtractor.extractFramesStream(
         videoPath: videoPath,
@@ -946,6 +1028,8 @@ class VideoAnalysisService {
         targetWidth: detectionSize,
         targetHeight: detectionSize,
         maxFrames: maxFrames,
+        startTime: startTime,
+        endTime: endTime,
       )) {
         yieldedFrames++;
         yield _FrameData(
@@ -968,8 +1052,14 @@ class VideoAnalysisService {
       _log('⚠️ 原生检测提取失败，回退到FFmpeg: $e');
       _log('   视频格式: 可能是复杂的HEVC/4K视频');
       _log('   这是正常的回退机制，不影响功能');
-      // 回退到FFmpeg方案
-      yield* _extractFramesOptimized(videoPath, await _createTempDir(), fps);
+      // 回退到FFmpeg方案（支持时间范围）
+      yield* _extractFramesOptimized(
+        videoPath, 
+        await _createTempDir(), 
+        fps,
+        startTime: startTime,
+        endTime: endTime,
+      );
     }
   }
   
@@ -1118,25 +1208,36 @@ class VideoAnalysisService {
     _log('✅ 校准帧处理完成');
   }
   
-  /// 提取视频帧（优化版本：更高效的帧提取）
+  /// 提取视频帧（优化版本：支持时间范围）
   Stream<_FrameData> _extractFramesOptimized(
     String videoPath,
     String tempDir,
-    double fps,
-  ) async* {
+    double fps, {
+    double startTime = 0.0,
+    double? endTime,
+  }) async* {
     _log('\n🎞️ 开始提取视频帧（优化版本）...');
     _log('   原始FPS: ${fps.toStringAsFixed(2)}');
     _log('   跳帧间隔: ${config.frameSkip}');
     _log('   目标提取FPS: ${(fps / config.frameSkip).toStringAsFixed(2)}');
+    if (startTime > 0 || endTime != null) {
+      _log('   时间范围: ${startTime.toStringAsFixed(1)}s - ${endTime?.toStringAsFixed(1) ?? "结束"}s');
+    }
     
     // 使用 FFmpeg 提取帧（优化：直接缩放到推理尺寸，减少后续处理）
     final framePattern = path.join(tempDir, 'frame_%04d.jpg');
     final inferenceSize = config.inferenceSize;
     
+    // 构建FFmpeg命令（支持时间范围）
+    final seekOption = startTime > 0 ? '-ss $startTime ' : '';
+    final durationOption = endTime != null ? '-t ${endTime - startTime} ' : '';
+    
     // 提取关键帧（优化版本）
     // 注意：使用 fps 滤镜会按照目标帧率提取，确保提取所有需要的帧
     final extractCommand = '-hwaccel auto '  // 启用硬件加速
+        '$seekOption'  // 起始时间
         '-i "$videoPath" '
+        '$durationOption'  // 持续时间
         '-vf "fps=${fps / config.frameSkip},scale=$inferenceSize:$inferenceSize" '  // 直接缩放到推理尺寸
         '-c:v mjpeg '  // 使用 MJPEG 编码输出
         '-pix_fmt yuv420p '  // 确保像素格式兼容
