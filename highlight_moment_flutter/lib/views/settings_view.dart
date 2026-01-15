@@ -60,8 +60,8 @@ class SettingsView extends StatelessWidget {
               
               const SizedBox(height: AppSizes.spacingXL),
               
-              // 时间范围设置
-              _buildSectionHeader(context, '检测时间范围', Icons.timer, AppColors.infoBlue),
+              // 检测时间范围
+              _buildSectionHeader(context, '检测时间范围', Icons.access_time, AppColors.infoBlue),
               _buildTimeRangeSection(context, settings),
               
               const SizedBox(height: AppSizes.spacingXL),
@@ -252,11 +252,17 @@ class SettingsView extends StatelessWidget {
     );
   }
   
-  /// 时间范围设置区域
+  /// 检测时间范围设置区域
   Widget _buildTimeRangeSection(BuildContext context, SettingsProvider settings) {
     final isEnabled = settings.config.enableTimeRange;
     final startTime = settings.config.detectionStartTime;
     final endTime = settings.config.detectionEndTime;
+    
+    // 计算总时长(秒)
+    final duration = (endTime != null && startTime != null) 
+        ? (endTime - startTime)
+        : 0.0;
+    final isValidDuration = duration >= 10.0;
     
     return Column(
       children: [
@@ -265,9 +271,17 @@ class SettingsView extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(AppSizes.spacingM),
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
-                  color: AppColors.infoBlue.withOpacity(0.1),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      AppColors.infoBlue.withOpacity(0.15),
+                      AppColors.infoBlue.withOpacity(0.05),
+                    ],
+                  ),
                   borderRadius: BorderRadius.circular(AppSizes.radiusM),
                 ),
                 child: Icon(
@@ -287,7 +301,7 @@ class SettingsView extends StatelessWidget {
                           '限制检测范围',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                         if (isEnabled) ...[
@@ -313,7 +327,7 @@ class SettingsView extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: AppSizes.spacingXS),
+                    const SizedBox(height: 4),
                     Text(
                       isEnabled 
                           ? '只检测指定时间范围内的进球'
@@ -341,8 +355,8 @@ class SettingsView extends StatelessWidget {
           _buildTimeInputCard(
             context: context,
             title: '开始时间',
-            subtitle: '从视频的第几分钟开始检测',
-            icon: Icons.play_arrow,
+            subtitle: '从视频的哪个时间点开始检测 (格式: mm:ss)',
+            icon: Icons.play_circle_outline,
             value: startTime,
             onChanged: (value) => settings.updateDetectionStartTime(value),
           ),
@@ -350,48 +364,54 @@ class SettingsView extends StatelessWidget {
           _buildTimeInputCard(
             context: context,
             title: '结束时间',
-            subtitle: '检测到视频的第几分钟',
-            icon: Icons.stop,
+            subtitle: '检测到视频的哪个时间点 (格式: mm:ss)',
+            icon: Icons.stop_circle_outlined,
             value: endTime,
             onChanged: (value) => settings.updateDetectionEndTime(value),
           ),
+          
+          // 时长验证提示
           const SizedBox(height: AppSizes.spacingM),
-          // 清除按钮
-          AppCard(
-            backgroundColor: AppColors.warningAmber.withOpacity(0.05),
-            child: InkWell(
-              onTap: () => settings.clearTimeRange(),
-              borderRadius: BorderRadius.circular(AppSizes.radiusM),
+          if (startTime != null && endTime != null)
+            AppCard(
+              backgroundColor: isValidDuration 
+                  ? AppColors.successGreen.withOpacity(0.05)
+                  : AppColors.errorRed.withOpacity(0.05),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSizes.spacingS),
+                padding: const EdgeInsets.symmetric(
+                  vertical: AppSizes.spacingM,
+                  horizontal: AppSizes.spacingL,
+                ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      Icons.clear,
-                      color: AppColors.warningAmber,
+                      isValidDuration ? Icons.check_circle : Icons.error,
+                      color: isValidDuration ? AppColors.successGreen : AppColors.errorRed,
                       size: 20,
                     ),
-                    const SizedBox(width: AppSizes.spacingS),
-                    Text(
-                      '清除时间范围设置',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.warningAmber,
+                    const SizedBox(width: AppSizes.spacingM),
+                    Expanded(
+                      child: Text(
+                        isValidDuration
+                            ? '总时长: ${duration.toStringAsFixed(0)}秒 ✓ 符合要求'
+                            : '总时长: ${duration.toStringAsFixed(0)}秒 ✗ 必须≥ 10秒',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: isValidDuration ? AppColors.successGreen : AppColors.errorRed,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-          ),
         ],
       ],
     );
   }
   
-  /// 时间输入卡片
+  /// 时间输入卡片 (mm:ss 格式)
   Widget _buildTimeInputCard({
     required BuildContext context,
     required String title,
@@ -400,9 +420,17 @@ class SettingsView extends StatelessWidget {
     required double? value,
     required ValueChanged<double?> onChanged,
   }) {
-    // 将秒转换为分钟和秒
-    final minutes = value != null ? (value / 60).floor() : 0;
-    final seconds = value != null ? (value % 60).floor() : 0;
+    // 将秒转换为 mm:ss 格式
+    String formatTime(double? seconds) {
+      if (seconds == null) return '00:00';
+      final min = (seconds / 60).floor();
+      final sec = (seconds % 60).floor();
+      return '${min.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
+    }
+    
+    final TextEditingController controller = TextEditingController(
+      text: formatTime(value),
+    );
     
     return AppCard(
       child: Column(
@@ -410,13 +438,26 @@ class SettingsView extends StatelessWidget {
         children: [
           Row(
             children: [
+              // 图标
               Container(
-                padding: const EdgeInsets.all(AppSizes.spacingS),
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
-                  color: AppColors.infoBlue.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(AppSizes.radiusS),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      AppColors.infoBlue.withOpacity(0.15),
+                      AppColors.infoBlue.withOpacity(0.05),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(AppSizes.radiusM),
+                  border: Border.all(
+                    color: AppColors.infoBlue.withOpacity(0.2),
+                    width: 1.5,
+                  ),
                 ),
-                child: Icon(icon, color: AppColors.infoBlue, size: 20),
+                child: Icon(icon, color: AppColors.infoBlue, size: 24),
               ),
               const SizedBox(width: AppSizes.spacingM),
               Expanded(
@@ -427,9 +468,11 @@ class SettingsView extends StatelessWidget {
                       title,
                       style: const TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
                       ),
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       subtitle,
                       style: TextStyle(
@@ -440,132 +483,106 @@ class SettingsView extends StatelessWidget {
                   ],
                 ),
               ),
-              // 当前值显示
-              if (value != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSizes.spacingM,
-                    vertical: AppSizes.spacingS,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.infoBlue.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(AppSizes.radiusM),
-                  ),
-                  child: Text(
-                    '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.infoBlue,
-                    ),
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: AppSizes.spacingL),
-          // 分钟和秒输入
-          Row(
-            children: [
-              Expanded(
-                child: _buildTimeField(
-                  label: '分钟',
-                  value: minutes,
-                  maxValue: 999,
-                  onChanged: (newMinutes) {
-                    final totalSeconds = newMinutes * 60 + seconds;
-                    onChanged(totalSeconds > 0 ? totalSeconds.toDouble() : null);
-                  },
-                ),
+          // 时间输入框
+          Container(
+            height: 64,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppColors.backgroundLight,
+                  Colors.white,
+                ],
               ),
-              const SizedBox(width: AppSizes.spacingM),
-              const Text(
-                ':',
-                style: TextStyle(
-                  fontSize: 24,
+              borderRadius: BorderRadius.circular(AppSizes.radiusM),
+              border: Border.all(
+                color: AppColors.infoBlue.withOpacity(0.3),
+                width: 2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.infoBlue.withOpacity(0.1),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: TextField(
+              controller: controller,
+              textAlign: TextAlign.center,
+              keyboardType: TextInputType.number,
+              style: const TextStyle(
+                fontSize: 32,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+                letterSpacing: 2,
+              ),
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: AppSizes.spacingM,
+                ),
+                hintText: '00:00',
+                hintStyle: TextStyle(
+                  color: AppColors.textSecondary.withOpacity(0.3),
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(width: AppSizes.spacingM),
-              Expanded(
-                child: _buildTimeField(
-                  label: '秒',
-                  value: seconds,
-                  maxValue: 59,
-                  onChanged: (newSeconds) {
-                    final totalSeconds = minutes * 60 + newSeconds;
-                    onChanged(totalSeconds > 0 ? totalSeconds.toDouble() : null);
-                  },
-                ),
+              onChanged: (text) {
+                // 解析 mm:ss 格式
+                final parts = text.split(':');
+                if (parts.length == 2) {
+                  final minutes = int.tryParse(parts[0]);
+                  final seconds = int.tryParse(parts[1]);
+                  if (minutes != null && seconds != null && seconds < 60) {
+                    final totalSeconds = minutes * 60 + seconds;
+                    onChanged(totalSeconds.toDouble());
+                  }
+                }
+              },
+              onSubmitted: (text) {
+                // 验证并格式化输入
+                final parts = text.split(':');
+                if (parts.length == 2) {
+                  var minutes = int.tryParse(parts[0]) ?? 0;
+                  var seconds = int.tryParse(parts[1]) ?? 0;
+                  
+                  // 验证范围
+                  if (seconds >= 60) {
+                    minutes += seconds ~/ 60;
+                    seconds = seconds % 60;
+                  }
+                  
+                  final totalSeconds = minutes * 60 + seconds;
+                  onChanged(totalSeconds.toDouble());
+                  controller.text = formatTime(totalSeconds.toDouble());
+                } else {
+                  // 格式错误，恢复原值
+                  controller.text = formatTime(value);
+                }
+              },
+            ),
+          ),
+          const SizedBox(height: AppSizes.spacingS),
+          Center(
+            child: Text(
+              '格式: 分钟:秒钟 (例如: 01:30)',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+                fontStyle: FontStyle.italic,
               ),
-            ],
+            ),
           ),
         ],
       ),
     );
   }
   
-  /// 时间输入字段
-  Widget _buildTimeField({
-    required String label,
-    required int value,
-    required int maxValue,
-    required ValueChanged<int> onChanged,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: AppColors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: AppSizes.spacingXS),
-        Row(
-          children: [
-            // 减少按钮
-            IconButton(
-              onPressed: value > 0 ? () => onChanged(value - 1) : null,
-              icon: const Icon(Icons.remove_circle_outline),
-              color: AppColors.infoBlue,
-              iconSize: 28,
-            ),
-            // 数值显示
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppSizes.spacingM,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.backgroundLight,
-                  borderRadius: BorderRadius.circular(AppSizes.radiusM),
-                  border: Border.all(
-                    color: AppColors.infoBlue.withOpacity(0.3),
-                  ),
-                ),
-                child: Text(
-                  value.toString().padLeft(2, '0'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-            // 增加按钮
-            IconButton(
-              onPressed: value < maxValue ? () => onChanged(value + 1) : null,
-              icon: const Icon(Icons.add_circle_outline),
-              color: AppColors.infoBlue,
-              iconSize: 28,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
   
   /// 通用滑块卡片
   Widget _buildSliderCard({
