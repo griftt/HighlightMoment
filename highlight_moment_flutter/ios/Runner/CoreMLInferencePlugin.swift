@@ -175,19 +175,33 @@ class CoreMLInferencePlugin: NSObject, FlutterPlugin {
         
         // 处理 VNRecognizedObjectObservation（YOLO 输出）
         if let observations = results as? [VNRecognizedObjectObservation] {
+            print("[CoreML] 检测到 \(observations.count) 个观察结果")
+            
             for observation in observations {
-                guard let topLabel = observation.labels.first,
-                      topLabel.confidence >= Float(confThreshold) else {
+                guard let topLabel = observation.labels.first else {
+                    print("[CoreML] 观察结果没有标签")
+                    continue
+                }
+                
+                print("[CoreML] 标签: \(topLabel.identifier), 置信度: \(topLabel.confidence)")
+                
+                guard topLabel.confidence >= Float(confThreshold) else {
+                    print("[CoreML] 置信度 \(topLabel.confidence) 低于阈值 \(confThreshold)，跳过")
                     continue
                 }
                 
                 let boundingBox = observation.boundingBox
                 
                 // 查找类别 ID
-                let classId = classLabels.firstIndex(of: topLabel.identifier) ?? 0
+                let classId = classLabels.firstIndex(of: topLabel.identifier) ?? -1
+                print("[CoreML] 类别ID: \(classId), 类别标签: \(topLabel.identifier)")
+                
+                if classId < 0 {
+                    print("[CoreML] ⚠️ 未知类别: \(topLabel.identifier)，使用默认值0")
+                }
                 
                 detections.append([
-                    "classId": classId,
+                    "classId": max(0, classId),
                     "confidence": Double(topLabel.confidence),
                     "x": boundingBox.origin.x,
                     "y": 1.0 - boundingBox.origin.y - boundingBox.height,  // Vision 坐标系转换
@@ -195,6 +209,8 @@ class CoreMLInferencePlugin: NSObject, FlutterPlugin {
                     "height": boundingBox.height
                 ])
             }
+        } else {
+            print("[CoreML] 结果类型: \(results?.description ?? "nil")")
         }
         
         // 应用 NMS
