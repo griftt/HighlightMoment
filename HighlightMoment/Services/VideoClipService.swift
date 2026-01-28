@@ -7,7 +7,6 @@
 
 // Services/VideoClipService.swift
 import AVFoundation
-import UIKit
 class VideoClipService {
     private let outputDirectory: URL
     

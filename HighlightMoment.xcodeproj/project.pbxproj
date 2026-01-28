@@ -30,18 +30,10 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		D50EEDBD2ED9F55900DCEE98 /* Exceptions for "HighlightMoment" folder in "HighlightMomentTests" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Resources/merge.mp4,
-			);
-			target = D50EED712ED99C3C00DCEE98 /* HighlightMomentTests */;
-		};
 		D51F81BC2EDAEEA70012B2FF /* Exceptions for "HighlightMoment" folder in "HighlightMoment" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
-				Resources/merge.mp4,
 				Untitled.py,
 			);
 			target = D50EED602ED99C3B00DCEE98 /* HighlightMoment */;
@@ -53,7 +45,6 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				D51F81BC2EDAEEA70012B2FF /* Exceptions for "HighlightMoment" folder in "HighlightMoment" target */,
-				D50EEDBD2ED9F55900DCEE98 /* Exceptions for "HighlightMoment" folder in "HighlightMomentTests" target */,
 			);
 			path = HighlightMoment;
 			sourceTree = "<group>";

@@ -44,6 +44,8 @@ class VideoAnalysisService: NSObject {
     
     private let config: DetectorConfig
     private var isRunning = false
+    private var isPaused = false
+    private let pauseLock = NSLock()
     private var shotCount = 0
     private let exportGroup = DispatchGroup() // 用于等待所有剪辑任务完成
     
@@ -62,6 +64,30 @@ class VideoAnalysisService: NSObject {
     /// 停止当前任务
     func stop() {
         self.isRunning = false
+        self.isPaused = false
+    }
+    
+    /// 暂停任务
+    func pause() {
+        pauseLock.lock()
+        isPaused = true
+        pauseLock.unlock()
+        notifyLog("⏸️ 任务已暂停")
+    }
+    
+    /// 恢复任务
+    func resume() {
+        pauseLock.lock()
+        isPaused = false
+        pauseLock.unlock()
+        notifyLog("▶️ 任务已恢复")
+    }
+    
+    /// 获取暂停状态
+    func getPausedState() -> Bool {
+        pauseLock.lock()
+        defer { pauseLock.unlock() }
+        return isPaused
     }
     
     /// 开始分析视频
@@ -110,6 +136,13 @@ class VideoAnalysisService: NSObject {
         while let sampleBuffer = readerOutput.copyNextSampleBuffer() {
             if !isRunning { break }
             
+            // 检查暂停状态
+            while isPaused && isRunning {
+                Thread.sleep(forTimeInterval: 0.1) // 暂停时休眠，避免占用CPU
+            }
+            
+            if !isRunning { break } // 再次检查，防止在暂停期间被停止
+            
             // 内存优化：使用 autoreleasepool 确保每帧处理完后内存及时释放
             autoreleasepool {
                 guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
@@ -127,9 +160,24 @@ class VideoAnalysisService: NSObject {
                     orientation: orientation
                 )
                 
+                // 输出检测到的对象信息
+                if config.debugMode && !observations.isEmpty {
+                    let detectedObjects = observations.map { observation in
+                        let label = observation.labels.first?.identifier ?? "unknown"
+                        let confidence = String(format: "%.2f", observation.confidence)
+                        return "\(label)(\(confidence))"
+                    }.joined(separator: ", ")
+                    if !detectedObjects.isEmpty {
+                        notifyLog("🔍 检测到: \(detectedObjects) (帧:\(frameIndex), 时间:\(String(format: "%.2f", timestamp))s)")
+                    }
+                }
+                
                 // C. 逻辑服务 (Logic)
                 if let event = logicService.processFrame(observations: observations, timestamp: timestamp) {
                     handleEvent(event, videoURL: videoURL)
+                } else if config.debugMode && frameIndex % 60 == 0 {
+                    // 在调试模式下，即使没有事件也输出状态信息
+                    notifyLog("⏱️ 处理中: 帧 \(frameIndex), 时间 \(String(format: "%.2f", timestamp))s, 已校准: \(logicService.isCalibrated ? "是" : "否")")
                 }
                 
                 // D. 进度汇报 (每30帧汇报一次，减少主线程压力)
@@ -175,7 +223,11 @@ class VideoAnalysisService: NSObject {
             
         case .goalDetected(let timestamp):
             self.shotCount += 1
-            notifyLog("🏀 [进球检测] 时间: \(String(format: "%.2f", timestamp))s")
+            notifyLog("\(config.debugMode ? "🎯" : "🏀") [第\(shotCount)次进球检测] 时间: \(String(format: "%.2f", timestamp))s")
+            
+            if config.debugMode {
+                notifyLog("📊 进球详情 - 时间戳: \(String(format: "%.3f", timestamp)), 第\(shotCount)个进球")
+            }
             
             // 剪辑流程：异步导出
             exportGroup.enter()
@@ -183,7 +235,7 @@ class VideoAnalysisService: NSObject {
                 if let url = exportedURL {
                     // 剪辑完成，通知 UI
                     DispatchQueue.main.async {
-                        self?.notifyLog("✅ [剪辑完成] 生成文件: \(url.lastPathComponent)")
+                        self?.notifyLog("✅ [第\(self?.shotCount ?? 0)个集锦] 剪辑完成: \(url.lastPathComponent)")
                         self?.onGoalClipCreated?(url)
                     }
                 } else {

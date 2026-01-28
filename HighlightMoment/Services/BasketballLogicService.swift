@@ -8,7 +8,6 @@
 // Services/BasketballLogicService.swift
 import Vision
 import Foundation
-import UIKit
 class BasketballLogicService {
     private let config: DetectorConfig
     
@@ -74,15 +73,20 @@ class BasketballLogicService {
         
         let lockedBox = CGRect(x: avgX, y: avgY, width: avgW, height: avgH)
         self.rimBox = lockedBox
-        self.highLine = lockedBox.maxY
-        let goalOffset = 0.15
-        self.goalZone = CGRect(x: lockedBox.minX - 0.05, y: lockedBox.minY - goalOffset, width: lockedBox.width + 0.1, height: goalOffset)
+        self.highLine = lockedBox.midY  // 使用中心线而非底部
+        let goalOffset = 0.10  // 减小目标区域
+        self.goalZone = CGRect(
+            x: lockedBox.minX - 0.02, 
+            y: lockedBox.minY - goalOffset, 
+            width: lockedBox.width + 0.04, 
+            height: goalOffset
+        )
         
         self.isCalibrated = true
     }
     
     private func processGameLogic(observations: [VNRecognizedObjectObservation], timestamp: TimeInterval) -> AnalysisEvent? {
-        if timestamp - lastShotTs < 3.0 { return nil } // Cooldown
+        if timestamp - lastShotTs < config.shotCooldown { return nil } // 使用配置的冷却时间
         
         let balls = observations.filter { $0.confidence > config.confThresBall }
                                 .filter { obs in
@@ -91,25 +95,124 @@ class BasketballLogicService {
                                 }
         
         var ballInGoal = false
+        var hasInteraction = false
         
         for ball in balls {
             let center = CGPoint(x: ball.boundingBox.midX, y: ball.boundingBox.midY)
             
-            // 判定1: 接触或在上方
-            if let rim = self.rimBox, (center.y > self.highLine || rim.contains(center)) {
-                self.lastInteractionTs = timestamp
+            // 判定1: 篮球接近或穿过篮筐区域
+            if let rim = self.rimBox {
+                // 检查篮球是否在篮筐附近（不仅是在上方）
+                let rimCenter = CGPoint(x: rim.midX, y: rim.midY)
+                let distanceToRim = sqrt(pow(center.x - rimCenter.x, 2) + pow(center.y - rimCenter.y, 2))
+                
+                // 如果篮球足够接近篮筐中心，则认为发生了交互
+                if distanceToRim < 0.25 {  // 调整距离阈值
+                    self.lastInteractionTs = timestamp
+                    hasInteraction = true
+                }
+                
+                // 检查篮球是否在篮筐水平线之上（表示球在篮筐附近）
+                if center.y < self.highLine {
+                    self.lastInteractionTs = timestamp
+                    hasInteraction = true
+                }
+                
+                // 检查篮球是否在篮筐内部
+                if rim.contains(center) {
+                    self.lastInteractionTs = timestamp
+                    hasInteraction = true
+                }
+                
+                // 新增：扩大进球判定区域 - 检查篮球是否在篮筐附近的矩形区域内
+                let expandedRimRect = CGRect(
+                    x: rim.minX - 0.1, y: rim.minY - 0.1,
+                    width: rim.width + 0.2, height: rim.height + 0.2
+                )
+                if expandedRimRect.contains(center) {
+                    self.lastInteractionTs = timestamp
+                    hasInteraction = true
+                }
             }
-            // 判定2: 在下方区域
+            
+            // 判定2: 篮球在进球区域内（篮筐下方）
             if let goal = self.goalZone, goal.contains(center) {
                 ballInGoal = true
             }
+            
+            // 新增：扩大目标区域检测 - 检查篮球是否在篮筐下方一定范围内
+            if let rim = self.rimBox {
+                if center.x >= rim.minX && center.x <= rim.maxX &&
+                   center.y >= rim.maxY {  // 篮球在篮筐下方
+                    ballInGoal = true
+                }
+            }
         }
         
-        if ballInGoal {
-            let timeDiff = timestamp - lastInteractionTs
-            if timeDiff > 0.05 && timeDiff < config.shotWindow {
+        // 主进球检测逻辑
+        if ballInGoal && hasInteraction {
+            let timeDiff = abs(timestamp - lastInteractionTs)
+            // 调整时间窗口以适应更多情况
+            if timeDiff >= 0.05 && timeDiff <= config.shotWindow {
+                if config.debugMode {
+                    print("🎯 进球判定1: 球在目标区且有交互, 时间差: \(String(format: "%.2f", timeDiff))s, 时间戳: \(String(format: "%.2f", timestamp))s")
+                }
                 self.lastShotTs = timestamp
                 return .goalDetected(timestamp: timestamp)
+            }
+        }
+        
+        // 额外逻辑：如果篮球在篮筐下方且最近有过交互，也可能是进球
+        if hasInteraction && balls.count > 0 {
+            for ball in balls {
+                let bottomCenter = CGPoint(x: ball.boundingBox.midX, y: ball.boundingBox.maxY)
+                if let goal = self.goalZone, goal.contains(bottomCenter) {
+                    let timeDiff = abs(timestamp - lastInteractionTs)
+                    if timeDiff > 0.1 && timeDiff <= config.shotWindow {
+                        if config.debugMode {
+                            print("🎯 进球判定2: 球底在目标区且有交互, 时间差: \(String(format: "%.2f", timeDiff))s, 时间戳: \(String(format: "%.2f", timestamp))s")
+                        }
+                        self.lastShotTs = timestamp
+                        return .goalDetected(timestamp: timestamp)
+                    }
+                }
+            }
+        }
+        
+        // 新增进球检测逻辑：跟踪篮球轨迹
+        if hasInteraction && balls.count > 0 {
+            for ball in balls {
+                let center = CGPoint(x: ball.boundingBox.midX, y: ball.boundingBox.midY)
+                // 检查篮球是否经过篮筐区域
+                if let rim = self.rimBox {
+                    // 计算篮球轨迹是否靠近篮筐中心
+                    let rimCenter = CGPoint(x: rim.midX, y: rim.midY)
+                    let distanceToRim = sqrt(pow(center.x - rimCenter.x, 2) + pow(center.y - rimCenter.y, 2))
+                    
+                    // 如果篮球非常接近篮筐中心，且之前有交互，则判定为进球
+                    if distanceToRim < 0.15 && abs(timestamp - lastInteractionTs) < config.shotWindow {
+                        if config.debugMode {
+                            print("🎯 进球判定3: 球靠近篮筐中心, 距离: \(String(format: "%.2f", distanceToRim)), 时间差: \(String(format: "%.2f", abs(timestamp - lastInteractionTs)))s")
+                        }
+                        self.lastShotTs = timestamp
+                        return .goalDetected(timestamp: timestamp)
+                    }
+                }
+            }
+        }
+        
+        // 在调试模式下输出检测详情
+        if config.debugMode {
+            let rims = observations.filter { $0.confidence > config.confThresRim }
+                                   .filter { obs in
+                                       guard !obs.labels.isEmpty else { return false }
+                                       return rimLabels.contains(obs.labels[0].identifier.lowercased())
+                                   }
+            
+            if !balls.isEmpty || !rims.isEmpty {
+                let ballInfo = balls.isEmpty ? "无" : "\(balls.count)个(最高置信度:\(String(format: "%.2f", balls.max(by: { $0.confidence < $1.confidence })?.confidence ?? 0)))"
+                let rimInfo = rims.isEmpty ? "无" : "\(rims.count)个(最高置信度:\(String(format: "%.2f", rims.max(by: { $0.confidence < $1.confidence })?.confidence ?? 0)))"
+                print("🏀 篮球状态: \(ballInfo), 🪵 篮筐: \(rimInfo), 交互: \(hasInteraction ? "是" : "否"), 目标区: \(ballInGoal ? "是" : "否"), 时间: \(String(format: "%.2f", timestamp))s")
             }
         }
         

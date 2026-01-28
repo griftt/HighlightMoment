@@ -8,7 +8,6 @@
 // Services/InferenceService.swift
 import Vision
 import CoreML
-import UIKit
 class InferenceService {
     private let model: MLModel
     private var request: VNCoreMLRequest?

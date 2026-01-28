@@ -13,6 +13,7 @@ struct DetectorConfig {
     var confThresBall: Float
     var frameSkip: Int
     var shotWindow: TimeInterval
+    var shotCooldown: TimeInterval
     var debugMode: Bool
     
     // 默认配置
@@ -21,6 +22,7 @@ struct DetectorConfig {
         confThresBall: 0.15,
         frameSkip: 3,
         shotWindow: 2.5,
+        shotCooldown: 3.0,
         debugMode: true
     )
 }

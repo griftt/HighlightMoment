@@ -21,7 +21,9 @@ class ProcessingViewModel: ObservableObject {
     @Published var logs: [String] = []
     @Published var progress: Double = 0.0
     @Published var isProcessing = false
+    @Published var isPaused = false
     @Published var generatedClips: [URL] = []
+    private let clipManager = ClipManager.shared
     @Published var errorMessage: String?
     
     // MARK: - 内部服务
@@ -48,10 +50,12 @@ class ProcessingViewModel: ObservableObject {
             
             do {
                 // A. 加载 CoreML 模型
-                // ⚠️ 注意：这里的 `best` 是你 CoreML 文件的类名。
-                // 如果你的文件叫 MyModel.mlpackage，这里就是 try MyModel(configuration: ...)
-                let mlConfig = MLModelConfiguration()
-                let modelWrapper = try best(configuration: mlConfig)
+                // 使用 Bundle 查找模型文件并创建 MLModel 实例
+                guard let modelURL = Bundle.main.url(forResource: "best", withExtension: "mlmodelc") else {
+                    throw NSError(domain: "ModelNotFound", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to load CoreML model"])
+                }
+                let mlModel = try MLModel(contentsOf: modelURL)
+                let modelWrapper = mlModel
                 
                 // B. 准备检测配置
                 let detConfig = DetectorConfig(
@@ -59,11 +63,12 @@ class ProcessingViewModel: ObservableObject {
                     confThresBall: Float(self.confBall),
                     frameSkip: 3,
                     shotWindow: 2.5,
+                    shotCooldown: 3.0,
                     debugMode: self.debugMode
                 )
                 
                 // C. 初始化业务服务
-                let analysisService = VideoAnalysisService(config: detConfig, model: modelWrapper.model)
+                let analysisService = VideoAnalysisService(config: detConfig, model: modelWrapper)
                 
                 // D. 绑定回调 (连接 Service 与 ViewModel)
                 
@@ -85,6 +90,7 @@ class ProcessingViewModel: ObservableObject {
                 analysisService.onGoalClipCreated = { clipURL in
                     DispatchQueue.main.async {
                         self.generatedClips.append(clipURL)
+                        self.clipManager.addClip(videoURL: clipURL, goalsCount: self.clipManager.clips.count + 1)
                         print("🎬 UI 收到新剪辑: \(clipURL.lastPathComponent)")
                     }
                 }
@@ -129,6 +135,19 @@ class ProcessingViewModel: ObservableObject {
     func stop() {
         service?.stop()
         isProcessing = false
+        isPaused = false
         logs.append("🛑 用户手动停止任务")
+    }
+    
+    // MARK: - 暂停分析
+    func pause() {
+        service?.pause()
+        isPaused = true
+    }
+    
+    // MARK: - 恢复分析
+    func resume() {
+        service?.resume()
+        isPaused = false
     }
 }
