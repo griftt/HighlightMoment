@@ -2,7 +2,7 @@
 //  SettingsView.swift
 //  HighlightMoment
 //
-//  Created by grifft wu on 2025/11/29.
+//  Created by grifft wu on 2025/12/1.
 //
 
 import SwiftUI
@@ -13,70 +13,175 @@ struct SettingsView: View {
     @AppStorage("debugMode") var debugMode: Bool = true
     
     var body: some View {
-        Form {
-            Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Label("篮筐置信度", systemImage: "basketball.circle.fill")
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.orange)
-                        Spacer()
-                        Text(String(format: "%.0f%%", confRim * 100))
-                            .fontWeight(.bold)
-                            .monospacedDigit()
-                    }
-                    
-                    Slider(value: $confRim, in: 0.05...0.8, step: 0.05) {
-                        Text("Label")
-                    } minimumValueLabel: {
-                        Text("灵敏").font(.caption)
-                    } maximumValueLabel: {
-                        Text("严格").font(.caption)
-                    }
-                    .tint(.orange)
-                }
-                .padding(.vertical, 4)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                // // 标题
+                // Text("Preferences")
+                //     .font(.system(size: 32, weight: .bold, design: .rounded))
+                //     .foregroundStyle(
+                //         LinearGradient(colors: [.white, .white.opacity(0.7)], startPoint: .top, endPoint: .bottom)
+                //     )
+                //     .frame(maxWidth: .infinity, alignment: .leading)
+                //     .padding(.horizontal, 24)
                 
-                VStack(alignment: .leading, spacing: 10) {
+                // 检测设置卡片
+                VStack(alignment: .leading, spacing: 24) {
+                    Text("Detection Settings")
+                        .font(.headline)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 20)
+                    
+                    // 篮筐置信度
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Image(systemName: "basketball.fill")
+                                .foregroundColor(.orange)
+                                .font(.title2)
+                            Text("Rim Detection")
+                                .font(.subheadline)
+                                .fontWeight(.medium)
+                                .foregroundColor(.white)
+                            Spacer()
+                            Text("\(String(format: "%.2f", confRim))")
+                                .font(.subheadline)
+                                .fontWeight(.bold)
+                                .foregroundColor(.orange)
+                        }
+                        
+                        VStack(spacing: 8) {
+                            Slider(value: $confRim, in: 0.05...0.5, step: 0.05)
+                                .accentColor(.orange)
+                            HStack {
+                                Text("Low")
+                                    .font(.caption2)
+                                    .foregroundColor(.gray)
+                                Spacer()
+                                Text("High")
+                                    .font(.caption2)
+                                    .foregroundColor(.gray)
+                            }
+                        }
+                    }
+                    .padding(20)
+                    
+                    Divider()
+                        .background(Color.white.opacity(0.1))
+                        .padding(.horizontal, 20)
+                    
+                    // 篮球置信度
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Image(systemName: "circle.fill")
+                                .foregroundColor(.neonBlue)
+                                .font(.title2)
+                            Text("Ball Detection")
+                                .font(.subheadline)
+                                .fontWeight(.medium)
+                                .foregroundColor(.white)
+                            Spacer()
+                            Text("\(String(format: "%.2f", confBall))")
+                                .font(.subheadline)
+                                .fontWeight(.bold)
+                                .foregroundColor(.neonBlue)
+                        }
+                        
+                        VStack(spacing: 8) {
+                            Slider(value: $confBall, in: 0.05...0.5, step: 0.05)
+                                .accentColor(.neonBlue)
+                            HStack {
+                                Text("Low")
+                                    .font(.caption2)
+                                    .foregroundColor(.gray)
+                                Spacer()
+                                Text("High")
+                                    .font(.caption2)
+                                    .foregroundColor(.gray)
+                            }
+                        }
+                    }
+                    .padding(20)
+                }
+                .background(Color.white.opacity(0.03))
+                .cornerRadius(16)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.1), lineWidth: 1))
+                .padding(.horizontal, 24)
+                
+                // 调试模式卡片
+                VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Label("篮球置信度", systemImage: "circle.circle.fill")
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.red)
+                        Image(systemName: "ladybug.fill")
+                            .foregroundColor(.green)
+                            .font(.title2)
+                        Text("Debug Mode")
+                            .font(.subheadline)
+                            .fontWeight(.medium)
+                            .foregroundColor(.white)
                         Spacer()
-                        Text(String(format: "%.0f%%", confBall * 100))
-                            .fontWeight(.bold)
-                            .monospacedDigit()
+                        Toggle("", isOn: $debugMode)
+                            .toggleStyle(SwitchToggleStyle(tint: .green))
                     }
                     
-                    Slider(value: $confBall, in: 0.1...0.8, step: 0.05) {
-                        Text("Label")
-                    } minimumValueLabel: {
-                        Text("灵敏").font(.caption)
-                    } maximumValueLabel: {
-                        Text("严格").font(.caption)
+                    Text("Enable detailed logging for debugging. More verbose output in console.")
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+                .padding(20)
+                .background(Color.white.opacity(0.03))
+                .cornerRadius(16)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.1), lineWidth: 1))
+                .padding(.horizontal, 24)
+                
+                // 关于卡片
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundColor(.brandOrange)
+                            .font(.title2)
+                        Text("About")
+                            .font(.subheadline)
+                            .fontWeight(.medium)
+                            .foregroundColor(.white)
+                        Spacer()
                     }
-                    .tint(.red)
+                    
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Image(systemName: "sportscourt.fill")
+                                .font(.title2)
+                                .foregroundColor(.brandOrange)
+                            Text("Basketball Highlight AI")
+                                .font(.headline)
+                                .fontWeight(.semibold)
+                                .foregroundColor(.white)
+                        }
+                        
+                        Text("Version 1.0.0")
+                            .font(.caption)
+                            .foregroundColor(.gray)
+                        
+                        Text("Advanced AI-powered basketball highlight detection and automatic editing system.")
+                            .font(.caption)
+                            .foregroundColor(.gray)
+                    }
                 }
-                .padding(.vertical, 4)
-            } header: {
-                Text("AI 识别阈值")
-            } footer: {
-                Text("较低的值能检测到更多物体，但可能导致误报。较高的值更精准，但可能漏检。")
-                    .font(.caption)
-            }
-            
-            Section(header: Text("开发者选项")) {
-                Toggle(isOn: $debugMode) {
-                    Label("详细调试日志", systemImage: "ladybug.fill")
-                        .symbolRenderingMode(.multicolor)
-                }
+                .padding(20)
+                .background(Color.white.opacity(0.03))
+                .cornerRadius(16)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.1), lineWidth: 1))
+                .padding(.horizontal, 24)
+                
+                // 添加一些底部填充
+                Color.clear.padding(.bottom, 40)
             }
         }
-        .formStyle(.grouped) // 现代分组风格
-        .navigationTitle("系统设置")
-        #if os(macOS)
-        .padding()
-        .frame(minWidth: 400, maxWidth: 600)
-        #endif
+        .background(Color.darkBg.ignoresSafeArea())
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct SettingsView_Previews: PreviewProvider {
+    static var previews: some View {
+        SettingsView()
     }
 }

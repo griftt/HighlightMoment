@@ -6,194 +6,266 @@
 //
 
 import Foundation
-import UIKit
 import AVFoundation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+// MARK: - 平台兼容性处理
+#if os(macOS)
+typealias PlatformImage = NSImage
+#else
+typealias PlatformImage = UIImage
+#endif
+
+// MARK: - 数据模型
+struct HighlightClip: Identifiable {
+    let id = UUID()
+    let title: String
+    let videoURL: URL
+    let thumbnail: PlatformImage?
+    let duration: TimeInterval
+    let timestamp: Date
+    let goalsCount: Int
+}
 
 class ClipManager: ObservableObject {
     static let shared = ClipManager()
     
-    @Published var clips: [VideoClip] = []
+    @Published var clips: [HighlightClip] = []
     
-    // 🔒 1. 增加加载锁，防止重复触发
-    private var isLoading = false
-    private let folderName = "HighlightClips"
+    private let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+    private let clipsDirectoryName = "HighlightClips"
     
-    struct VideoClip: Identifiable, Equatable {
-        let id = UUID()
-        let url: URL
-        let creationDate: Date
-        var thumbnail: UIImage?
-        
-        var title: String {
-            return url.lastPathComponent
+    private var clipsDirectory: URL {
+        return documentsPath.appendingPathComponent(clipsDirectoryName)
+    }
+    
+    private init() {
+        createClipsDirectoryIfNeeded()
+        loadExistingClips()
+    }
+    
+    // MARK: - 目录管理
+    private func createClipsDirectoryIfNeeded() {
+        if !FileManager.default.fileExists(atPath: clipsDirectory.path) {
+            try? FileManager.default.createDirectory(at: clipsDirectory, withIntermediateDirectories: true)
+            print("📁 已创建集锦目录: \(clipsDirectory.path)")
         }
-        
-        static func == (lhs: VideoClip, rhs: VideoClip) -> Bool {
-            return lhs.url == rhs.url
-        }
     }
     
-    init() {
-        // 启动时加载一次即可
-        loadClips()
-    }
-    
-    private func getDirectory() -> URL? {
-        guard let docDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
-        return docDir.appendingPathComponent(folderName)
-    }
-    
-    func loadClips() {
-        // 🔒 2. 如果正在加载，直接返回，别凑热闹
-        if isLoading { return }
-        
-        guard let dir = getDirectory() else { return }
-        if !FileManager.default.fileExists(atPath: dir.path) { return }
-        
-        isLoading = true
-        
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self else { return }
+    // MARK: - 剪辑管理
+    func addClip(videoURL: URL, title: String = "", goalsCount: Int = 1) {
+        Task { @MainActor in
+            let duration = await getVideoDuration(from: videoURL)
+            let thumbnail = await generateThumbnail(for: videoURL)
             
-            do {
-                let fileURLs = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.creationDateKey], options: .skipsHiddenFiles)
-                let videoURLs = fileURLs.filter { $0.pathExtension.lowercased() == "mp4" }
-                
-                // 🔒 3. 简单对比：如果文件数量没变，大概率不需要重新生成缩略图 (轻量级缓存策略)
-                // 注意：这里是在后台线程判断，不卡 UI
-                if videoURLs.count == self.clips.count {
-                    // 这里可以做得更细致，比如对比文件名，但数量对比最快
-                    self.finishLoading()
-                    return
+            let newClip = HighlightClip(
+                title: title.isEmpty ? "Highlight \(clips.count + 1)" : title,
+                videoURL: videoURL,
+                thumbnail: thumbnail,
+                duration: duration,
+                timestamp: Date(),
+                goalsCount: goalsCount
+            )
+            
+            clips.insert(newClip, at: 0) // 最新的在前面
+            print("✅ 新增集锦: \(newClip.title), 时长: \(String(format: "%.2f", duration))s")
+        }
+    }
+    
+    func removeClip(_ clip: HighlightClip) {
+        if let index = clips.firstIndex(where: { $0.id == clip.id }) {
+            clips.remove(at: index)
+            
+            // 同时删除文件
+            Task {
+                try? await deleteFile(at: clip.videoURL)
+            }
+            
+            print("🗑️ 删除集锦: \(clip.title)")
+        }
+    }
+    
+    func removeAllClips() {
+        let urlsToDelete = clips.map { $0.videoURL }
+        clips.removeAll()
+        
+        Task {
+            for url in urlsToDelete {
+                try? await deleteFile(at: url)
+            }
+        }
+        
+        print("🗑️ 删除所有集锦")
+    }
+    
+    // MARK: - 文件操作
+    private func deleteFile(at url: URL) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .background).async {
+                do {
+                    try FileManager.default.removeItem(at: url)
+                    print("🗑️ 已删除文件: \(url.lastPathComponent)")
+                    continuation.resume()
+                } catch {
+                    print("❌ 删除文件失败: \(error)")
+                    continuation.resume(throwing: error)
                 }
-                
-                let sortedURLs = videoURLs.sorted { url1, url2 in
-                    let date1 = (try? url1.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date.distantPast
-                    let date2 = (try? url2.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date.distantPast
-                    return date1 > date2
+            }
+        }
+    }
+    
+    // MARK: - 视频处理
+    private func getVideoDuration(from url: URL) async -> TimeInterval {
+        await withCheckedContinuation { continuation in
+            Task.detached {
+                let asset = AVAsset(url: url)
+                let duration = asset.duration.seconds
+                await MainActor.run {
+                    continuation.resume(returning: duration)
                 }
-                
-                var newClips: [VideoClip] = []
-                
-                for url in sortedURLs {
-                    if self.isFileReady(at: url) {
-                        let date = (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? Date()
-                        // 生成缩略图比较耗时
-                        let thumb = self.generateThumbnail(for: url)
-                        newClips.append(VideoClip(url: url, creationDate: date, thumbnail: thumb))
+            }
+        }
+    }
+    
+    func generateThumbnail(for videoURL: URL) async -> PlatformImage? {
+        await withCheckedContinuation { continuation in
+            Task.detached {
+                do {
+                    let asset = AVAsset(url: videoURL)
+                    let generator = AVAssetImageGenerator(asset: asset)
+                    generator.appliesPreferredTrackTransform = true
+                    
+                    // 取视频中间位置的缩略图
+                    let time = CMTime(seconds: min(asset.duration.seconds / 2, 1.0), preferredTimescale: 600)
+                    
+                    let imageRef = try generator.copyCGImage(at: time, actualTime: nil)
+                    
+                    #if os(macOS)
+                    let thumbnail = NSImage(cgImage: imageRef, size: CGSize(width: imageRef.width, height: imageRef.height))
+                    #else
+                    let thumbnail = UIImage(cgImage: imageRef)
+                    #endif
+                    
+                    await MainActor.run {
+                        continuation.resume(returning: thumbnail)
+                    }
+                } catch {
+                    print("⚠️ 生成缩略图失败: \(error)")
+                    await MainActor.run {
+                        continuation.resume(returning: nil)
                     }
                 }
+            }
+        }
+    }
+    
+    // MARK: - 数据持久化
+    private func loadExistingClips() {
+        // 从文件系统加载现有集锦
+        guard let enumerator = FileManager.default.enumerator(at: clipsDirectory,
+                                                             includingPropertiesForKeys: [.creationDateKey, .fileSizeKey],
+                                                             options: [.skipsHiddenFiles]) else {
+            return
+        }
+        
+        var videoFiles: [URL] = []
+        for case let fileURL as URL in enumerator {
+            if fileURL.pathExtension.lowercased() == "mp4" {
+                videoFiles.append(fileURL)
+            }
+        }
+        
+        // 按创建时间排序（最新的在前）
+        videoFiles.sort { url1, url2 in
+            guard let date1 = try? url1.resourceValues(forKeys: [.creationDateKey]).creationDate,
+                  let date2 = try? url2.resourceValues(forKeys: [.creationDateKey]).creationDate else {
+                return url1.lastPathComponent > url2.lastPathComponent
+            }
+            return date1 > date2
+        }
+        
+        // 为每个视频文件创建Clip对象 - 使用批量处理提升性能
+        Task { @MainActor in
+            var newClips: [HighlightClip] = []
+            
+            for videoURL in videoFiles {
+                let duration = await getVideoDuration(from: videoURL)
+                // 仅在需要时生成缩略图，或使用预生成的缩略图
+                let thumbnail = await generateThumbnail(for: videoURL)
                 
-                DispatchQueue.main.async {
-                    self.clips = newClips
-                    self.isLoading = false
+                // 尝试从文件名解析进球数
+                let fileName = videoURL.deletingPathExtension().lastPathComponent
+                let goalsCount = extractGoalsCount(from: fileName)
+                
+                let clip = HighlightClip(
+                    title: extractTitle(from: fileName),
+                    videoURL: videoURL,
+                    thumbnail: thumbnail,
+                    duration: duration,
+                    timestamp: Date(), // 实际时间可以从资源值获取
+                    goalsCount: goalsCount
+                )
+                
+                newClips.append(clip)
+            }
+            
+            // 批量更新，减少UI刷新次数
+            clips = newClips
+        }
+    }
+    
+    private func extractGoalsCount(from fileName: String) -> Int {
+        // 从文件名中提取进球数，例如 "goal_3_120s.mp4" 中的 3
+        let components = fileName.components(separatedBy: "_")
+        if components.count >= 2,
+           let goals = Int(components[1]) {
+            return goals
+        }
+        return 1
+    }
+    
+    private func extractTitle(from fileName: String) -> String {
+        // 从文件名生成标题
+        return "Highlight \(fileName)"
+    }
+    
+    // MARK: - 导出功能
+    func exportAllClips(to destinationURL: URL) async throws {
+        try await withCheckedThrowingContinuation { continuation in
+            Task.detached {
+                do {
+                    // 创建导出目录
+                    if !FileManager.default.fileExists(atPath: destinationURL.path) {
+                        try FileManager.default.createDirectory(at: destinationURL, withIntermediateDirectories: true)
+                    }
+                    
+                    // 复制所有视频文件
+                    for (index, clip) in self.clips.enumerated() {
+                        let destinationFileURL = destinationURL.appendingPathComponent(
+                            "highlight_\(index + 1)_\(clip.title.replacingOccurrences(of: "/", with: "_")).mp4"
+                        )
+                        
+                        try FileManager.default.copyItem(at: clip.videoURL, to: destinationFileURL)
+                    }
+                    
+                    await MainActor.run {
+                        continuation.resume()
+                    }
+                } catch {
+                    await MainActor.run {
+                        continuation.resume(throwing: error)
+                    }
                 }
-            } catch {
-                print("❌ 读取视频列表失败: \(error)")
-                self.finishLoading()
             }
-        }
-    }
-    
-    private func finishLoading() {
-        DispatchQueue.main.async { self.isLoading = false }
-    }
-    
-    /// 检查文件是否准备就绪
-    /// - Parameter url: 文件 URL
-    /// - Returns: 文件是否准备就绪
-    private func isFileReady(at url: URL) -> Bool {
-        do {
-            // 检查文件是否存在
-            if !FileManager.default.fileExists(atPath: url.path) {
-                print("❌ 文件不存在: \(url.lastPathComponent)")
-                return false
-            }
-            
-            // 检查文件大小
-            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-            guard let size = attributes[.size] as? Int64 else {
-                print("❌ 无法获取文件大小: \(url.lastPathComponent)")
-                return false
-            }
-            
-            // 文件大小必须大于0
-            if size <= 0 {
-                print("❌ 文件大小为0: \(url.lastPathComponent)")
-                return false
-            }
-            
-            // 检查文件是否为有效的视频文件
-            let asset = AVAsset(url: url)
-            let tracks = asset.tracks(withMediaType: .video)
-            if tracks.isEmpty {
-                print("❌ 不是有效的视频文件: \(url.lastPathComponent)")
-                return false
-            }
-            
-            // 检查视频时长
-            let duration = asset.duration.seconds
-            if duration <= 0 {
-                print("❌ 视频时长为0: \(url.lastPathComponent)")
-                return false
-            }
-            
-            return true
-        } catch {
-            print("❌ 文件检查失败: \(error) - \(url.lastPathComponent)")
-            return false
-        }
-    }
-
-    /// 生成视频缩略图
-    /// - Parameter url: 视频文件 URL
-    /// - Returns: 生成的缩略图或 nil
-    private func generateThumbnail(for url: URL) -> UIImage? {
-        let asset = AVAsset(url: url)
-        let generator = AVAssetImageGenerator(asset: asset)
-        
-        // 配置生成器
-        generator.appliesPreferredTrackTransform = true // 应用视频的自然方向
-        generator.maximumSize = CGSize(width: 300, height: 169) // 限制缩略图大小
-        generator.requestedTimeToleranceBefore = .zero // 精确到指定时间点
-        generator.requestedTimeToleranceAfter = .zero
-        generator.apertureMode = AVAssetImageGenerator.ApertureMode.encodedPixels // 使用编码像素，避免元数据
-        
-        // 尝试在视频中间位置生成缩略图
-        let time = CMTime(seconds: min(asset.duration.seconds / 2, 1.0), preferredTimescale: 600)
-        
-        do {
-            let imageRef = try generator.copyCGImage(at: time, actualTime: nil)
-            let thumbnail = UIImage(cgImage: imageRef)
-            
-            // 进一步优化：将图像转换为JPEG数据，然后再转换回UIImage，确保移除所有元数据
-            // 这是最彻底的方法，可以确保生成的图像不会包含任何可能触发VisionKit的元数据
-            if let jpegData = thumbnail.jpegData(compressionQuality: 0.8),
-               let processedThumbnail = UIImage(data: jpegData) {
-                
-                // 再次绘制图像，确保完全清除任何剩余的元数据
-                UIGraphicsBeginImageContextWithOptions(processedThumbnail.size, false, processedThumbnail.scale)
-                processedThumbnail.draw(in: CGRect(origin: .zero, size: processedThumbnail.size))
-                let finalThumbnail = UIGraphicsGetImageFromCurrentImageContext()
-                UIGraphicsEndImageContext()
-                
-                return finalThumbnail
-            } else {
-                // 如果JPEG转换失败，使用原始的重新绘制方法
-                UIGraphicsBeginImageContextWithOptions(thumbnail.size, false, thumbnail.scale)
-                thumbnail.draw(in: CGRect(origin: .zero, size: thumbnail.size))
-                let processedThumbnail = UIGraphicsGetImageFromCurrentImageContext()
-                UIGraphicsEndImageContext()
-                
-                return processedThumbnail
-            }
-        } catch {
-            print("❌ 生成缩略图失败: \(error) - \(url.lastPathComponent)")
-            // 返回一个默认图像而不是nil，避免UI问题
-            UIGraphicsBeginImageContext(CGSize(width: 300, height: 169))
-            let defaultImage = UIGraphicsGetImageFromCurrentImageContext()
-            UIGraphicsEndImageContext()
-            return defaultImage
         }
     }
 }

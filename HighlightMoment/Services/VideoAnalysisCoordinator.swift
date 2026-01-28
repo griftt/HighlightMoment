@@ -9,7 +9,6 @@
 import Foundation
 import AVFoundation
 import CoreML
-import UIKit
 class VideoAnalysisCoordinator: NSObject {
     
     // Callbacks
