@@ -7,8 +7,20 @@
 
 // Services/VideoClipService.swift
 import AVFoundation
+
+/// 视频剪辑服务
+/// 负责从源视频中导出指定时间段的剪辑片段
 class VideoClipService {
+    // MARK: - 属性
+    
+    /// 剪辑输出目录
     private let outputDirectory: URL
+    
+    /// 并发控制信号量 - 限制同时进行的剪辑任务数量，防止内存爆炸
+    /// value: 2 表示最多同时进行2个剪辑任务
+    private let exportSemaphore = DispatchSemaphore(value: 2)
+    
+    // MARK: - 初始化
     
     init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -23,6 +35,8 @@ class VideoClipService {
         print("📁 视频存放路径: \(self.outputDirectory.path)")
     }
     
+    // MARK: - 公共方法
+    
     /// 导出视频剪辑
     /// - Parameters:
     ///   - sourceURL: 源视频 URL
@@ -31,6 +45,28 @@ class VideoClipService {
     ///   - progress: 进度回调，返回导出进度（0.0 - 1.0）
     ///   - completion: 完成回调，返回导出的视频 URL 或 nil，以及错误信息
     func exportClip(from sourceURL: URL, at timestamp: Double, index: Int, progress: @escaping (Double) -> Void = { _ in }, completion: @escaping (URL?, String?) -> Void) {
+        // 内存优化：使用后台队列处理剪辑任务，避免阻塞主线程
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            
+            // 内存优化：使用信号量限制并发剪辑数量，防止内存爆炸
+            self.exportSemaphore.wait()
+            
+            // 内存优化：整个剪辑过程使用 autoreleasepool 包裹，确保资源及时释放
+            autoreleasepool {
+                self.performExport(from: sourceURL, at: timestamp, index: index, progress: progress) { url, error in
+                    // 释放信号量，允许下一个剪辑任务开始
+                    self.exportSemaphore.signal()
+                    completion(url, error)
+                }
+            }
+        }
+    }
+    
+    // MARK: - 私有方法
+    
+    /// 执行实际的导出操作
+    private func performExport(from sourceURL: URL, at timestamp: Double, index: Int, progress: @escaping (Double) -> Void, completion: @escaping (URL?, String?) -> Void) {
         let asset = AVAsset(url: sourceURL)
         
         // ✅ 打印源视频信息
@@ -98,7 +134,10 @@ class VideoClipService {
         // 设置导出进度监控
         let totalDuration = asset.duration.seconds
         let exportQueue = DispatchQueue(label: "com.highlightmoment.export")
-        let progressTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+        
+        // 内存优化：使用 weak 引用避免循环引用
+        let progressTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak session] _ in
+            guard let session = session else { return }
             exportQueue.async {
                 // 估算导出进度
                 let estimatedProgress = session.progress
@@ -117,15 +156,20 @@ class VideoClipService {
         let timeoutQueue = DispatchQueue.global(qos: .background)
         timeoutQueue.asyncAfter(deadline: .now() + 120, execute: timeoutWorkItem) // 2分钟超时
         
-        session.exportAsynchronously {
+        // 内存优化：使用 weak 引用避免循环引用
+        session.exportAsynchronously { [weak self, weak session] in
+            guard let self = self, let session = session else { return }
+            
             // 取消超时计时器
             timeoutWorkItem.cancel()
             
             // 停止进度监控
             progressTimer.invalidate()
             
-            DispatchQueue.main.async {
-                switch session.status {
+            // 内存优化：在 autoreleasepool 中处理完成回调
+            autoreleasepool {
+                DispatchQueue.main.async {
+                    switch session.status {
                 case .completed:
                     print("✅ 剪辑成功: \(outputURL.lastPathComponent)")
                     
@@ -184,6 +228,7 @@ class VideoClipService {
                     let errorMsg = "剪辑状态异常: \(session.status)"
                     print("⚠️ \(errorMsg)")
                     completion(nil, errorMsg)
+                    }
                 }
             }
         }

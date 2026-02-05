@@ -73,21 +73,30 @@ class ProcessingViewModel: ObservableObject {
                 // D. 绑定回调 (连接 Service 与 ViewModel)
                 
                 // 日志 -> UI
-                analysisService.onLog = { msg in
+                analysisService.onLog = { [weak self] msg in
+                    guard let self = self else { return }
                     DispatchQueue.main.async {
                         self.logs.append(msg)
+                        
+                        // 内存优化：限制日志数量，避免无限增长
+                        // 只保留最近1000条日志
+                        if self.logs.count > 1000 {
+                            self.logs.removeFirst(self.logs.count - 1000)
+                        }
                     }
                 }
                 
                 // 进度 -> UI
-                analysisService.onProgress = { p in
+                analysisService.onProgress = { [weak self] p in
+                    guard let self = self else { return }
                     DispatchQueue.main.async {
                         self.progress = p
                     }
                 }
                 
                 // 剪辑生成 -> UI (添加到列表)
-                analysisService.onGoalClipCreated = { clipURL in
+                analysisService.onGoalClipCreated = { [weak self] clipURL in
+                    guard let self = self else { return }
                     DispatchQueue.main.async {
                         self.generatedClips.append(clipURL)
                         self.clipManager.addClip(videoURL: clipURL, goalsCount: self.clipManager.clips.count + 1)
@@ -96,14 +105,16 @@ class ProcessingViewModel: ObservableObject {
                 }
                 
                 // 完成 -> UI
-                analysisService.onCompletion = {
+                analysisService.onCompletion = { [weak self] in
+                    guard let self = self else { return }
                     DispatchQueue.main.async {
                         self.isProcessing = false
                     }
                 }
                 
                 // 错误 -> UI
-                analysisService.onError = { err in
+                analysisService.onError = { [weak self] err in
+                    guard let self = self else { return }
                     DispatchQueue.main.async {
                         self.errorMessage = err
                         self.isProcessing = false

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "xi-ai-cn": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "xi-ai.cn",
+      "options": {
+        "baseURL": "https://api.xi-ai.cn/v1"
+      }
+    }
+  }
+}

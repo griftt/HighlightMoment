@@ -107,106 +107,124 @@ class VideoAnalysisService: NSObject {
     
     // MARK: - 私有核心逻辑
     
+    /// 视频分析主循环
+    /// 负责逐帧读取视频、调用推理服务、处理业务逻辑
     private func runAnalysisLoop(videoURL: URL) {
-        let asset = AVAsset(url: videoURL)
-        
-        // 1. 准备读取器
-        guard let reader = try? AVAssetReader(asset: asset),
-              let track = asset.tracks(withMediaType: .video).first else {
-            notifyError("❌ 无法读取视频流或轨道为空")
-            return
-        }
-        
-        // 获取视频正确方向 (解决竖屏/横屏识别问题)
-        let orientation = getOrientation(from: track)
-        
-        let outputSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-        let readerOutput = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
-        reader.add(readerOutput)
-        
-        if !reader.startReading() {
-            notifyError("❌ 读取器启动失败: \(String(describing: reader.error))")
-            return
-        }
-        
-        var frameIndex = 0
-        let totalDuration = asset.duration.seconds > 0 ? asset.duration.seconds : 1.0
-        
-        // 2. 逐帧循环
-        while let sampleBuffer = readerOutput.copyNextSampleBuffer() {
-            if !isRunning { break }
+        // 关键内存优化：整个方法使用 autoreleasepool 包裹，确保所有临时对象及时释放
+        autoreleasepool {
+            let asset = AVAsset(url: videoURL)
             
-            // 检查暂停状态
-            while isPaused && isRunning {
-                Thread.sleep(forTimeInterval: 0.1) // 暂停时休眠，避免占用CPU
+            // 1. 准备读取器
+            guard let reader = try? AVAssetReader(asset: asset),
+                  let track = asset.tracks(withMediaType: .video).first else {
+                notifyError("❌ 无法读取视频流或轨道为空")
+                return
             }
             
-            if !isRunning { break } // 再次检查，防止在暂停期间被停止
+            // 获取视频正确方向 (解决竖屏/横屏识别问题)
+            let orientation = getOrientation(from: track)
             
-            // 内存优化：使用 autoreleasepool 确保每帧处理完后内存及时释放
-            autoreleasepool {
-                guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-                let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-                
-                // A. 跳帧策略：如果已经校准过篮筐位置，则按配置跳帧（提高性能）
-                if logicService.isCalibrated && frameIndex % config.frameSkip != 0 {
-                    frameIndex += 1
-                    return // continue current loop
-                }
-                
-                // B. 推理服务 (Vision)
-                let observations = inferenceService.performInference(
-                    pixelBuffer: pixelBuffer,
-                    orientation: orientation
-                )
-                
-                // 输出检测到的对象信息
-                if config.debugMode && !observations.isEmpty {
-                    let detectedObjects = observations.map { observation in
-                        let label = observation.labels.first?.identifier ?? "unknown"
-                        let confidence = String(format: "%.2f", observation.confidence)
-                        return "\(label)(\(confidence))"
-                    }.joined(separator: ", ")
-                    if !detectedObjects.isEmpty {
-                        notifyLog("🔍 检测到: \(detectedObjects) (帧:\(frameIndex), 时间:\(String(format: "%.2f", timestamp))s)")
+            // 内存优化：限制输出分辨率，降低内存占用
+            let outputSettings: [String: Any] = [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: 1280,  // 限制最大宽度
+                kCVPixelBufferHeightKey as String: 720   // 限制最大高度
+            ]
+            let readerOutput = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
+            reader.add(readerOutput)
+            
+            if !reader.startReading() {
+                notifyError("❌ 读取器启动失败: \(String(describing: reader.error))")
+                return
+            }
+            
+            var frameIndex = 0
+            let totalDuration = asset.duration.seconds > 0 ? asset.duration.seconds : 1.0
+            
+            // 2. 逐帧循环 - 每一帧都在独立的 autoreleasepool 中处理
+            while isRunning {
+                // 内存优化：每一帧使用独立的 autoreleasepool，确保帧数据及时释放
+                autoreleasepool {
+                    // 获取下一帧
+                    guard let sampleBuffer = readerOutput.copyNextSampleBuffer() else {
+                        // 视频读取完毕，退出循环
+                        isRunning = false
+                        return
                     }
+                    
+                    // 检查暂停状态
+                    while isPaused && isRunning {
+                        Thread.sleep(forTimeInterval: 0.1) // 暂停时休眠，避免占用CPU
+                    }
+                    
+                    if !isRunning { return } // 再次检查，防止在暂停期间被停止
+                    
+                    guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+                    let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                    
+                    // A. 跳帧策略：如果已经校准过篮筐位置，则按配置跳帧（提高性能，降低内存压力）
+                    if logicService.isCalibrated && frameIndex % config.frameSkip != 0 {
+                        frameIndex += 1
+                        return // continue current loop
+                    }
+                    
+                    // B. 推理服务 (Vision) - 在独立的 autoreleasepool 中执行
+                    let observations = inferenceService.performInference(
+                        pixelBuffer: pixelBuffer,
+                        orientation: orientation
+                    )
+                    
+                    // 输出检测到的对象信息（仅在调试模式下）
+                    if config.debugMode && !observations.isEmpty {
+                        let detectedObjects = observations.map { observation in
+                            let label = observation.labels.first?.identifier ?? "unknown"
+                            let confidence = String(format: "%.2f", observation.confidence)
+                            return "\(label)(\(confidence))"
+                        }.joined(separator: ", ")
+                        if !detectedObjects.isEmpty {
+                            notifyLog("🔍 检测到: \(detectedObjects) (帧:\(frameIndex), 时间:\(String(format: "%.2f", timestamp))s)")
+                        }
+                    }
+                    
+                    // C. 逻辑服务 (Logic) - 处理篮球进球检测逻辑
+                    if let event = logicService.processFrame(observations: observations, timestamp: timestamp) {
+                        handleEvent(event, videoURL: videoURL)
+                    } else if config.debugMode && frameIndex % 60 == 0 {
+                        // 在调试模式下，即使没有事件也输出状态信息
+                        notifyLog("⏱️ 处理中: 帧 \(frameIndex), 时间 \(String(format: "%.2f", timestamp))s, 已校准: \(logicService.isCalibrated ? "是" : "否")")
+                    }
+                    
+                    // D. 进度汇报 (每30帧汇报一次，减少主线程压力)
+                    if frameIndex % 30 == 0 {
+                        notifyProgress(timestamp / totalDuration)
+                    }
+                    frameIndex += 1
                 }
-                
-                // C. 逻辑服务 (Logic)
-                if let event = logicService.processFrame(observations: observations, timestamp: timestamp) {
-                    handleEvent(event, videoURL: videoURL)
-                } else if config.debugMode && frameIndex % 60 == 0 {
-                    // 在调试模式下，即使没有事件也输出状态信息
-                    notifyLog("⏱️ 处理中: 帧 \(frameIndex), 时间 \(String(format: "%.2f", timestamp))s, 已校准: \(logicService.isCalibrated ? "是" : "否")")
-                }
-                
-                // D. 进度汇报 (每30帧汇报一次，减少主线程压力)
-                if frameIndex % 30 == 0 {
-                    notifyProgress(timestamp / totalDuration)
-                }
-                frameIndex += 1
             }
-        }
-        
-        // 3. 收尾
-        if isRunning {
-            notifyLog("⏳ 视频扫描结束，正在等待剪辑队列完成...")
-            // 设置超时时间，避免无限等待
-            let result = exportGroup.wait(timeout: .now() + 60) // 最多等待60秒
-            if result == .timedOut {
-                notifyLog("⚠️ 剪辑队列超时，可能有部分剪辑未完成")
-            }
-            notifyLog("✅ 分析任务全部完成")
-            notifyProgress(1.0)
             
-            DispatchQueue.main.async { [weak self] in
-                self?.onCompletion?()
+            // 3. 清理资源
+            reader.cancelReading()
+            
+            // 4. 收尾
+            if isRunning {
+                notifyLog("⏳ 视频扫描结束，正在等待剪辑队列完成...")
+                // 设置超时时间，避免无限等待
+                let result = exportGroup.wait(timeout: .now() + 60) // 最多等待60秒
+                if result == .timedOut {
+                    notifyLog("⚠️ 剪辑队列超时，可能有部分剪辑未完成")
+                }
+                notifyLog("✅ 分析任务全部完成")
+                notifyProgress(1.0)
+                
+                DispatchQueue.main.async { [weak self] in
+                    self?.onCompletion?()
+                }
+            } else {
+                notifyLog("🛑 任务被手动停止")
             }
-        } else {
-            notifyLog("🛑 任务被手动停止")
+            
+            isRunning = false
         }
-        
-        isRunning = false
     }
     
     // MARK: - 事件分发
