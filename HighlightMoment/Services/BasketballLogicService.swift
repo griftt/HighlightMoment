@@ -64,6 +64,7 @@ class BasketballLogicService {
         return nil
     }
     
+    /// 完成校准，计算平均篮筐位置
     private func finalizeCalibration() {
         let count = CGFloat(calibrationBuffer.count)
         let avgX = calibrationBuffer.map{$0.origin.x}.reduce(0, +) / count
@@ -83,6 +84,9 @@ class BasketballLogicService {
         )
         
         self.isCalibrated = true
+        
+        // 内存优化：清空校准缓冲区，释放内存
+        self.calibrationBuffer.removeAll()
     }
     
     private func processGameLogic(observations: [VNRecognizedObjectObservation], timestamp: TimeInterval) -> AnalysisEvent? {

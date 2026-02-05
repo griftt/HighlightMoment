@@ -62,15 +62,23 @@ class ClipManager: ObservableObject {
     }
     
     // MARK: - 剪辑管理
+    
+    /// 添加新剪辑到列表
+    /// - Parameters:
+    ///   - videoURL: 视频文件 URL
+    ///   - title: 剪辑标题（可选）
+    ///   - goalsCount: 进球数量
     func addClip(videoURL: URL, title: String = "", goalsCount: Int = 1) {
         Task { @MainActor in
+            // 内存优化：在后台线程获取视频信息，避免阻塞主线程
             let duration = await getVideoDuration(from: videoURL)
-            let thumbnail = await generateThumbnail(for: videoURL)
             
+            // 内存优化：延迟生成缩略图，只在需要显示时才生成
+            // 这里先传 nil，在 UI 需要时再异步加载
             let newClip = HighlightClip(
                 title: title.isEmpty ? "Highlight \(clips.count + 1)" : title,
                 videoURL: videoURL,
-                thumbnail: thumbnail,
+                thumbnail: nil, // 延迟加载缩略图
                 duration: duration,
                 timestamp: Date(),
                 goalsCount: goalsCount
@@ -78,6 +86,29 @@ class ClipManager: ObservableObject {
             
             clips.insert(newClip, at: 0) // 最新的在前面
             print("✅ 新增集锦: \(newClip.title), 时长: \(String(format: "%.2f", duration))s")
+            
+            // 异步生成缩略图，不阻塞主流程
+            Task.detached(priority: .background) { [weak self] in
+                guard let self = self else { return }
+                if let thumbnail = await self.generateThumbnail(for: videoURL) {
+                    await MainActor.run {
+                        // 更新缩略图
+                        if let index = self.clips.firstIndex(where: { $0.videoURL == videoURL }) {
+                            var updatedClip = self.clips[index]
+                            // 注意：HighlightClip 是 struct，需要重新创建
+                            let newClipWithThumbnail = HighlightClip(
+                                title: updatedClip.title,
+                                videoURL: updatedClip.videoURL,
+                                thumbnail: thumbnail,
+                                duration: updatedClip.duration,
+                                timestamp: updatedClip.timestamp,
+                                goalsCount: updatedClip.goalsCount
+                            )
+                            self.clips[index] = newClipWithThumbnail
+                        }
+                    }
+                }
+            }
         }
     }
     
@@ -124,43 +155,53 @@ class ClipManager: ObservableObject {
     }
     
     // MARK: - 视频处理
+    
+    /// 获取视频时长
+    /// - Parameter url: 视频文件 URL
+    /// - Returns: 视频时长（秒）
     private func getVideoDuration(from url: URL) async -> TimeInterval {
         await withCheckedContinuation { continuation in
             Task.detached {
-                let asset = AVAsset(url: url)
-                let duration = asset.duration.seconds
-                await MainActor.run {
+                // 内存优化：在 autoreleasepool 中处理 AVAsset
+                autoreleasepool {
+                    let asset = AVAsset(url: url)
+                    let duration = asset.duration.seconds
                     continuation.resume(returning: duration)
                 }
             }
         }
     }
     
+    /// 生成视频缩略图
+    /// - Parameter videoURL: 视频文件 URL
+    /// - Returns: 缩略图图片（可选）
     func generateThumbnail(for videoURL: URL) async -> PlatformImage? {
         await withCheckedContinuation { continuation in
             Task.detached {
-                do {
-                    let asset = AVAsset(url: videoURL)
-                    let generator = AVAssetImageGenerator(asset: asset)
-                    generator.appliesPreferredTrackTransform = true
-                    
-                    // 取视频中间位置的缩略图
-                    let time = CMTime(seconds: min(asset.duration.seconds / 2, 1.0), preferredTimescale: 600)
-                    
-                    let imageRef = try generator.copyCGImage(at: time, actualTime: nil)
-                    
-                    #if os(macOS)
-                    let thumbnail = NSImage(cgImage: imageRef, size: CGSize(width: imageRef.width, height: imageRef.height))
-                    #else
-                    let thumbnail = UIImage(cgImage: imageRef)
-                    #endif
-                    
-                    await MainActor.run {
+                // 内存优化：在 autoreleasepool 中处理缩略图生成
+                autoreleasepool {
+                    do {
+                        let asset = AVAsset(url: videoURL)
+                        let generator = AVAssetImageGenerator(asset: asset)
+                        generator.appliesPreferredTrackTransform = true
+                        
+                        // 内存优化：降低缩略图质量，减少内存占用
+                        generator.maximumSize = CGSize(width: 320, height: 180) // 限制缩略图大小
+                        
+                        // 取视频中间位置的缩略图
+                        let time = CMTime(seconds: min(asset.duration.seconds / 2, 1.0), preferredTimescale: 600)
+                        
+                        let imageRef = try generator.copyCGImage(at: time, actualTime: nil)
+                        
+                        #if os(macOS)
+                        let thumbnail = NSImage(cgImage: imageRef, size: CGSize(width: imageRef.width, height: imageRef.height))
+                        #else
+                        let thumbnail = UIImage(cgImage: imageRef)
+                        #endif
+                        
                         continuation.resume(returning: thumbnail)
-                    }
-                } catch {
-                    print("⚠️ 生成缩略图失败: \(error)")
-                    await MainActor.run {
+                    } catch {
+                        print("⚠️ 生成缩略图失败: \(error)")
                         continuation.resume(returning: nil)
                     }
                 }
@@ -169,6 +210,8 @@ class ClipManager: ObservableObject {
     }
     
     // MARK: - 数据持久化
+    
+    /// 从文件系统加载现有剪辑
     private func loadExistingClips() {
         // 从文件系统加载现有集锦
         guard let enumerator = FileManager.default.enumerator(at: clipsDirectory,
@@ -193,33 +236,44 @@ class ClipManager: ObservableObject {
             return date1 > date2
         }
         
-        // 为每个视频文件创建Clip对象 - 使用批量处理提升性能
+        // 内存优化：批量处理，先加载基本信息，延迟加载缩略图
         Task { @MainActor in
             var newClips: [HighlightClip] = []
             
-            for videoURL in videoFiles {
-                let duration = await getVideoDuration(from: videoURL)
-                // 仅在需要时生成缩略图，或使用预生成的缩略图
-                let thumbnail = await generateThumbnail(for: videoURL)
-                
-                // 尝试从文件名解析进球数
-                let fileName = videoURL.deletingPathExtension().lastPathComponent
-                let goalsCount = extractGoalsCount(from: fileName)
-                
-                let clip = HighlightClip(
-                    title: extractTitle(from: fileName),
-                    videoURL: videoURL,
-                    thumbnail: thumbnail,
-                    duration: duration,
-                    timestamp: Date(), // 实际时间可以从资源值获取
-                    goalsCount: goalsCount
-                )
-                
-                newClips.append(clip)
+            // 限制一次性加载的数量，避免内存爆炸
+            let maxClipsToLoad = min(videoFiles.count, 50) // 最多加载50个
+            
+            for videoURL in videoFiles.prefix(maxClipsToLoad) {
+                // 内存优化：在 autoreleasepool 中处理每个视频
+                await Task.detached {
+                    autoreleasepool {
+                        Task { @MainActor in
+                            let duration = await self.getVideoDuration(from: videoURL)
+                            
+                            // 尝试从文件名解析进球数
+                            let fileName = videoURL.deletingPathExtension().lastPathComponent
+                            let goalsCount = self.extractGoalsCount(from: fileName)
+                            
+                            // 先不加载缩略图，延迟到需要显示时再加载
+                            let clip = HighlightClip(
+                                title: self.extractTitle(from: fileName),
+                                videoURL: videoURL,
+                                thumbnail: nil, // 延迟加载
+                                duration: duration,
+                                timestamp: Date(), // 实际时间可以从资源值获取
+                                goalsCount: goalsCount
+                            )
+                            
+                            newClips.append(clip)
+                        }
+                    }
+                }.value
             }
             
             // 批量更新，减少UI刷新次数
             clips = newClips
+            
+            print("📚 已加载 \(newClips.count) 个剪辑（共 \(videoFiles.count) 个文件）")
         }
     }
     
