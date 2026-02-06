@@ -55,7 +55,13 @@ class VideoAnalysisService: NSObject {
         self.config = config
         self.inferenceService = InferenceService(model: model)
         self.logicService = BasketballLogicService(config: config)
-        self.clipService = VideoClipService()
+        
+        // 为每次分析创建带时间戳的会话文件夹
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateFormat = "yyyyMMdd_HHmmss"
+        let timestamp = dateFormatter.string(from: Date())
+        self.clipService = VideoClipService(sessionName: "Session_\(timestamp)")
+        
         super.init()
     }
     
@@ -124,6 +130,24 @@ class VideoAnalysisService: NSObject {
             // 获取视频正确方向 (解决竖屏/横屏识别问题)
             let orientation = getOrientation(from: track)
             
+            // 时间范围支持：计算读取的时间范围
+            let videoDuration = asset.duration.seconds
+            let startTime = config.startTime ?? 0.0
+            let endTime = config.endTime ?? videoDuration
+            
+            // 验证时间范围
+            guard startTime < endTime && startTime >= 0 && endTime <= videoDuration else {
+                notifyError("❌ 时间范围设置无效")
+                return
+            }
+            
+            // 设置读取器的时间范围
+            let timeRange = CMTimeRange(
+                start: CMTime(seconds: startTime, preferredTimescale: 600),
+                duration: CMTime(seconds: endTime - startTime, preferredTimescale: 600)
+            )
+            reader.timeRange = timeRange
+            
             // 内存优化：限制输出分辨率，降低内存占用
             let outputSettings: [String: Any] = [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -138,8 +162,14 @@ class VideoAnalysisService: NSObject {
                 return
             }
             
+            // 记录实际处理的时间范围
+            if startTime > 0 || endTime < videoDuration {
+                notifyLog("⏱️ 检测时间范围: \(formatTime(startTime)) - \(formatTime(endTime)) (共 \(formatTime(endTime - startTime)))")
+            }
+            
             var frameIndex = 0
-            let totalDuration = asset.duration.seconds > 0 ? asset.duration.seconds : 1.0
+            let totalDuration = endTime - startTime
+            var normalCompletion = false  // 标记是否正常完成
             
             // 2. 逐帧循环 - 每一帧都在独立的 autoreleasepool 中处理
             while isRunning {
@@ -147,7 +177,8 @@ class VideoAnalysisService: NSObject {
                 autoreleasepool {
                     // 获取下一帧
                     guard let sampleBuffer = readerOutput.copyNextSampleBuffer() else {
-                        // 视频读取完毕，退出循环
+                        // 视频读取完毕，正常退出循环
+                        normalCompletion = true
                         isRunning = false
                         return
                     }
@@ -196,7 +227,11 @@ class VideoAnalysisService: NSObject {
                     
                     // D. 进度汇报 (每30帧汇报一次，减少主线程压力)
                     if frameIndex % 30 == 0 {
-                        notifyProgress(timestamp / totalDuration)
+                        // 计算相对于时间范围的进度
+                        let relativeTime = timestamp - startTime
+                        // 视频扫描进度占总进度的 95%，留 5% 给剪辑完成
+                        let scanProgress = (relativeTime / totalDuration) * 0.95
+                        notifyProgress(min(scanProgress, 0.95))
                     }
                     frameIndex += 1
                 }
@@ -206,20 +241,30 @@ class VideoAnalysisService: NSObject {
             reader.cancelReading()
             
             // 4. 收尾
-            if isRunning {
+            if normalCompletion {
+                // 正常完成
                 notifyLog("⏳ 视频扫描结束，正在等待剪辑队列完成...")
+                
+                // 更新进度到 95%，表示扫描完成
+                notifyProgress(0.95)
+                
                 // 设置超时时间，避免无限等待
-                let result = exportGroup.wait(timeout: .now() + 60) // 最多等待60秒
+                let result = exportGroup.wait(timeout: .now() + 120) // 最多等待120秒
                 if result == .timedOut {
                     notifyLog("⚠️ 剪辑队列超时，可能有部分剪辑未完成")
+                } else {
+                    notifyLog("✅ 所有剪辑任务已完成")
                 }
-                notifyLog("✅ 分析任务全部完成")
+                
+                // 更新进度到 100%
                 notifyProgress(1.0)
+                notifyLog("✅ 分析任务全部完成")
                 
                 DispatchQueue.main.async { [weak self] in
                     self?.onCompletion?()
                 }
             } else {
+                // 用户手动停止
                 notifyLog("🛑 任务被手动停止")
             }
             
@@ -249,7 +294,13 @@ class VideoAnalysisService: NSObject {
             
             // 剪辑流程：异步导出
             exportGroup.enter()
+            notifyLog("🎬 开始剪辑第\(shotCount)个进球片段...")
+            
             clipService.exportClip(from: videoURL, at: timestamp, index: shotCount) { [weak self] exportedURL, error in
+                defer {
+                    self?.exportGroup.leave()
+                }
+                
                 if let url = exportedURL {
                     // 剪辑完成，通知 UI
                     DispatchQueue.main.async {
@@ -262,7 +313,6 @@ class VideoAnalysisService: NSObject {
                         self?.notifyLog("❌ [剪辑失败] 时间: \(String(format: "%.2f", timestamp))s - \(error ?? "未知错误")")
                     }
                 }
-                self?.exportGroup.leave()
             }
         }
     }
@@ -292,5 +342,20 @@ class VideoAnalysisService: NSObject {
         if t.a == 1.0 && t.b == 0 && t.c == 0 { return .up }
         if t.a == -1.0 && t.b == 0 && t.c == 0 { return .down }
         return .up
+    }
+    
+    /// 格式化时间显示
+    /// - Parameter seconds: 秒数
+    /// - Returns: 格式化的时间字符串（HH:MM:SS 或 MM:SS）
+    private func formatTime(_ seconds: Double) -> String {
+        let hours = Int(seconds) / 3600
+        let minutes = (Int(seconds) % 3600) / 60
+        let secs = Int(seconds) % 60
+        
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+        } else {
+            return String(format: "%d:%02d", minutes, secs)
+        }
     }
 }
