@@ -46,6 +46,7 @@ class VideoAnalysisService: NSObject {
     private var isRunning = false
     private var isPaused = false
     private let pauseLock = NSLock()
+    private let runningLock = NSLock() // 添加线程安全锁
     private var shotCount = 0
     private let exportGroup = DispatchGroup() // 用于等待所有剪辑任务完成
     
@@ -69,8 +70,15 @@ class VideoAnalysisService: NSObject {
     
     /// 停止当前任务
     func stop() {
+        runningLock.lock()
         self.isRunning = false
+        runningLock.unlock()
+        
+        pauseLock.lock()
         self.isPaused = false
+        pauseLock.unlock()
+        
+        notifyLog("🛑 任务已终止")
     }
     
     /// 暂停任务
@@ -89,6 +97,20 @@ class VideoAnalysisService: NSObject {
         notifyLog("▶️ 任务已恢复")
     }
     
+    /// 获取运行状态（线程安全）
+    private func getRunningState() -> Bool {
+        runningLock.lock()
+        defer { runningLock.unlock() }
+        return isRunning
+    }
+    
+    /// 设置运行状态（线程安全）
+    private func setRunningState(_ state: Bool) {
+        runningLock.lock()
+        isRunning = state
+        runningLock.unlock()
+    }
+    
     /// 获取暂停状态
     func getPausedState() -> Bool {
         pauseLock.lock()
@@ -98,8 +120,8 @@ class VideoAnalysisService: NSObject {
     
     /// 开始分析视频
     func start(videoURL: URL) {
-        guard !isRunning else { return }
-        self.isRunning = true
+        guard !getRunningState() else { return }
+        setRunningState(true)
         self.shotCount = 0
         
         notifyLog("🎬 [分析服务] 任务启动: \(videoURL.lastPathComponent)")
@@ -170,25 +192,30 @@ class VideoAnalysisService: NSObject {
             var frameIndex = 0
             let totalDuration = endTime - startTime
             var normalCompletion = false  // 标记是否正常完成
+            var shouldBreak = false  // 用于从 autoreleasepool 中跳出循环
             
             // 2. 逐帧循环 - 每一帧都在独立的 autoreleasepool 中处理
-            while isRunning {
+            while getRunningState() && !shouldBreak {
                 // 内存优化：每一帧使用独立的 autoreleasepool，确保帧数据及时释放
                 autoreleasepool {
                     // 获取下一帧
                     guard let sampleBuffer = readerOutput.copyNextSampleBuffer() else {
                         // 视频读取完毕，正常退出循环
                         normalCompletion = true
-                        isRunning = false
+                        shouldBreak = true
                         return
                     }
                     
                     // 检查暂停状态
-                    while isPaused && isRunning {
+                    while getPausedState() && getRunningState() {
                         Thread.sleep(forTimeInterval: 0.1) // 暂停时休眠，避免占用CPU
                     }
                     
-                    if !isRunning { return } // 再次检查，防止在暂停期间被停止
+                    // 再次检查运行状态，防止在暂停期间被停止
+                    if !getRunningState() {
+                        shouldBreak = true
+                        return
+                    }
                     
                     guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
                     let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
@@ -240,6 +267,9 @@ class VideoAnalysisService: NSObject {
             // 3. 清理资源
             reader.cancelReading()
             
+            // 设置运行状态为 false
+            setRunningState(false)
+            
             // 4. 收尾
             if normalCompletion {
                 // 正常完成
@@ -267,8 +297,6 @@ class VideoAnalysisService: NSObject {
                 // 用户手动停止
                 notifyLog("🛑 任务被手动停止")
             }
-            
-            isRunning = false
         }
     }
     

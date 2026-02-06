@@ -13,7 +13,7 @@ import AVFoundation
 class VideoClipService {
     // MARK: - 属性
     
-    /// 剪辑输出目录
+    /// 剪辑输出目录（带时间戳的会话文件夹）
     private let outputDirectory: URL
     
     /// 并发控制信号量 - 限制同时进行的剪辑任务数量，防止内存爆炸
@@ -22,17 +22,32 @@ class VideoClipService {
     
     // MARK: - 初始化
     
-    init() {
+    /// 初始化剪辑服务，为每次分析创建独立的会话文件夹
+    /// - Parameter sessionName: 可选的会话名称，如果不提供则使用时间戳
+    init(sessionName: String? = nil) {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        self.outputDirectory = docs.appendingPathComponent("HighlightClips")
+        let baseDirectory = docs.appendingPathComponent("HighlightClips")
         
-        // 确保每次启动都检查并创建目录
+        // 创建带时间戳的会话文件夹名称
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateFormat = "yyyyMMdd_HHmmss"
+        let timestamp = dateFormatter.string(from: Date())
+        
+        let folderName = sessionName ?? "Session_\(timestamp)"
+        self.outputDirectory = baseDirectory.appendingPathComponent(folderName)
+        
+        // 创建会话文件夹
         if !FileManager.default.fileExists(atPath: self.outputDirectory.path) {
-            try? FileManager.default.createDirectory(at: self.outputDirectory, withIntermediateDirectories: true)
+            do {
+                try FileManager.default.createDirectory(at: self.outputDirectory, withIntermediateDirectories: true)
+                print("📁 创建会话文件夹: \(folderName)")
+            } catch {
+                print("❌ 创建会话文件夹失败: \(error.localizedDescription)")
+            }
         }
         
         // 打印视频存放路径
-        print("📁 视频存放路径: \(self.outputDirectory.path)")
+        print("📁 集锦保存路径: \(self.outputDirectory.path)")
     }
     
     // MARK: - 公共方法

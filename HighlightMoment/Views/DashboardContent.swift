@@ -250,7 +250,7 @@ struct DashboardContent: View {
                             HudStatBox(label: "STATUS", value: "\(getStatusText())", icon: "info.circle", color: getStatusColor())
                         }
                         
-                        // 3. Mini Terminal (Floating)
+                        // 3. Mini Terminal (Floating) - 只显示最新5行
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Circle().fill(Color.green).frame(width: 6, height: 6)
@@ -258,23 +258,23 @@ struct DashboardContent: View {
                                     .font(.caption2)
                                     .fontWeight(.bold)
                                     .foregroundColor(.secondary)
+                                Spacer()
+                                Text("最新 5 条")
+                                    .font(.caption2)
+                                    .foregroundColor(.secondary.opacity(0.6))
                             }
                             
-                            ScrollViewReader { proxy in
-                                ScrollView {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        ForEach(logs) { log in
-                                            Text(log.message)
-                                                .font(.system(size: 11, design: .monospaced))
-                                                .foregroundColor(log.isHighlight ? .brandOrange : .gray)
-                                                .id(log.id)
-                                        }
-                                    }
-                                }
-                                .onChange(of: logs.count) { _ in
-                                    if let last = logs.last { proxy.scrollTo(last.id) }
+                            VStack(alignment: .leading, spacing: 4) {
+                                // 只显示最新的5条日志
+                                ForEach(Array(logs.suffix(5))) { log in
+                                    Text(log.message)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundColor(log.isHighlight ? .brandOrange : .gray)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
                                 }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(16)
                         .frame(height: 150)
@@ -321,8 +321,8 @@ struct DashboardContent: View {
     }
     
     private func getGoalsCount() -> String {
-            let goalLogs = logs.filter { $0.message.contains("GOAL") || $0.message.contains("Detected") || $0.message.contains("剪辑完成") }
-            return "\(goalLogs.count)"
+            // 使用 viewModel 中实际生成的剪辑数量，而不是日志过滤
+            return "\(viewModel.generatedClips.count)"
         }
         
         private func getFpsEstimate() -> String {
@@ -397,6 +397,12 @@ struct DashboardContent: View {
         ///   - startTime: 开始时间（秒），nil 表示从头开始
         ///   - endTime: 结束时间（秒），nil 表示到视频结束
         private func startProcessingWithTimeRange(videoURL: URL, startTime: TimeInterval?, endTime: TimeInterval?) {
+            // 清空上一次的日志信息
+            logs.removeAll()
+            
+            // 重置处理开始时间
+            self.startTime = Date()
+            
             // 使用viewModel来处理分析，传入时间范围
             viewModel.startAnalysis(fileURL: videoURL, startTime: startTime, endTime: endTime)
             
