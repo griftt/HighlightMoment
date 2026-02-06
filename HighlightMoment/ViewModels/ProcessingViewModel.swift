@@ -36,7 +36,13 @@ class ProcessingViewModel: ObservableObject {
     @AppStorage("debugMode") var debugMode: Bool = true
     
     // MARK: - 启动分析
-    func startAnalysis(fileURL: URL) {
+    
+    /// 启动视频分析
+    /// - Parameters:
+    ///   - fileURL: 视频文件 URL
+    ///   - startTime: 开始时间（秒），nil 表示从头开始
+    ///   - endTime: 结束时间（秒），nil 表示到视频结束
+    func startAnalysis(fileURL: URL, startTime: TimeInterval? = nil, endTime: TimeInterval? = nil) {
         // 1. 重置 UI 状态
         self.isProcessing = true
         self.progress = 0
@@ -57,14 +63,16 @@ class ProcessingViewModel: ObservableObject {
                 let mlModel = try MLModel(contentsOf: modelURL)
                 let modelWrapper = mlModel
                 
-                // B. 准备检测配置
+                // B. 准备检测配置（包含时间范围）
                 let detConfig = DetectorConfig(
                     confThresRim: Float(self.confRim),
                     confThresBall: Float(self.confBall),
                     frameSkip: 3,
                     shotWindow: 2.5,
                     shotCooldown: 3.0,
-                    debugMode: self.debugMode
+                    debugMode: self.debugMode,
+                    startTime: startTime,
+                    endTime: endTime
                 )
                 
                 // C. 初始化业务服务
