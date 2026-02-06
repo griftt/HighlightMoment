@@ -75,15 +75,26 @@ class BasketballLogicService {
         let lockedBox = CGRect(x: avgX, y: avgY, width: avgW, height: avgH)
         self.rimBox = lockedBox
         self.highLine = lockedBox.midY  // 使用中心线而非底部
-        let goalOffset = 0.10  // 减小目标区域
+        
+        // 使用配置的参数计算目标区域
+        let goalOffset = config.goalZoneHeight  // 使用配置的高度
         self.goalZone = CGRect(
-            x: lockedBox.minX - 0.02, 
-            y: lockedBox.minY - goalOffset, 
-            width: lockedBox.width + 0.04, 
+            x: lockedBox.minX - config.goalZoneHorizontalExpansion,
+            y: lockedBox.minY - goalOffset,
+            width: lockedBox.width + (config.goalZoneHorizontalExpansion * 2),
             height: goalOffset
         )
         
         self.isCalibrated = true
+        
+        // 调试输出：显示目标区域参数
+        if config.debugMode {
+            print("✅ 校准完成")
+            print("   篮筐位置: (\(String(format: "%.3f", lockedBox.minX)), \(String(format: "%.3f", lockedBox.minY))) 尺寸: \(String(format: "%.3f", lockedBox.width))x\(String(format: "%.3f", lockedBox.height))")
+            print("   目标区域高度: \(String(format: "%.3f", goalOffset))")
+            print("   水平扩展: \(String(format: "%.3f", config.goalZoneHorizontalExpansion))")
+            print("   交互距离阈值: \(String(format: "%.3f", config.interactionDistanceThreshold))")
+        }
         
         // 内存优化：清空校准缓冲区，释放内存
         self.calibrationBuffer.removeAll()
@@ -111,7 +122,7 @@ class BasketballLogicService {
                 let distanceToRim = sqrt(pow(center.x - rimCenter.x, 2) + pow(center.y - rimCenter.y, 2))
                 
                 // 如果篮球足够接近篮筐中心，则认为发生了交互
-                if distanceToRim < 0.25 {  // 调整距离阈值
+                if distanceToRim < config.interactionDistanceThreshold {  // 使用配置的距离阈值
                     self.lastInteractionTs = timestamp
                     hasInteraction = true
                 }

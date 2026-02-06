@@ -64,6 +64,14 @@ class ProcessingViewModel: ObservableObject {
                 let modelWrapper = mlModel
                 
                 // B. 准备检测配置（包含时间范围）
+                // 
+                // 💡 提示：可以使用预设配置来快速调整检测精度
+                // - DetectorConfig.default: 推荐配置，平衡准确率和召回率
+                // - DetectorConfig.loose: 宽松配置，容易检测但可能误判
+                // - DetectorConfig.strict: 严格配置，最少误判但可能漏检
+                //
+                // 示例：let detConfig = DetectorConfig.default
+                //
                 let detConfig = DetectorConfig(
                     confThresRim: Float(self.confRim),
                     confThresBall: Float(self.confBall),
@@ -72,7 +80,10 @@ class ProcessingViewModel: ObservableObject {
                     shotCooldown: 3.0,
                     debugMode: self.debugMode,
                     startTime: startTime,
-                    endTime: endTime
+                    endTime: endTime,
+                    goalZoneHeight: 0.06,              // 目标区域高度（减少打铁误判）
+                    goalZoneHorizontalExpansion: 0.01, // 水平扩展
+                    interactionDistanceThreshold: 0.20  // 交互距离阈值
                 )
                 
                 // C. 初始化业务服务
