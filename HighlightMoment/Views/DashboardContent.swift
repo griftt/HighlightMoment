@@ -15,14 +15,25 @@ struct DashboardContent: View {
     @Binding var isProcessing: Bool
     @Binding var progress: Double
     @Binding var logs: [LogEntry]
+    @ObservedObject var viewModel: ProcessingViewModel  // 改为接收外部传入的 ViewModel
+    @Binding var startTime: Date
+    let onStartProcessing: () -> Void  // 回调函数，通知父视图启动同步
     
-    public init(isProcessing: Binding<Bool>, progress: Binding<Double>, logs: Binding<[LogEntry]>) {
+    public init(
+        isProcessing: Binding<Bool>,
+        progress: Binding<Double>,
+        logs: Binding<[LogEntry]>,
+        viewModel: ProcessingViewModel,
+        startTime: Binding<Date>,
+        onStartProcessing: @escaping () -> Void
+    ) {
         self._isProcessing = isProcessing
         self._progress = progress
         self._logs = logs
+        self.viewModel = viewModel
+        self._startTime = startTime
+        self.onStartProcessing = onStartProcessing
     }
-    
-    @StateObject private var viewModel = ProcessingViewModel()
     @State private var isHovering = false
     @State private var isPauseHovering = false
     @State private var isStopHovering = false
@@ -31,9 +42,6 @@ struct DashboardContent: View {
     @State private var showTimeRangeDialog = false
     @State private var selectedVideoURL: URL?
     @State private var videoDuration: Double = 0
-    
-    // 记录处理开始时间
-    @State private var startTime = Date()
     
     var body: some View {
         ZStack {
@@ -396,45 +404,11 @@ struct DashboardContent: View {
         ///   - videoURL: 视频文件 URL
         ///   - startTime: 开始时间（秒），nil 表示从头开始
         ///   - endTime: 结束时间（秒），nil 表示到视频结束
-        private func startProcessingWithTimeRange(videoURL: URL, startTime: TimeInterval?, endTime: TimeInterval?) {
-            // 清空上一次的日志信息
-            logs.removeAll()
-            
-            // 重置处理开始时间
-            self.startTime = Date()
-            
+        private func startProcessingWithTimeRange(videoURL: URL, startTime startTimeParam: TimeInterval?, endTime: TimeInterval?) {
             // 使用viewModel来处理分析，传入时间范围
-            viewModel.startAnalysis(fileURL: videoURL, startTime: startTime, endTime: endTime)
+            viewModel.startAnalysis(fileURL: videoURL, startTime: startTimeParam, endTime: endTime)
             
-            // 同步状态到视图
-            withAnimation {
-                isProcessing = true
-            }
-            
-            // 监听viewModel的状态变化
-            DispatchQueue.main.async {
-                // 由于无法直接监听viewModel的变化，我们通过定时器更新UI
-                Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { timer in
-                    DispatchQueue.main.async {
-                        progress = viewModel.progress
-                        
-                        // 仅同步新增的日志
-                        if viewModel.logs.count > logs.count {
-                            let newLogs = Array(viewModel.logs.suffix(viewModel.logs.count - logs.count))
-                            for logMessage in newLogs {
-                                let newLog = LogEntry(message: logMessage, isHighlight: logMessage.contains("GOAL") || logMessage.contains("DETECTED") || logMessage.contains("剪辑完成"))
-                                logs.append(newLog)
-                            }
-                        }
-                        
-                        if !viewModel.isProcessing {
-                            withAnimation {
-                                isProcessing = false
-                            }
-                            timer.invalidate()
-                        }
-                    }
-                }
-            }
+            // 通知父视图启动同步定时器
+            onStartProcessing()
         }
     }

@@ -16,10 +16,16 @@ struct ModernAutoEditorView: View {
     @State private var progress: Double = 0.0
     
     // 记录处理开始时间
-    private var startTime = Date()
+    @State private var startTime = Date()
     
     // 模拟数据
     @State private var logs: [LogEntry] = []
+    
+    // 将 ViewModel 提升到父视图，确保切换页面时不会被销毁
+    @StateObject private var viewModel = ProcessingViewModel()
+    
+    // 定时器引用，用于在父视图中管理日志同步
+    @State private var syncTimer: Timer?
     
     var body: some View {
         ZStack {
@@ -58,6 +64,18 @@ struct ModernAutoEditorView: View {
                                 LinearGradient(colors: [.white, .white.opacity(0.7)], startPoint: .top, endPoint: .bottom)
                             )
                         Spacer()
+                        
+                        // 如果正在处理，显示全局控制栏
+                        if isProcessing {
+                            GlobalProcessingControls(
+                                viewModel: viewModel,
+                                isProcessing: $isProcessing,
+                                progress: progress,
+                                goalsCount: viewModel.generatedClips.count
+                            )
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
+                        
                         // 顶部工具按钮
                         HStack(spacing: 16) {
                             HeaderIconBtn(icon: "bell.badge")
@@ -67,11 +85,19 @@ struct ModernAutoEditorView: View {
                     .padding(24)
                     .background(Color.black.opacity(0.3))
                     .zIndex(1)
+                    .animation(.easeInOut(duration: 0.3), value: isProcessing)
                     
                     // 动态内容区域
                     ZStack {
                         if selectedTab == "dashboard" {
-                            DashboardContent(isProcessing: $isProcessing, progress: $progress, logs: $logs)
+                            DashboardContent(
+                                isProcessing: $isProcessing,
+                                progress: $progress,
+                                logs: $logs,
+                                viewModel: viewModel,
+                                startTime: $startTime,
+                                onStartProcessing: startSyncTimer
+                            )
                         } else if selectedTab == "results" {
                             ModernResultsView()
                         } else {
@@ -79,15 +105,79 @@ struct ModernAutoEditorView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    
-                    // 启动时记录开始时间以计算FPS
-                    // 注意：这里不需要额外的onAppear，因为startTime是实例变量
-                    // FPS计算将在DashboardContent中处理
                 }
             }
             .navigationSplitViewStyle(.balanced)
         }
         .preferredColorScheme(.dark) // 强制深色模式
+        .onChange(of: viewModel.isProcessing) { newValue in
+            // 当处理状态变化时，同步到本地状态
+            if !newValue {
+                withAnimation {
+                    isProcessing = false
+                }
+                stopSyncTimer()
+            }
+        }
+        .onDisappear {
+            // 视图销毁时清理定时器
+            stopSyncTimer()
+        }
+    }
+    
+    // MARK: - 日志同步逻辑
+    
+    /// 启动日志同步定时器
+    private func startSyncTimer() {
+        // 清空旧日志
+        logs.removeAll()
+        
+        // 重置开始时间
+        startTime = Date()
+        
+        // 设置处理状态
+        withAnimation {
+            isProcessing = true
+        }
+        
+        // 停止旧的定时器（如果存在）
+        stopSyncTimer()
+        
+        // 创建新的定时器，在主线程中运行
+        syncTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [self] timer in
+            // 同步进度
+            progress = viewModel.progress
+            
+            // 仅同步新增的日志
+            if viewModel.logs.count > logs.count {
+                let newLogs = Array(viewModel.logs.suffix(viewModel.logs.count - logs.count))
+                for logMessage in newLogs {
+                    let newLog = LogEntry(
+                        message: logMessage,
+                        isHighlight: logMessage.contains("GOAL") ||
+                                   logMessage.contains("DETECTED") ||
+                                   logMessage.contains("剪辑完成") ||
+                                   logMessage.contains("🏀") ||
+                                   logMessage.contains("🎯")
+                    )
+                    logs.append(newLog)
+                }
+            }
+            
+            // 如果处理完成，停止定时器
+            if !viewModel.isProcessing {
+                withAnimation {
+                    isProcessing = false
+                }
+                stopSyncTimer()
+            }
+        }
+    }
+    
+    /// 停止日志同步定时器
+    private func stopSyncTimer() {
+        syncTimer?.invalidate()
+        syncTimer = nil
     }
     
     var tabTitle: String {
@@ -100,3 +190,112 @@ struct ModernAutoEditorView: View {
     }
 }
 
+
+// MARK: - 全局处理控制栏
+struct GlobalProcessingControls: View {
+    @ObservedObject var viewModel: ProcessingViewModel
+    @Binding var isProcessing: Bool
+    let progress: Double
+    let goalsCount: Int
+    
+    @State private var isPauseHovering = false
+    @State private var isStopHovering = false
+    
+    var body: some View {
+        HStack(spacing: 12) {
+            // 进度指示器
+            HStack(spacing: 8) {
+                ProgressView(value: progress)
+                    .progressViewStyle(.linear)
+                    .frame(width: 80)
+                    .tint(.brandOrange)
+                
+                Text("\(Int(progress * 100))%")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.8))
+                    .frame(width: 40, alignment: .trailing)
+            }
+            
+            // 进球数
+            HStack(spacing: 4) {
+                Image(systemName: "basketball.fill")
+                    .font(.system(size: 10))
+                    .foregroundColor(.brandOrange)
+                Text("\(goalsCount)")
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundColor(.white)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color.brandOrange.opacity(0.2))
+            .cornerRadius(6)
+            
+            // 暂停/继续按钮
+            Button(action: {
+                if viewModel.isPaused {
+                    viewModel.resume()
+                } else {
+                    viewModel.pause()
+                }
+            }) {
+                Image(systemName: viewModel.isPaused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(isPauseHovering ? .yellow : .orange)
+                    .frame(width: 32, height: 32)
+                    .background(
+                        Circle()
+                            .fill(isPauseHovering ? Color.yellow.opacity(0.2) : Color.orange.opacity(0.15))
+                    )
+                    .overlay(
+                        Circle()
+                            .stroke(isPauseHovering ? Color.yellow.opacity(0.6) : Color.orange.opacity(0.3), lineWidth: 1)
+                    )
+                    .scaleEffect(isPauseHovering ? 1.1 : 1.0)
+                    .animation(.easeInOut(duration: 0.2), value: isPauseHovering)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                isPauseHovering = hovering
+            }
+            .help(viewModel.isPaused ? "继续" : "暂停")
+            
+            // 终止按钮
+            Button(action: {
+                viewModel.stop()
+                withAnimation {
+                    isProcessing = false
+                }
+            }) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(isStopHovering ? .white : .red)
+                    .frame(width: 32, height: 32)
+                    .background(
+                        Circle()
+                            .fill(isStopHovering ? Color.red.opacity(0.3) : Color.red.opacity(0.15))
+                    )
+                    .overlay(
+                        Circle()
+                            .stroke(isStopHovering ? Color.red.opacity(0.8) : Color.red.opacity(0.3), lineWidth: 1)
+                    )
+                    .scaleEffect(isStopHovering ? 1.1 : 1.0)
+                    .animation(.easeInOut(duration: 0.2), value: isStopHovering)
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                isStopHovering = hovering
+            }
+            .help("终止")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 20)
+                .fill(Color.black.opacity(0.5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20)
+                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                )
+        )
+    }
+}
