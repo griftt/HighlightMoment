@@ -58,6 +58,14 @@ public struct VideoAnalysisConfig {
     /// 近距离判定阈值（归一化坐标）
     public var closeProximityThreshold: CGFloat
     
+    // MARK: - 标签配置
+    
+    /// 目标标签（篮筐、球门等）
+    public var targetLabels: Set<String>
+    
+    /// 对象标签（篮球、足球等）
+    public var objectLabels: Set<String>
+    
     // MARK: - 调试参数
     
     /// 调试模式
@@ -82,6 +90,8 @@ public struct VideoAnalysisConfig {
         interactionDistanceThreshold: CGFloat = 0.20,
         expansionFactor: CGFloat = 0.10,
         closeProximityThreshold: CGFloat = 0.15,
+        targetLabels: Set<String> = ["rim", "hoop", "basket"],
+        objectLabels: Set<String> = ["ball", "basketball"],
         debugMode: Bool = false,
         maxLogCount: Int = 1000
     ) {
@@ -98,6 +108,8 @@ public struct VideoAnalysisConfig {
         self.interactionDistanceThreshold = interactionDistanceThreshold
         self.expansionFactor = expansionFactor
         self.closeProximityThreshold = closeProximityThreshold
+        self.targetLabels = targetLabels
+        self.objectLabels = objectLabels
         self.debugMode = debugMode
         self.maxLogCount = maxLogCount
     }

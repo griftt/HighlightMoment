@@ -2,18 +2,11 @@
 //  ProcessingViewModel.swift
 //  HighlightMoment
 //
-//  Created by grifft wu on 2025/11/29.
-//
-
-//
-//  ProcessingViewModel.swift
-//  HighlightMoment
-//
-//  Created by grifft wu on 2025/11/29.
-//
+//  重构版本：直接使用 VideoAnalysisSDK
 
 import SwiftUI
 import CoreML
+import VideoAnalysisSDK
 
 class ProcessingViewModel: ObservableObject {
     
@@ -26,9 +19,8 @@ class ProcessingViewModel: ObservableObject {
     private let clipManager = ClipManager.shared
     @Published var errorMessage: String?
     
-    // MARK: - 内部服务
-    // 使用协议接口，实现解耦
-    private var service: VideoAnalysisServiceProtocol?
+    // MARK: - SDK 服务
+    private var sdkService: VideoAnalysisServiceProtocol?
     
     // MARK: - 配置
     private var config: DetectorConfig = .default
@@ -53,12 +45,12 @@ class ProcessingViewModel: ObservableObject {
         self.generatedClips = []
         self.errorMessage = nil
         
-        // 2. 异步初始化 (防止加载模型卡顿主线程)
+        // 2. 异步初始化
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             
             do {
-                // A. 准备检测配置（使用配置中心）
+                // A. 准备检测配置
                 let detConfig = DetectorConfig(
                     confThresRim: Float(self.confRim),
                     confThresBall: Float(self.confBall),
@@ -82,7 +74,6 @@ class ProcessingViewModel: ObservableObject {
                     maxLogCount: 1000
                 )
                 
-                // 保存配置引用
                 self.config = detConfig
                 
                 // 验证配置
@@ -90,30 +81,23 @@ class ProcessingViewModel: ObservableObject {
                     throw VideoAnalysisError.unknown("配置验证失败: \(error)")
                 }
                 
-                // 输出配置信息
-                if detConfig.debugMode {
-                    print(detConfig.description)
-                }
+                // B. 转换为 SDK 配置
+                let sdkConfig = self.convertToSDKConfig(detConfig)
                 
-                // B. 使用服务工厂创建服务（解耦）
-                let analysisService = try ServiceFactory.shared.createVideoAnalysisService(
-                    config: detConfig
+                // C. 创建 SDK 服务（SDK会自动创建剪辑服务）
+                let service = try VideoAnalysisSDK.createVideoAnalysisService(
+                    modelName: "best",
+                    bundle: .main,
+                    config: sdkConfig
                 )
                 
-                // C. 设置代理
-                analysisService.setDelegate(self)
+                self.sdkService = service
                 
-                // D. 创建请求
-                let request = VideoAnalysisRequest(
-                    videoURL: fileURL,
-                    config: detConfig,
-                    startTime: startTime,
-                    endTime: endTime
-                )
+                // D. 创建回调
+                let callbacks = self.createSDKCallbacks()
                 
-                // E. 保存引用并启动
-                self.service = analysisService
-                analysisService.start(request: request)
+                // E. 启动分析
+                service.startAnalysis(videoURL: fileURL, callbacks: callbacks)
                 
             } catch {
                 // 错误处理
@@ -126,61 +110,130 @@ class ProcessingViewModel: ObservableObject {
         }
     }
     
-    // MARK: - 停止分析
+    // MARK: - 控制方法
+    
     func stop() {
-        service?.stop()
+        sdkService?.stop()
         isProcessing = false
         isPaused = false
         logs.append("🛑 用户手动停止任务")
     }
     
-    // MARK: - 暂停分析
     func pause() {
-        service?.pause()
+        sdkService?.pause()
         isPaused = true
     }
     
-    // MARK: - 恢复分析
     func resume() {
-        service?.resume()
+        sdkService?.resume()
         isPaused = false
     }
-}
-
-// MARK: - VideoAnalysisServiceDelegate
-
-extension ProcessingViewModel: VideoAnalysisServiceDelegate {
     
-    func videoAnalysisService(didLog message: String) {
-        logs.append(message)
+    // MARK: - 私有方法
+    
+    /// 将 DetectorConfig 转换为 SDK 的 VideoAnalysisConfig
+    private func convertToSDKConfig(_ config: DetectorConfig) -> VideoAnalysisConfig {
+        let inferenceConfig = InferenceConfig(
+            confidenceThreshold: config.confThresBall,
+            nmsThreshold: 0.45,
+            maxDetections: 100,
+            enableMemoryOptimization: true,
+            labelFilter: ["ball", "rim"]
+        )
         
-        // 使用配置的日志数量限制
-        if logs.count > config.maxLogCount {
-            logs.removeFirst(logs.count - config.maxLogCount)
+        return VideoAnalysisConfig(
+            inferenceConfig: inferenceConfig,
+            frameSkip: config.frameSkip,
+            calibrationFrames: config.calibrationFrames,
+            startTime: config.startTime,
+            endTime: config.endTime,
+            eventWindow: config.shotWindow,
+            eventCooldown: config.shotCooldown,
+            minInteractionInterval: config.minInteractionInterval,
+            targetZoneHeight: config.goalZoneHeight,
+            targetZoneHorizontalExpansion: config.goalZoneHorizontalExpansion,
+            interactionDistanceThreshold: config.interactionDistanceThreshold,
+            expansionFactor: config.rimExpansionFactor,
+            closeProximityThreshold: config.closeProximityThreshold,
+            debugMode: config.debugMode,
+            maxLogCount: config.maxLogCount
+        )
+    }
+    
+    /// 创建 SDK 回调
+    private func createSDKCallbacks() -> VideoAnalysisCallbacks {
+        return VideoAnalysisCallbacks(
+            onLog: { [weak self] message in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.logs.append(message)
+                    
+                    // 限制日志数量
+                    if self.logs.count > self.config.maxLogCount {
+                        self.logs.removeFirst(self.logs.count - self.config.maxLogCount)
+                    }
+                }
+            },
+            onProgress: { [weak self] progress in
+                DispatchQueue.main.async {
+                    self?.progress = progress
+                }
+            },
+            onEvent: { [weak self] event in
+                self?.handleSDKEvent(event)
+            },
+            onClipCreated: { [weak self] clipResult in
+                self?.handleClipCreated(clipResult)
+            },
+            onCompletion: { [weak self] result in
+                DispatchQueue.main.async {
+                    self?.isProcessing = false
+                    self?.logs.append("✅ 分析完成！共检测到 \(result.events.count) 个事件")
+                }
+            },
+            onError: { [weak self] error in
+                DispatchQueue.main.async {
+                    self?.errorMessage = error.localizedDescription
+                    self?.isProcessing = false
+                    self?.logs.append("❌ 错误: \(error.localizedDescription)")
+                }
+            }
+        )
+    }
+    
+    /// 处理 SDK 事件
+    private func handleSDKEvent(_ event: AnalysisEvent) {
+        switch event {
+        case .eventDetected(let timestamp, let metadata):
+            let index = (metadata?["index"] as? Int) ?? 0
+            DispatchQueue.main.async { [weak self] in
+                self?.logs.append("🎯 检测到进球: 时间 \(String(format: "%.1f", timestamp))s, 序号 \(index)")
+            }
+            
+        case .calibrating(let current, let target):
+            DispatchQueue.main.async { [weak self] in
+                self?.logs.append("📐 正在校准: \(current)/\(target)")
+            }
+            
+        case .calibrated(let box):
+            DispatchQueue.main.async { [weak self] in
+                self?.logs.append("✅ 校准完成: 篮筐区域 \(box)")
+            }
+            
+        case .custom(let name, let data):
+            DispatchQueue.main.async { [weak self] in
+                self?.logs.append("ℹ️ 自定义事件: \(name) - \(data)")
+            }
         }
     }
     
-    func videoAnalysisService(didUpdateProgress progress: Double) {
-        self.progress = progress
-    }
-    
-    func videoAnalysisService(didDetectGoal event: GoalEvent) {
-        // 可以在这里添加额外的进球事件处理逻辑
-        print("🎯 检测到进球: 时间 \(event.timestamp)s, 序号 \(event.index)")
-    }
-    
-    func videoAnalysisService(didCreateClip clip: VideoClip) {
-        generatedClips.append(clip.url)
-        clipManager.addClip(videoURL: clip.url, goalsCount: clipManager.clips.count + 1)
-        print("🎬 UI 收到新剪辑: \(clip.url.lastPathComponent)")
-    }
-    
-    func videoAnalysisServiceDidComplete() {
-        isProcessing = false
-    }
-    
-    func videoAnalysisService(didFailWithError error: VideoAnalysisError) {
-        errorMessage = error.localizedDescription
-        isProcessing = false
+    /// 处理剪辑创建
+    private func handleClipCreated(_ clipResult: ClipResult) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.generatedClips.append(clipResult.url)
+            self.clipManager.addClip(videoURL: clipResult.url, goalsCount: self.clipManager.clips.count + 1)
+            self.logs.append("🎬 生成剪辑: \(clipResult.url.lastPathComponent)")
+        }
     }
 }

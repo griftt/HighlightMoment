@@ -43,7 +43,11 @@ public final class VideoClipService: VideoClipServiceProtocol {
             withIntermediateDirectories: true
         )
         
-        print("📁 剪辑输出目录: \(outputDirectory.path)")
+        print("\n✂️  初始化剪辑服务")
+        print("   • 前置时间: \(config.leadTime)s")
+        print("   • 后置时间: \(config.trailTime)s")
+        print("   • 最大并发数: \(config.maxConcurrentExports)")
+        print("   • 输出目录: \(outputDirectory.path)\n")
     }
     
     public func exportClip(
@@ -111,6 +115,12 @@ public final class VideoClipService: VideoClipServiceProtocol {
         let end = min(videoDuration, timestamp + config.trailTime)
         let duration = end - start
         
+        print("   ✂️  剪辑 #\(index):")
+        print("      • 时间戳: \(String(format: "%.2f", timestamp))s")
+        print("      • 范围: \(String(format: "%.2f", start))s - \(String(format: "%.2f", end))s")
+        print("      • 时长: \(String(format: "%.2f", duration))s")
+        print("      • 文件名: \(filename)")
+        
         guard duration > 0 else {
             completion(.failure(VideoAnalysisError.invalidTimeRange))
             return
@@ -135,6 +145,8 @@ public final class VideoClipService: VideoClipServiceProtocol {
             execute: timeoutWorkItem
         )
         
+        let exportStartTime = Date()
+        
         session.exportAsynchronously { [weak self] in
             guard let self = self else { return }
             
@@ -145,12 +157,18 @@ public final class VideoClipService: VideoClipServiceProtocol {
             self.activeSessions.removeAll { $0 === session }
             self.sessionsLock.unlock()
             
+            let exportDuration = Date().timeIntervalSince(exportStartTime)
+            
             DispatchQueue.main.async {
                 switch session.status {
                 case .completed:
                     do {
                         let attributes = try FileManager.default.attributesOfItem(atPath: outputURL.path)
                         let fileSize = attributes[.size] as? Int64 ?? 0
+                        
+                        print("      ✅ 剪辑完成 (耗时: \(String(format: "%.2f", exportDuration))s)")
+                        print("      • 文件大小: \(fileSize / 1024 / 1024)MB")
+                        print("      • 保存路径: \(outputURL.path)\n")
                         
                         let result = ClipResult(
                             url: outputURL,
@@ -161,17 +179,21 @@ public final class VideoClipService: VideoClipServiceProtocol {
                         )
                         completion(.success(result))
                     } catch {
+                        print("      ❌ 获取文件信息失败: \(error.localizedDescription)\n")
                         completion(.failure(error))
                     }
                     
                 case .failed:
                     let error = session.error ?? VideoAnalysisError.exportFailed("未知错误")
+                    print("      ❌ 剪辑失败: \(error.localizedDescription)\n")
                     completion(.failure(error))
                     
                 case .cancelled:
+                    print("      ⚠️ 剪辑已取消\n")
                     completion(.failure(VideoAnalysisError.cancelled))
                     
                 default:
+                    print("      ❌ 导出状态异常\n")
                     completion(.failure(VideoAnalysisError.unknown("导出状态异常")))
                 }
             }

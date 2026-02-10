@@ -24,6 +24,14 @@ public final class CoreMLInferenceService: InferenceServiceProtocol {
     public init(model: MLModel, config: InferenceConfig = .default) {
         self.model = model
         self.config = config
+        print("\n🧠 初始化推理服务")
+        print("   • 置信度阈值: \(config.confidenceThreshold)")
+        print("   • NMS阈值: \(config.nmsThreshold)")
+        print("   • 最大检测数: \(config.maxDetections)")
+        print("   • 内存优化: \(config.enableMemoryOptimization ? "开启" : "关闭")")
+        if let filter = config.labelFilter {
+            print("   • 标签过滤: \(filter.joined(separator: ", "))")
+        }
         setupRequest()
     }
     
@@ -59,19 +67,22 @@ public final class CoreMLInferenceService: InferenceServiceProtocol {
     
     private func setupRequest() {
         guard let visionModel = try? VNCoreMLModel(for: model) else {
-            print("⚠️ VideoAnalysisSDK: 无法创建 Vision 模型")
+            print("❌ 无法创建 Vision 模型")
             return
         }
         
         let request = VNCoreMLRequest(model: visionModel)
         request.imageCropAndScaleOption = .scaleFit
         self.request = request
+        print("✅ 推理模型加载成功\n")
     }
     
     private func processObservations(_ observations: [VNRecognizedObjectObservation]) -> [DetectedObject] {
         var results = observations
             .filter { $0.confidence >= config.confidenceThreshold }
             .map { DetectedObject(from: $0) }
+        
+        let originalCount = results.count
         
         if let labelFilter = config.labelFilter {
             // 不区分大小写的标签过滤
@@ -84,6 +95,7 @@ public final class CoreMLInferenceService: InferenceServiceProtocol {
         }
         
         results = applyNMS(to: results)
+        
         return results
     }
     

@@ -27,10 +27,34 @@ public class AnalysisLogicService {
     private let targetLabels: Set<String>
     private let objectLabels: Set<String>
     
+    // 日志回调
+    private var logCallback: ((String) -> Void)?
+    
     public init(config: VideoAnalysisConfig, targetLabels: Set<String> = ["rim", "hoop", "basket"], objectLabels: Set<String> = ["ball", "basketball"]) {
         self.config = config
         self.targetLabels = targetLabels
         self.objectLabels = objectLabels
+        
+        if config.debugMode {
+            print("\n🎯 初始化分析逻辑服务")
+            print("   • 目标标签: \(targetLabels.joined(separator: ", "))")
+            print("   • 对象标签: \(objectLabels.joined(separator: ", "))")
+            print("   • 校准帧数: \(config.calibrationFrames)")
+            print("   • 事件窗口: \(config.eventWindow)s")
+            print("   • 事件冷却: \(config.eventCooldown)s")
+            print("   • 目标区域高度: \(config.targetZoneHeight)")
+            print("   • 交互距离阈值: \(config.interactionDistanceThreshold)\n")
+        }
+    }
+    
+    public func setLogCallback(_ callback: @escaping (String) -> Void) {
+        self.logCallback = callback
+    }
+    
+    private func log(_ message: String) {
+        if config.debugMode {
+            logCallback?(message)
+        }
     }
     
     /// 处理每一帧的检测结果
@@ -47,10 +71,19 @@ public class AnalysisLogicService {
     private func processCalibration(objects: [DetectedObject]) -> AnalysisEvent? {
         let targets = objects.filter { targetLabels.contains($0.label.lowercased()) }
         
+        if config.debugMode && calibrationBuffer.count % 5 == 0 {
+            let allLabels = objects.map { $0.label }.joined(separator: ", ")
+            log("🔍 帧检测: 总对象=\(objects.count) [\(allLabels)], 目标对象=\(targets.count)")
+        }
+        
         if let bestTarget = targets.max(by: { $0.confidence < $1.confidence }) {
             calibrationBuffer.append(bestTarget.boundingBox.rect)
             
-            if calibrationBuffer.count % 5 == 0 && calibrationBuffer.count < config.calibrationFrames {
+            if config.debugMode && calibrationBuffer.count % 5 == 0 {
+                log("✅ 校准样本 \(calibrationBuffer.count)/\(config.calibrationFrames): \(bestTarget.label) (置信度: \(String(format: "%.2f", bestTarget.confidence)))")
+            }
+            
+            if calibrationBuffer.count < config.calibrationFrames {
                 return .calibrating(
                     currentSamples: calibrationBuffer.count,
                     targetSamples: config.calibrationFrames
@@ -98,6 +131,12 @@ public class AnalysisLogicService {
         
         let detectedObjects = objects.filter { objectLabels.contains($0.label.lowercased()) }
         
+        if config.debugMode && !detectedObjects.isEmpty {
+            for obj in detectedObjects {
+                log("⚽ 对象: \(obj.label) (置信度: \(String(format: "%.2f", obj.confidence))) at (\(String(format: "%.3f", obj.boundingBox.centerX)), \(String(format: "%.3f", obj.boundingBox.centerY)))")
+            }
+        }
+        
         var objectInTargetZone = false
         var hasInteraction = false
         
@@ -112,6 +151,9 @@ public class AnalysisLogicService {
                 if distance < config.interactionDistanceThreshold {
                     self.lastInteractionTime = timestamp
                     hasInteraction = true
+                    if config.debugMode {
+                        log("⚡ 交互检测: 距离=\(String(format: "%.3f", distance)) < 阈值=\(config.interactionDistanceThreshold)")
+                    }
                 }
                 
                 // 扩展区域检测
@@ -125,21 +167,36 @@ public class AnalysisLogicService {
                 if expandedRect.contains(center) {
                     self.lastInteractionTime = timestamp
                     hasInteraction = true
+                    if config.debugMode {
+                        log("📍 对象在扩展区域内")
+                    }
                 }
             }
             
             // 检测目标区域
             if let zone = self.targetZone, zone.contains(center) {
                 objectInTargetZone = true
+                if config.debugMode {
+                    log("🎯 对象进入目标区域: (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y)))")
+                }
             }
         }
         
         // 事件判定
         if objectInTargetZone && hasInteraction {
             let timeDiff = abs(timestamp - lastInteractionTime)
+            if config.debugMode {
+                log("⏱️  时间差检查: \(String(format: "%.2f", timeDiff))s (窗口: \(config.minInteractionInterval)s - \(config.eventWindow)s)")
+            }
+            
             if timeDiff >= config.minInteractionInterval && timeDiff <= config.eventWindow {
                 self.lastEventTime = timestamp
+                if config.debugMode {
+                    log("🎉 事件判定成功！")
+                }
                 return .eventDetected(timestamp: timestamp, metadata: nil)
+            } else if config.debugMode {
+                log("⚠️ 时间窗口不满足: \(String(format: "%.2f", timeDiff))s")
             }
         }
         

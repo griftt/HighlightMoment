@@ -134,7 +134,7 @@ final class VideoAnalysisSDKTests: XCTestCase {
             frameSkip: 2,                  // 每2帧处理一次（提高精度）
             calibrationFrames: 30,         // 校准帧数
             startTime: nil,                // 从头开始（改为 nil，处理整个视频）
-            endTime: 60.0,                 // 只处理前60秒（1分钟）用于测试
+            endTime: 120.0,                 // 只处理前60秒（1分钟）用于测试
             eventWindow: 2.5,              // 事件检测窗口2.5秒
             eventCooldown: 3.0,            // 事件冷却时间3秒
             targetZoneHeight: 0.06,        // 篮筐区域高度
@@ -145,8 +145,8 @@ final class VideoAnalysisSDKTests: XCTestCase {
         
         // 配置视频剪辑参数
         let clipConfig = VideoClipConfig(
-            leadTime: 5.0,                 // 进球前5秒
-            trailTime: 3.0,                // 进球后3秒
+            leadTime: 4.0,                 // 进球前5秒
+            trailTime: 2.0,                // 进球后3秒
             maxConcurrentExports: 2,       // 最大并发剪辑数
             exportTimeout: 120,            // 剪辑超时时间
             outputDirectory: createTestOutputDirectory(), // 输出目录
