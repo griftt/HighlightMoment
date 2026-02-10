@@ -593,24 +593,33 @@ analysisService.resume()  // 恢复
 analysisService.stop()    // 停止
 ```
 
-## 🌍 跨平台移植
+## 🔌 推理引擎扩展
 
-SDK 设计时充分考虑了跨平台移植，各模块独立解耦：
+SDK 使用**策略模式**设计，支持灵活切换推理引擎。只需实现 `InferenceServiceProtocol` 协议即可。
 
-### Android 移植
-- **推理**: CoreML → TensorFlow Lite
-- **视频**: AVFoundation → MediaCodec
-- **剪辑**: AVAssetExportSession → MediaMuxer
+### 内置推理引擎
 
-### Flutter 移植
-- 创建 Platform Channel
-- 封装原生 SDK
-- 提供 Dart API
+#### 1. CoreML 推理（本地）
 
-### Web 移植
-- **推理**: CoreML → TensorFlow.js
-- **视频**: AVFoundation → Canvas/Video API
-- **剪辑**: AVAssetExportSession → FFmpeg.wasm
+```swift
+// 使用本地 CoreML 模型
+let service = try VideoAnalysisSDK.createInferenceService(
+    modelName: "best",
+    config: .default
+)
+```
+
+**特点**：
+- ✅ 快速（本地推理）
+- ✅ 离线可用
+- ✅ 隐私保护
+- ❌ 需要设备支持
+
+#### 2. 云端 API 推理（远程）
+
+```swift
+// 配置云端 API
+let apiConfig = CloudAPIInfere
 
 ## 📋 系统要求
 
