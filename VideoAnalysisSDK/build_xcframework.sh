@@ -54,7 +54,7 @@ xcodebuild archive \
     -archivePath "${OUTPUT_DIR}/ios-arm64" \
     SKIP_INSTALL=NO \
     BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
-    | xcpretty || exit 1
+    || exit 1
 print_success "iOS 构建完成"
 
 # 3. 构建 iOS 模拟器版本 (arm64 + x86_64)
@@ -65,7 +65,7 @@ xcodebuild archive \
     -archivePath "${OUTPUT_DIR}/ios-simulator" \
     SKIP_INSTALL=NO \
     BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
-    | xcpretty || exit 1
+    || exit 1
 print_success "iOS Simulator 构建完成"
 
 # 4. 构建 macOS 版本 (arm64 + x86_64)
@@ -76,7 +76,7 @@ xcodebuild archive \
     -archivePath "${OUTPUT_DIR}/macos" \
     SKIP_INSTALL=NO \
     BUILD_LIBRARY_FOR_DISTRIBUTION=YES \
-    | xcpretty || exit 1
+    || exit 1
 print_success "macOS 构建完成"
 
 # 5. 创建 XCFramework
@@ -86,7 +86,7 @@ xcodebuild -create-xcframework \
     -framework "${OUTPUT_DIR}/ios-simulator.xcarchive/Products/Library/Frameworks/${FRAMEWORK_NAME}.framework" \
     -framework "${OUTPUT_DIR}/macos.xcarchive/Products/Library/Frameworks/${FRAMEWORK_NAME}.framework" \
     -output "${XCFRAMEWORK_PATH}" \
-    | xcpretty || exit 1
+    || exit 1
 print_success "XCFramework 创建完成"
 
 # 6. 创建压缩包

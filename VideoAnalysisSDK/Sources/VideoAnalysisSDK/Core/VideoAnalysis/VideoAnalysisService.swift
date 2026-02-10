@@ -136,19 +136,22 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         
         var frameIndex = 0
         let totalDuration = endTime - startTime
-        var normalCompletion = false
+        var shouldComplete = false
         
-        while isRunning {
+        while isRunning && !shouldComplete {
             autoreleasepool {
                 while isPaused && isRunning {
                     Thread.sleep(forTimeInterval: 0.1)
                 }
                 
-                guard isRunning else { return }
+                guard isRunning else { 
+                    shouldComplete = true
+                    return 
+                }
                 
                 guard let sampleBuffer = readerOutput.copyNextSampleBuffer(),
                       let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
-                    normalCompletion = true
+                    shouldComplete = true
                     return
                 }
                 
@@ -186,16 +189,17 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         reader.cancelReading()
         setRunningState(false)
         
-        if normalCompletion {
-            let duration = Date().timeIntervalSince(self.startTime ?? Date())
-            let result = AnalysisResult(
-                events: [],
-                totalFrames: totalFrames,
-                duration: duration
-            )
-            notifyProgress(1.0)
-            notifyCompletion(result)
-        }
+        // 立即报告完成，不等待剪辑
+        let duration = Date().timeIntervalSince(self.startTime ?? Date())
+        let result = AnalysisResult(
+            events: [],
+            totalFrames: totalFrames,
+            duration: duration
+        )
+        
+        notifyProgress(1.0)
+        notifyLog("✅ 视频分析完成")
+        notifyCompletion(result)
     }
     
     private func handleEvent(_ event: AnalysisEvent, videoURL: URL) {

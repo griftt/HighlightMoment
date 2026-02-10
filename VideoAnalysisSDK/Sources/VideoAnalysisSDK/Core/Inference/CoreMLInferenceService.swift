@@ -74,7 +74,9 @@ public final class CoreMLInferenceService: InferenceServiceProtocol {
             .map { DetectedObject(from: $0) }
         
         if let labelFilter = config.labelFilter {
-            results = results.filter { labelFilter.contains($0.label) }
+            // 不区分大小写的标签过滤
+            let lowercaseFilter = Set(labelFilter.map { $0.lowercased() })
+            results = results.filter { lowercaseFilter.contains($0.label.lowercased()) }
         }
         
         if results.count > config.maxDetections {

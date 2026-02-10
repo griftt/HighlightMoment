@@ -21,6 +21,9 @@ let package = Package(
             dependencies: []),
         .testTarget(
             name: "VideoAnalysisSDKTests",
-            dependencies: ["VideoAnalysisSDK"]),
+            dependencies: ["VideoAnalysisSDK"],
+            resources: [
+                .copy("Resources")
+            ]),
     ]
 )
