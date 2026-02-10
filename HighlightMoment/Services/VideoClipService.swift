@@ -16,15 +16,22 @@ class VideoClipService {
     /// 剪辑输出目录（带时间戳的会话文件夹）
     private let outputDirectory: URL
     
+    /// 配置参数
+    private let config: DetectorConfig
+    
     /// 并发控制信号量 - 限制同时进行的剪辑任务数量，防止内存爆炸
-    /// value: 2 表示最多同时进行2个剪辑任务
-    private let exportSemaphore = DispatchSemaphore(value: 2)
+    private let exportSemaphore: DispatchSemaphore
     
     // MARK: - 初始化
     
     /// 初始化剪辑服务，为每次分析创建独立的会话文件夹
-    /// - Parameter sessionName: 可选的会话名称，如果不提供则使用时间戳
-    init(sessionName: String? = nil) {
+    /// - Parameters:
+    ///   - sessionName: 可选的会话名称，如果不提供则使用时间戳
+    ///   - config: 检测器配置，包含剪辑参数
+    init(sessionName: String? = nil, config: DetectorConfig = .default) {
+        self.config = config
+        self.exportSemaphore = DispatchSemaphore(value: config.maxConcurrentExports)
+        
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let baseDirectory = docs.appendingPathComponent("HighlightClips")
         
@@ -48,6 +55,7 @@ class VideoClipService {
         
         // 打印视频存放路径
         print("📁 集锦保存路径: \(self.outputDirectory.path)")
+        print("⚙️ 剪辑配置: 前置\(config.clipLeadTime)s + 后置\(config.clipTrailTime)s, 并发数:\(config.maxConcurrentExports)")
     }
     
     // MARK: - 公共方法
@@ -107,11 +115,10 @@ class VideoClipService {
         let filename = "goal_\(index)_\(Int(timestamp))s.mp4"
         let outputURL = outputDirectory.appendingPathComponent(filename)
         
-        // 剪辑逻辑: 前4秒 + 后2秒，总时长6秒
-        // 确保剪辑不超出视频范围
+        // 使用配置的剪辑时间参数
         let videoDuration = asset.duration.seconds
-        let start = max(0, timestamp - 4.0)
-        let end = min(videoDuration, timestamp + 2.0)
+        let start = max(0, timestamp - config.clipLeadTime)
+        let end = min(videoDuration, timestamp + config.clipTrailTime)
         let duration = end - start
         
         // 确保时长为正数
@@ -162,14 +169,14 @@ class VideoClipService {
             }
         }
         
-        // 设置导出超时
+        // 设置导出超时（使用配置的超时时间）
         let timeoutWorkItem = DispatchWorkItem {
             print("⏰ 导出超时，正在取消导出...")
             session.cancelExport()
         }
         
         let timeoutQueue = DispatchQueue.global(qos: .background)
-        timeoutQueue.asyncAfter(deadline: .now() + 120, execute: timeoutWorkItem) // 2分钟超时
+        timeoutQueue.asyncAfter(deadline: .now() + config.exportTimeout, execute: timeoutWorkItem)
         
         // 内存优化：使用 weak 引用避免循环引用
         session.exportAsynchronously { [weak self, weak session] in

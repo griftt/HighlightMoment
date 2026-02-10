@@ -27,8 +27,11 @@ class ProcessingViewModel: ObservableObject {
     @Published var errorMessage: String?
     
     // MARK: - 内部服务
-    // 使用我们刚刚封装好的总服务 (VideoAnalysisService)
-    private var service: VideoAnalysisService?
+    // 使用协议接口，实现解耦
+    private var service: VideoAnalysisServiceProtocol?
+    
+    // MARK: - 配置
+    private var config: DetectorConfig = .default
     
     // MARK: - 用户配置 (AppStorage)
     @AppStorage("confRim") var confRim: Double = 0.15
@@ -55,107 +58,69 @@ class ProcessingViewModel: ObservableObject {
             guard let self = self else { return }
             
             do {
-                // A. 加载 CoreML 模型
-                // 使用 Bundle 查找模型文件并创建 MLModel 实例
-                guard let modelURL = Bundle.main.url(forResource: "best", withExtension: "mlmodelc") else {
-                    throw NSError(domain: "ModelNotFound", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to load CoreML model"])
-                }
-                let mlModel = try MLModel(contentsOf: modelURL)
-                let modelWrapper = mlModel
-                
-                // B. 准备检测配置（包含时间范围）
-                // 
-                // 💡 提示：可以使用预设配置来快速调整检测精度
-                // - DetectorConfig.default: 推荐配置，平衡准确率和召回率
-                // - DetectorConfig.loose: 宽松配置，容易检测但可能误判
-                // - DetectorConfig.strict: 严格配置，最少误判但可能漏检
-                //
-                // 示例：let detConfig = DetectorConfig.default
-                //
+                // A. 准备检测配置（使用配置中心）
                 let detConfig = DetectorConfig(
                     confThresRim: Float(self.confRim),
                     confThresBall: Float(self.confBall),
                     frameSkip: 3,
-                    shotWindow: 2.5,
-                    shotCooldown: 3.0,
-                    debugMode: self.debugMode,
+                    calibrationFrames: 30,
                     startTime: startTime,
                     endTime: endTime,
-                    goalZoneHeight: 0.06,              // 目标区域高度（减少打铁误判）
-                    goalZoneHorizontalExpansion: 0.01, // 水平扩展
-                    interactionDistanceThreshold: 0.20  // 交互距离阈值
+                    shotWindow: 2.5,
+                    shotCooldown: 3.0,
+                    minInteractionInterval: 0.05,
+                    goalZoneHeight: 0.06,
+                    goalZoneHorizontalExpansion: 0.01,
+                    interactionDistanceThreshold: 0.20,
+                    rimExpansionFactor: 0.10,
+                    closeProximityThreshold: 0.15,
+                    clipLeadTime: 4.0,
+                    clipTrailTime: 2.0,
+                    maxConcurrentExports: 2,
+                    exportTimeout: 120,
+                    debugMode: self.debugMode,
+                    maxLogCount: 1000
                 )
                 
-                // C. 初始化业务服务
-                let analysisService = VideoAnalysisService(config: detConfig, model: modelWrapper)
+                // 保存配置引用
+                self.config = detConfig
                 
-                // D. 绑定回调 (连接 Service 与 ViewModel)
-                
-                // 日志 -> UI
-                analysisService.onLog = { [weak self] msg in
-                    guard let self = self else { return }
-                    DispatchQueue.main.async {
-                        self.logs.append(msg)
-                        
-                        // 内存优化：限制日志数量，避免无限增长
-                        // 只保留最近1000条日志
-                        if self.logs.count > 1000 {
-                            self.logs.removeFirst(self.logs.count - 1000)
-                        }
-                    }
+                // 验证配置
+                if let error = detConfig.validate() {
+                    throw VideoAnalysisError.unknown("配置验证失败: \(error)")
                 }
                 
-                // 进度 -> UI
-                analysisService.onProgress = { [weak self] p in
-                    guard let self = self else { return }
-                    DispatchQueue.main.async {
-                        self.progress = p
-                    }
+                // 输出配置信息
+                if detConfig.debugMode {
+                    print(detConfig.description)
                 }
                 
-                // 剪辑生成 -> UI (添加到列表)
-                analysisService.onGoalClipCreated = { [weak self] clipURL in
-                    guard let self = self else { return }
-                    DispatchQueue.main.async {
-                        self.generatedClips.append(clipURL)
-                        self.clipManager.addClip(videoURL: clipURL, goalsCount: self.clipManager.clips.count + 1)
-                        print("🎬 UI 收到新剪辑: \(clipURL.lastPathComponent)")
-                    }
-                }
+                // B. 使用服务工厂创建服务（解耦）
+                let analysisService = try ServiceFactory.shared.createVideoAnalysisService(
+                    config: detConfig
+                )
                 
-                // 完成 -> UI
-                analysisService.onCompletion = { [weak self] in
-                    guard let self = self else { return }
-                    DispatchQueue.main.async {
-                        self.isProcessing = false
-                    }
-                }
+                // C. 设置代理
+                analysisService.setDelegate(self)
                 
-                // 错误 -> UI
-                analysisService.onError = { [weak self] err in
-                    guard let self = self else { return }
-                    DispatchQueue.main.async {
-                        self.errorMessage = err
-                        self.isProcessing = false
-                    }
-                }
+                // D. 创建请求
+                let request = VideoAnalysisRequest(
+                    videoURL: fileURL,
+                    config: detConfig,
+                    startTime: startTime,
+                    endTime: endTime
+                )
                 
                 // E. 保存引用并启动
                 self.service = analysisService
-                analysisService.start(videoURL: fileURL)
+                analysisService.start(request: request)
                 
-            } catch let modelError {
-                // 模型加载错误的详细处理
-                DispatchQueue.main.async {
-                    let errorMsg = "模型加载失败: \(modelError.localizedDescription)"
-                    print("❌ \(errorMsg)")
-                    self.errorMessage = errorMsg
-                    self.isProcessing = false
-                }
             } catch {
+                // 错误处理
                 DispatchQueue.main.async {
-                    self.errorMessage = "启动失败: \(error.localizedDescription)"
+                    self.errorMessage = error.localizedDescription
                     self.isProcessing = false
+                    self.logs.append("❌ \(error.localizedDescription)")
                 }
             }
         }
@@ -179,5 +144,43 @@ class ProcessingViewModel: ObservableObject {
     func resume() {
         service?.resume()
         isPaused = false
+    }
+}
+
+// MARK: - VideoAnalysisServiceDelegate
+
+extension ProcessingViewModel: VideoAnalysisServiceDelegate {
+    
+    func videoAnalysisService(didLog message: String) {
+        logs.append(message)
+        
+        // 使用配置的日志数量限制
+        if logs.count > config.maxLogCount {
+            logs.removeFirst(logs.count - config.maxLogCount)
+        }
+    }
+    
+    func videoAnalysisService(didUpdateProgress progress: Double) {
+        self.progress = progress
+    }
+    
+    func videoAnalysisService(didDetectGoal event: GoalEvent) {
+        // 可以在这里添加额外的进球事件处理逻辑
+        print("🎯 检测到进球: 时间 \(event.timestamp)s, 序号 \(event.index)")
+    }
+    
+    func videoAnalysisService(didCreateClip clip: VideoClip) {
+        generatedClips.append(clip.url)
+        clipManager.addClip(videoURL: clip.url, goalsCount: clipManager.clips.count + 1)
+        print("🎬 UI 收到新剪辑: \(clip.url.lastPathComponent)")
+    }
+    
+    func videoAnalysisServiceDidComplete() {
+        isProcessing = false
+    }
+    
+    func videoAnalysisService(didFailWithError error: VideoAnalysisError) {
+        errorMessage = error.localizedDescription
+        isProcessing = false
     }
 }

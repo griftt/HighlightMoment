@@ -51,12 +51,12 @@ class BasketballLogicService {
             calibrationBuffer.append(bestRim.boundingBox)
             
             // 每5帧返回一次进度事件
-            if calibrationBuffer.count % 5 == 0 && calibrationBuffer.count < 30 {
-                return .calibrating(currentSamples: calibrationBuffer.count, targetSamples: 30)
+            if calibrationBuffer.count % 5 == 0 && calibrationBuffer.count < config.calibrationFrames {
+                return .calibrating(currentSamples: calibrationBuffer.count, targetSamples: config.calibrationFrames)
             }
         }
         
-        if calibrationBuffer.count >= 30 {
+        if calibrationBuffer.count >= config.calibrationFrames {
             finalizeCalibration()
             return .calibrated(box: self.rimBox ?? .zero)
         }
@@ -77,7 +77,7 @@ class BasketballLogicService {
         self.highLine = lockedBox.midY  // 使用中心线而非底部
         
         // 使用配置的参数计算目标区域
-        let goalOffset = config.goalZoneHeight  // 使用配置的高度
+        let goalOffset = config.goalZoneHeight
         self.goalZone = CGRect(
             x: lockedBox.minX - config.goalZoneHorizontalExpansion,
             y: lockedBox.minY - goalOffset,
@@ -94,6 +94,8 @@ class BasketballLogicService {
             print("   目标区域高度: \(String(format: "%.3f", goalOffset))")
             print("   水平扩展: \(String(format: "%.3f", config.goalZoneHorizontalExpansion))")
             print("   交互距离阈值: \(String(format: "%.3f", config.interactionDistanceThreshold))")
+            print("   篮筐扩展系数: \(String(format: "%.3f", config.rimExpansionFactor))")
+            print("   近距离阈值: \(String(format: "%.3f", config.closeProximityThreshold))")
         }
         
         // 内存优化：清空校准缓冲区，释放内存
@@ -141,8 +143,10 @@ class BasketballLogicService {
                 
                 // 新增：扩大进球判定区域 - 检查篮球是否在篮筐附近的矩形区域内
                 let expandedRimRect = CGRect(
-                    x: rim.minX - 0.1, y: rim.minY - 0.1,
-                    width: rim.width + 0.2, height: rim.height + 0.2
+                    x: rim.minX - config.rimExpansionFactor,
+                    y: rim.minY - config.rimExpansionFactor,
+                    width: rim.width + (config.rimExpansionFactor * 2),
+                    height: rim.height + (config.rimExpansionFactor * 2)
                 )
                 if expandedRimRect.contains(center) {
                     self.lastInteractionTs = timestamp
@@ -167,8 +171,8 @@ class BasketballLogicService {
         // 主进球检测逻辑
         if ballInGoal && hasInteraction {
             let timeDiff = abs(timestamp - lastInteractionTs)
-            // 调整时间窗口以适应更多情况
-            if timeDiff >= 0.05 && timeDiff <= config.shotWindow {
+            // 使用配置的时间窗口和最小交互间隔
+            if timeDiff >= config.minInteractionInterval && timeDiff <= config.shotWindow {
                 if config.debugMode {
                     print("🎯 进球判定1: 球在目标区且有交互, 时间差: \(String(format: "%.2f", timeDiff))s, 时间戳: \(String(format: "%.2f", timestamp))s")
                 }
@@ -183,7 +187,7 @@ class BasketballLogicService {
                 let bottomCenter = CGPoint(x: ball.boundingBox.midX, y: ball.boundingBox.maxY)
                 if let goal = self.goalZone, goal.contains(bottomCenter) {
                     let timeDiff = abs(timestamp - lastInteractionTs)
-                    if timeDiff > 0.1 && timeDiff <= config.shotWindow {
+                    if timeDiff > config.minInteractionInterval && timeDiff <= config.shotWindow {
                         if config.debugMode {
                             print("🎯 进球判定2: 球底在目标区且有交互, 时间差: \(String(format: "%.2f", timeDiff))s, 时间戳: \(String(format: "%.2f", timestamp))s")
                         }
@@ -204,8 +208,8 @@ class BasketballLogicService {
                     let rimCenter = CGPoint(x: rim.midX, y: rim.midY)
                     let distanceToRim = sqrt(pow(center.x - rimCenter.x, 2) + pow(center.y - rimCenter.y, 2))
                     
-                    // 如果篮球非常接近篮筐中心，且之前有交互，则判定为进球
-                    if distanceToRim < 0.15 && abs(timestamp - lastInteractionTs) < config.shotWindow {
+                    // 使用配置的近距离阈值
+                    if distanceToRim < config.closeProximityThreshold && abs(timestamp - lastInteractionTs) < config.shotWindow {
                         if config.debugMode {
                             print("🎯 进球判定3: 球靠近篮筐中心, 距离: \(String(format: "%.2f", distanceToRim)), 时间差: \(String(format: "%.2f", abs(timestamp - lastInteractionTs)))s")
                         }
