@@ -8,9 +8,7 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @AppStorage("confRim") var confRim: Double = 0.15
-    @AppStorage("confBall") var confBall: Double = 0.15
-    @AppStorage("debugMode") var debugMode: Bool = true
+    @ObservedObject var settings = SettingsService.shared
     
     var body: some View {
         ScrollView {
@@ -37,103 +35,157 @@ struct SettingsView: View {
                         HStack {
                             Image(systemName: "basketball.fill")
                                 .foregroundColor(.orange)
-                                .font(.title2)
-                            Text("Rim Detection")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                                .foregroundColor(.white)
+                            Text("Rim Confidence Threshold")
+                                .foregroundColor(.gray)
                             Spacer()
-                            Text("\(String(format: "%.2f", confRim))")
-                                .font(.subheadline)
+                            Text(String(format: "%.2f", settings.confRim))
                                 .fontWeight(.bold)
-                                .foregroundColor(.orange)
+                                .foregroundColor(.white)
                         }
                         
-                        VStack(spacing: 8) {
-                            Slider(value: $confRim, in: 0.05...0.5, step: 0.05)
-                                .accentColor(.orange)
-                            HStack {
-                                Text("Low")
-                                    .font(.caption2)
-                                    .foregroundColor(.gray)
-                                Spacer()
-                                Text("High")
-                                    .font(.caption2)
-                                    .foregroundColor(.gray)
-                            }
-                        }
+                        Slider(value: $settings.confRim, in: 0.1...0.9, step: 0.05)
+                            .accentColor(.orange)
                     }
-                    .padding(20)
-                    
-                    Divider()
-                        .background(Color.white.opacity(0.1))
-                        .padding(.horizontal, 20)
+                    .padding()
+                    .background(Color.white.opacity(0.05))
+                    .cornerRadius(12)
                     
                     // 篮球置信度
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Image(systemName: "circle.fill")
-                                .foregroundColor(.neonBlue)
-                                .font(.title2)
-                            Text("Ball Detection")
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                                .foregroundColor(.white)
+                                .foregroundColor(.orange)
+                            Text("Ball Confidence Threshold")
+                                .foregroundColor(.gray)
                             Spacer()
-                            Text("\(String(format: "%.2f", confBall))")
-                                .font(.subheadline)
+                            Text(String(format: "%.2f", settings.confBall))
                                 .fontWeight(.bold)
-                                .foregroundColor(.neonBlue)
+                                .foregroundColor(.white)
                         }
                         
-                        VStack(spacing: 8) {
-                            Slider(value: $confBall, in: 0.05...0.5, step: 0.05)
-                                .accentColor(.neonBlue)
-                            HStack {
-                                Text("Low")
-                                    .font(.caption2)
-                                    .foregroundColor(.gray)
-                                Spacer()
-                                Text("High")
-                                    .font(.caption2)
+                        Slider(value: $settings.confBall, in: 0.1...0.9, step: 0.05)
+                            .accentColor(.orange)
+                    }
+                    .padding()
+                    .background(Color.white.opacity(0.05))
+                    .cornerRadius(12)
+                    
+                    // 调试模式
+                    Toggle(isOn: $settings.debugMode) {
+                        HStack {
+                            Image(systemName: "ladybug.fill")
+                                .foregroundColor(.purple)
+                            VStack(alignment: .leading) {
+                                Text("Debug Mode")
+                                    .foregroundColor(.white)
+                                Text("Show detection boxes and confidence scores")
+                                    .font(.caption)
                                     .foregroundColor(.gray)
                             }
                         }
                     }
-                    .padding(20)
+                    .padding()
+                    .background(Color.white.opacity(0.05))
+                    .cornerRadius(12)
+                    .toggleStyle(SwitchToggleStyle(tint: .purple))
                 }
-                .background(Color.white.opacity(0.03))
-                .cornerRadius(16)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.1), lineWidth: 1))
-                .padding(.horizontal, 24)
+                .padding(24)
+                .background(Color.black.opacity(0.3))
+                .cornerRadius(20)
+                .padding(.horizontal)
                 
-                // 调试模式卡片
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Image(systemName: "ladybug.fill")
-                            .foregroundColor(.green)
-                            .font(.title2)
-                        Text("Debug Mode")
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                            .foregroundColor(.white)
-                        Spacer()
-                        Toggle("", isOn: $debugMode)
-                            .toggleStyle(SwitchToggleStyle(tint: .green))
-                    }
+                // UI 设置
+                // VStack(alignment: .leading, spacing: 24) {
+                //     Text("Interface Settings")
+                //         .font(.headline)
+                //         .fontWeight(.semibold)
+                //         .foregroundColor(.white)
+                //         .padding(.horizontal, 20)
                     
-                    Text("Enable detailed logging for debugging. More verbose output in console.")
-                        .font(.caption)
-                        .foregroundColor(.gray)
-                }
-                .padding(20)
-                .background(Color.white.opacity(0.03))
-                .cornerRadius(16)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.1), lineWidth: 1))
-                .padding(.horizontal, 24)
+                //     // 日志显示数量
+                //     VStack(alignment: .leading, spacing: 12) {
+                //         HStack {
+                //             Image(systemName: "list.bullet.rectangle.fill")
+                //                 .foregroundColor(.blue)
+                //             Text("Max Log Entries")
+                //                 .foregroundColor(.gray)
+                //             Spacer()
+                //             Text("\(settings.dashboardMaxLogs)")
+                //                 .fontWeight(.bold)
+                //                 .foregroundColor(.white)
+                //         }
+                        
+                //         Slider(value: Binding(
+                //              get: { Double(settings.dashboardMaxLogs) },
+                //              set: { settings.dashboardMaxLogs = Int($0) }
+                //          ), in: 5...100, step: 5)
+                //         .accentColor(.blue)
+                        
+                //         HStack {
+                //             Text("5")
+                //                 .font(.caption2)
+                //                 .foregroundColor(.gray)
+                //             Spacer()
+                //             Text("100")
+                //                 .font(.caption2)
+                //                 .foregroundColor(.gray)
+                //         }
+                //     }
+                //     .padding()
+                //     .background(Color.white.opacity(0.05))
+                //     .cornerRadius(12)
+                    
+                //     // 日志行数限制
+                //     VStack(alignment: .leading, spacing: 12) {
+                //         HStack {
+                //             Image(systemName: "text.alignleft")
+                //                 .foregroundColor(.blue)
+                //             Text("Log Line Limit")
+                //                 .foregroundColor(.gray)
+                //             Spacer()
+                //             Text("\(settings.logLineLimit)")
+                //                 .fontWeight(.bold)
+                //                 .foregroundColor(.white)
+                //         }
+                        
+                //         Stepper(value: $settings.logLineLimit, in: 1...10) {
+                //             Text("Max lines per log")
+                //                 .font(.caption)
+                //                 .foregroundColor(.gray)
+                //         }
+                //     }
+                //     .padding()
+                //     .background(Color.white.opacity(0.05))
+                //     .cornerRadius(12)
+                // }
+                // .padding(24)
+                // .background(Color.black.opacity(0.3))
+                // .cornerRadius(20)
+                // .padding(.horizontal)
                 
-                // 关于卡片
-                VStack(alignment: .leading, spacing: 16) {
+                // // 重置按钮
+                // Button(action: {
+                //     withAnimation {
+                //         settings.resetToDefaults()
+                //     }
+                // }) {
+                //     HStack {
+                //         Image(systemName: "arrow.counterclockwise")
+                //         Text("Reset to Defaults")
+                //     }
+                //     .frame(maxWidth: .infinity)
+                //     .padding()
+                //     .background(Color.white.opacity(0.1))
+                //     .foregroundColor(.white)
+                //     .cornerRadius(12)
+                // }
+                // .padding(.horizontal, 40)
+                // .padding(.bottom, 40)  
+            }
+            .padding(.top, 20)
+
+            // 关于卡片
+            VStack(alignment: .leading, spacing: 16) {
                     HStack {
                         Image(systemName: "info.circle.fill")
                             .foregroundColor(.brandOrange)
@@ -144,8 +196,9 @@ struct SettingsView: View {
                             .foregroundColor(.white)
                         Spacer()
                     }
-                    
-                    VStack(alignment: .leading, spacing: 8) {
+                
+
+            VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Image(systemName: "sportscourt.fill")
                                 .font(.title2)
@@ -155,8 +208,8 @@ struct SettingsView: View {
                                 .fontWeight(.semibold)
                                 .foregroundColor(.white)
                         }
-                        
-                        Text("Version 1.0.0")
+
+            Text("Version 1.0.0")
                             .font(.caption)
                             .foregroundColor(.gray)
                         
@@ -173,10 +226,11 @@ struct SettingsView: View {
                 
                 // 添加一些底部填充
                 Color.clear.padding(.bottom, 40)
-            }
+            
+                        
+
         }
-        .background(Color.darkBg.ignoresSafeArea())
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.darkBg)
     }
 }
 

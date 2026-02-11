@@ -11,6 +11,7 @@ import VideoAnalysisSDK
 class ProcessingViewModel: ObservableObject {
     
     // MARK: - UI 绑定状态
+    //这些属性一旦改变，引用了这个 ViewModel 的视图会自动刷新
     @Published var logs: [String] = []
     @Published var progress: Double = 0.0
     @Published var isProcessing = false
@@ -25,10 +26,8 @@ class ProcessingViewModel: ObservableObject {
     // MARK: - 配置
     private var config: DetectorConfig = .default
     
-    // MARK: - 用户配置 (AppStorage)
-    @AppStorage("confRim") var confRim: Double = 0.15
-    @AppStorage("confBall") var confBall: Double = 0.15
-    @AppStorage("debugMode") var debugMode: Bool = true
+    // MARK: - 用户配置
+    private var settings = SettingsService.shared
     
     // MARK: - 启动分析
     
@@ -51,44 +50,47 @@ class ProcessingViewModel: ObservableObject {
             
             do {
                 // A. 准备检测配置
-                let detConfig = DetectorConfig(
-                    confThresRim: Float(self.confRim),
-                    confThresBall: Float(self.confBall),
-                    frameSkip: 3,
-                    calibrationFrames: 30,
-                    startTime: startTime,
-                    endTime: endTime,
-                    shotWindow: 2.5,
-                    shotCooldown: 3.0,
-                    minInteractionInterval: 0.05,
-                    goalZoneHeight: 0.06,
-                    goalZoneHorizontalExpansion: 0.01,
-                    interactionDistanceThreshold: 0.20,
-                    rimExpansionFactor: 0.10,
-                    closeProximityThreshold: 0.15,
-                    clipLeadTime: 4.0,
-                    clipTrailTime: 2.0,
-                    maxConcurrentExports: 2,
-                    exportTimeout: 120,
-                    debugMode: self.debugMode,
-                    maxLogCount: 1000
-                )
+                // let detConfig = DetectorConfig(
+                //     confThresRim: Float(self.settings.confRim),
+                //     confThresBall: Float(self.settings.confBall),
+                //     frameSkip: 3,
+                //     calibrationFrames: 30,
+                //     startTime: startTime,
+                //     endTime: endTime,
+                //     shotWindow: 2.5,
+                //     shotCooldown: 3.0,
+                //     minInteractionInterval: 0.05,
+                //     goalZoneHeight: 0.06,
+                //     goalZoneHorizontalExpansion: 0.01,
+                //     interactionDistanceThreshold: 0.20,
+                //     rimExpansionFactor: 0.10,
+                //     closeProximityThreshold: 0.15,
+                //     clipLeadTime: 4.0,
+                //     clipTrailTime: 2.0,
+                //     maxConcurrentExports: 2,
+                //     exportTimeout: 120,
+                //     debugMode: self.settings.debugMode,
+                //     maxLogCount: 1000
+                // )
                 
-                self.config = detConfig
-                
-                // 验证配置
-                if let error = detConfig.validate() {
-                    throw VideoAnalysisError.unknown("配置验证失败: \(error)")
-                }
-                
+                // self.config = detConfig
+                self.config.confThresRim = Float(self.settings.confRim)
+                self.config.confThresBall = Float(self.settings.confBall)
+                self.config.startTime = startTime
+                self.config.endTime = endTime
+
                 // B. 转换为 SDK 配置
-                let sdkConfig = self.convertToSDKConfig(detConfig)
+                let sdkConfig = self.convertToSDKConfig(self.config)
+                // 使用视频文件名作为会话名称
+                let sessionName = fileURL.deletingPathExtension().lastPathComponent
+                let clipConfig = self.createSDKClipConfig(self.config, sessionName: sessionName)
                 
                 // C. 创建 SDK 服务（SDK会自动创建剪辑服务）
                 let service = try VideoAnalysisSDK.createVideoAnalysisService(
                     modelName: "best",
                     bundle: .main,
-                    config: sdkConfig
+                    config: sdkConfig,
+                    clipConfig: clipConfig
                 )
                 
                 self.sdkService = service
@@ -133,12 +135,12 @@ class ProcessingViewModel: ObservableObject {
     
     /// 将 DetectorConfig 转换为 SDK 的 VideoAnalysisConfig
     private func convertToSDKConfig(_ config: DetectorConfig) -> VideoAnalysisConfig {
+        // 使用更低的置信度阈值以提高检测率
         let inferenceConfig = InferenceConfig(
-            confidenceThreshold: config.confThresBall,
+            confidenceThreshold: min(config.confThresBall, config.confThresRim),
             nmsThreshold: 0.45,
             maxDetections: 100,
-            enableMemoryOptimization: true,
-            labelFilter: ["ball", "rim"]
+            enableMemoryOptimization: true
         )
         
         return VideoAnalysisConfig(
@@ -157,6 +159,29 @@ class ProcessingViewModel: ObservableObject {
             closeProximityThreshold: config.closeProximityThreshold,
             debugMode: config.debugMode,
             maxLogCount: config.maxLogCount
+        )
+    }
+    
+    /// 将 DetectorConfig 转换为 SDK 的 VideoClipConfig
+    private func createSDKClipConfig(_ config: DetectorConfig, sessionName: String? = nil) -> VideoClipConfig {
+        // 使用 ClipManager 的目录作为输出目录
+        var outputDirectory = ClipManager.shared.clipsDirectory
+        
+        // 如果有 sessionName，则将其追加到输出目录，实现每个视频独立文件夹
+        if let sessionName = sessionName, !sessionName.isEmpty {
+            outputDirectory = outputDirectory.appendingPathComponent(sessionName)
+            
+            // 确保目录存在
+            try? FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        }
+        
+        return VideoClipConfig(
+            leadTime: config.clipLeadTime,
+            trailTime: config.clipTrailTime,
+            maxConcurrentExports: config.maxConcurrentExports,
+            exportTimeout: config.exportTimeout,
+            outputDirectory: outputDirectory,
+            sessionName: sessionName
         )
     }
     

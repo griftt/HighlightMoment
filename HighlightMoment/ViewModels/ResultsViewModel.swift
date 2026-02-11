@@ -7,10 +7,12 @@
 
 import Foundation
 import SwiftUI
+import Combine
 
 class ResultsViewModel: ObservableObject {
     @Published var clips: [HighlightClip] = []
     private let clipManager = ClipManager.shared
+    private var cancellables = Set<AnyCancellable>()
     
     init() {
         // 监听clipManager的变化
@@ -19,13 +21,22 @@ class ResultsViewModel: ObservableObject {
     }
     
     private func setupObserver() {
-        // 监听clipManager的clips变化
-        // 由于SwiftUI的@Published机制，这将在clips数组变化时自动更新
+        // 实时监听 ClipManager 的 clips 变化
+        clipManager.$clips
+            .receive(on: RunLoop.main)
+            .sink { [weak self] newClips in
+                self?.clips = newClips
+            }
+            .store(in: &cancellables)
     }
     
     func loadClips() {
-        DispatchQueue.main.async {
-            self.clips = self.clipManager.clips
+        // 强制重新扫描磁盘，确保显示最新的文件
+        clipManager.reloadClips()
+        
+        // 同步当前状态
+        if clips != clipManager.clips {
+            clips = clipManager.clips
         }
     }
 }

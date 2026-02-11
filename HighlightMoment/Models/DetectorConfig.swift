@@ -126,27 +126,27 @@ struct DetectorConfig {
     /// 平衡准确率和召回率，适合大多数场景
     static let `default` = DetectorConfig(
         // 推理参数
-        confThresRim: 0.15,
-        confThresBall: 0.15,
+        confThresRim: 0.25,
+        confThresBall: 0.25,
         // 性能参数
-        frameSkip: 3,
+        frameSkip: 2,
         calibrationFrames: 30,
         // 时间范围
         startTime: nil,
         endTime: nil,
         // 进球判定
-        shotWindow: 2.5,
-        shotCooldown: 3.0,
-        minInteractionInterval: 0.05,
-        // 空间判定
-        goalZoneHeight: 0.06,
-        goalZoneHorizontalExpansion: 0.01,
-        interactionDistanceThreshold: 0.20,
-        rimExpansionFactor: 0.10,
-        closeProximityThreshold: 0.15,
+        shotWindow: 3.0,
+        shotCooldown: 5.0,
+        minInteractionInterval: 0.1,
+        // 空间判定 - 放宽参数以便更容易检测到交互和进球
+        goalZoneHeight: 0.15,
+        goalZoneHorizontalExpansion: 0.05,
+        interactionDistanceThreshold: 0.35,
+        rimExpansionFactor: 0.20,
+        closeProximityThreshold: 0.25,
         // 剪辑参数
-        clipLeadTime: 4.0,
-        clipTrailTime: 2.0,
+        clipLeadTime: 5.0,
+        clipTrailTime: 3.0,
         maxConcurrentExports: 2,
         exportTimeout: 120,
         // 调试参数
