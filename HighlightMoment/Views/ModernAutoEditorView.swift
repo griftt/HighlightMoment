@@ -21,7 +21,7 @@ struct ModernAutoEditorView: View {
     // 模拟数据
     @State private var logs: [LogEntry] = []
     
-    // 将 ViewModel 提升到父视图，确保切换页面时不会被销毁
+    // 将 ViewModel 提升到父视图，确保切换页面时不会被销毁 类似单例Bean模式
     @StateObject private var viewModel = ProcessingViewModel()
     
     // 定时器引用，用于在父视图中管理日志同步
@@ -148,11 +148,16 @@ struct ModernAutoEditorView: View {
             // 同步进度
             progress = viewModel.progress
             
-            // 仅同步新增的日志
-            if viewModel.logs.count > logs.count {
-                let newLogs = Array(viewModel.logs.suffix(viewModel.logs.count - logs.count))
-                for logMessage in newLogs {
-                    let newLog = LogEntry(
+            // 全量同步并应用限制
+            let maxLogs = UIConfig.dashboardMaxLogs
+            let sourceLogs = viewModel.logs
+            let logsToDisplay = Array(sourceLogs.suffix(maxLogs))
+            
+            // 检查内容是否发生变化，避免不必要的刷新（导致 UUID 变化）
+            let currentMessages = logs.map { $0.message }
+            if currentMessages != logsToDisplay {
+                logs = logsToDisplay.map { logMessage in
+                    LogEntry(
                         message: logMessage,
                         isHighlight: logMessage.contains("GOAL") ||
                                    logMessage.contains("DETECTED") ||
@@ -160,7 +165,6 @@ struct ModernAutoEditorView: View {
                                    logMessage.contains("🏀") ||
                                    logMessage.contains("🎯")
                     )
-                    logs.append(newLog)
                 }
             }
             
@@ -210,10 +214,10 @@ struct GlobalProcessingControls: View {
                     .frame(width: 80)
                     .tint(.brandOrange)
                 
-                Text("\(Int(progress * 100))%")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.8))
-                    .frame(width: 40, alignment: .trailing)
+                // Text("\(Int(progress * 100))%")
+                //     .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                //     .foregroundColor(.white.opacity(0.8))
+                //     .frame(width: 40, alignment: .trailing)
             }
             
             // 进球数

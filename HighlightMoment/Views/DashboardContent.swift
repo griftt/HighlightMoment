@@ -19,6 +19,10 @@ struct DashboardContent: View {
     @Binding var startTime: Date
     let onStartProcessing: () -> Void  // 回调函数，通知父视图启动同步
     
+    // UI 配置
+    @AppStorage("ui.dashboardMaxLogs") var maxLogs: Int = 100
+    @AppStorage("ui.logLineLimit") var logLineLimit: Int = 100
+    
     public init(
         isProcessing: Binding<Bool>,
         progress: Binding<Double>,
@@ -267,22 +271,24 @@ struct DashboardContent: View {
                                     .fontWeight(.bold)
                                     .foregroundColor(.secondary)
                                 Spacer()
-                                Text("最新 5 条")
+                                Text("最新日志")
                                     .font(.caption2)
                                     .foregroundColor(.secondary.opacity(0.6))
                             }
                             
-                            VStack(alignment: .leading, spacing: 4) {
-                                // 只显示最新的5条日志
-                                ForEach(Array(logs.suffix(5))) { log in
-                                    Text(log.message)
-                                        .font(.system(size: 11, design: .monospaced))
-                                        .foregroundColor(log.isHighlight ? .brandOrange : .gray)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    // 显示配置数量的日志，使用 ScrollView 支持滚动
+                                    ForEach(Array(logs.suffix(maxLogs))) { log in
+                                        Text(log.message)
+                                            .font(.system(size: 11, design: .monospaced))
+                                            .foregroundColor(log.isHighlight ? .brandOrange : .gray)
+                                            .lineLimit(logLineLimit)
+                                            .truncationMode(.tail)
+                                    }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .padding(16)
                         .frame(height: 150)
