@@ -29,31 +29,51 @@ struct ModernAutoEditorView: View {
     
     var body: some View {
         ZStack {
-            // 1. 全局氛围背景
-            Color.darkBg.ignoresSafeArea()
+            LinearGradient(
+                colors: [Color.darkBg, Color.black],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .ignoresSafeArea()
             
-            // 动态光晕 (Atmosphere)
             GeometryReader { proxy in
-                Circle()
-                    .fill(Color.neonBlue)
-                    .frame(width: 600, height: 600)
-                    .blur(radius: 150)
-                    .opacity(0.1)
-                    .offset(x: -200, y: -200)
+                RadialGradient(
+                    colors: [Color.neonBlue.opacity(0.28), Color.clear],
+                    center: .topLeading,
+                    startRadius: 40,
+                    endRadius: 520
+                )
+                .frame(width: proxy.size.width, height: proxy.size.height)
                 
-                Circle()
-                    .fill(Color.brandOrange)
-                    .frame(width: 500, height: 500)
-                    .blur(radius: 120)
-                    .opacity(0.1)
-                    .offset(x: proxy.size.width - 300, y: proxy.size.height - 300)
+                RadialGradient(
+                    colors: [Color.brandOrange.opacity(0.2), Color.clear],
+                    center: .bottomTrailing,
+                    startRadius: 60,
+                    endRadius: 520
+                )
+                .frame(width: proxy.size.width, height: proxy.size.height)
+                
+                RadialGradient(
+                    colors: [Color.neonPurple.opacity(0.18), Color.clear],
+                    center: .topTrailing,
+                    startRadius: 80,
+                    endRadius: 460
+                )
+                .frame(width: proxy.size.width, height: proxy.size.height)
             }
             
             // 2. 主布局
             NavigationSplitView {
                 ModernSidebar(selectedTab: $selectedTab)
-                    .background(.ultraThinMaterial) // 侧边栏毛玻璃
-                    .navigationSplitViewColumnWidth(min: 240, ideal: 260)
+                    .background(
+                        LinearGradient(
+                            colors: [Color.panelBg.opacity(0.9), Color.panelBg.opacity(0.6)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .background(.ultraThinMaterial)
+                    .navigationSplitViewColumnWidth(min: 220, ideal: 240)
             } detail: {
                 VStack(spacing: 0) {
                     // 顶部极简标题栏 - 置顶
@@ -61,7 +81,11 @@ struct ModernAutoEditorView: View {
                         Text(tabTitle)
                             .font(.system(size: 24, weight: .bold, design: .rounded))
                             .foregroundStyle(
-                                LinearGradient(colors: [.white, .white.opacity(0.7)], startPoint: .top, endPoint: .bottom)
+                                LinearGradient(
+                                    colors: [.white, .white.opacity(0.65)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
                             )
                         Spacer()
                         
@@ -77,13 +101,29 @@ struct ModernAutoEditorView: View {
                         }
                         
                         // 顶部工具按钮
-                        HStack(spacing: 16) {
+                        HStack(spacing: 12) {
                             HeaderIconBtn(icon: "bell.badge")
                             HeaderIconBtn(icon: "person.circle")
                         }
                     }
-                    .padding(24)
-                    .background(Color.black.opacity(0.3))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 18)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.panelBg.opacity(0.8), Color.panelBg.opacity(0.5)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18)
+                            .stroke(Color.uiStroke, lineWidth: 1)
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
                     .zIndex(1)
                     .animation(.easeInOut(duration: 0.3), value: isProcessing)
                     
@@ -214,10 +254,10 @@ struct GlobalProcessingControls: View {
                     .frame(width: 80)
                     .tint(.brandOrange)
                 
-                // Text("\(Int(progress * 100))%")
-                //     .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                //     .foregroundColor(.white.opacity(0.8))
-                //     .frame(width: 40, alignment: .trailing)
+                Text("\(Int(progress * 100))%")
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.8))
+                    .frame(width: 40, alignment: .trailing)
             }
             
             // 进球数
@@ -226,13 +266,20 @@ struct GlobalProcessingControls: View {
                     .font(.system(size: 10))
                     .foregroundColor(.brandOrange)
                 Text("\(goalsCount)")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundColor(.white)
+                    .fixedSize()
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color.brandOrange.opacity(0.2))
-            .cornerRadius(6)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(
+                LinearGradient(
+                    colors: [Color.brandOrange.opacity(0.35), Color.brandRed.opacity(0.2)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .cornerRadius(5)
             
             // 暂停/继续按钮
             Button(action: {
@@ -243,16 +290,16 @@ struct GlobalProcessingControls: View {
                 }
             }) {
                 Image(systemName: viewModel.isPaused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(isPauseHovering ? .yellow : .orange)
-                    .frame(width: 32, height: 32)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(isPauseHovering ? .neonGreen : .neonBlue)
+                    .frame(width: 28, height: 28)
                     .background(
                         Circle()
-                            .fill(isPauseHovering ? Color.yellow.opacity(0.2) : Color.orange.opacity(0.15))
+                            .fill(isPauseHovering ? Color.neonGreen.opacity(0.25) : Color.neonBlue.opacity(0.18))
                     )
                     .overlay(
                         Circle()
-                            .stroke(isPauseHovering ? Color.yellow.opacity(0.6) : Color.orange.opacity(0.3), lineWidth: 1)
+                            .stroke(isPauseHovering ? Color.neonGreen.opacity(0.7) : Color.neonBlue.opacity(0.4), lineWidth: 1)
                     )
                     .scaleEffect(isPauseHovering ? 1.1 : 1.0)
                     .animation(.easeInOut(duration: 0.2), value: isPauseHovering)
@@ -271,16 +318,16 @@ struct GlobalProcessingControls: View {
                 }
             }) {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(isStopHovering ? .white : .red)
-                    .frame(width: 32, height: 32)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(isStopHovering ? .white : .brandRed)
+                    .frame(width: 28, height: 28)
                     .background(
                         Circle()
-                            .fill(isStopHovering ? Color.red.opacity(0.3) : Color.red.opacity(0.15))
+                            .fill(isStopHovering ? Color.brandRed.opacity(0.35) : Color.brandRed.opacity(0.18))
                     )
                     .overlay(
                         Circle()
-                            .stroke(isStopHovering ? Color.red.opacity(0.8) : Color.red.opacity(0.3), lineWidth: 1)
+                            .stroke(isStopHovering ? Color.brandRed.opacity(0.85) : Color.brandRed.opacity(0.4), lineWidth: 1)
                     )
                     .scaleEffect(isStopHovering ? 1.1 : 1.0)
                     .animation(.easeInOut(duration: 0.2), value: isStopHovering)
@@ -291,15 +338,22 @@ struct GlobalProcessingControls: View {
             }
             .help("终止")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 20)
-                .fill(Color.black.opacity(0.5))
+                .fill(
+                    LinearGradient(
+                        colors: [Color.panelBg.opacity(0.85), Color.panelBg.opacity(0.55)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
                 .overlay(
                     RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                        .stroke(Color.uiStroke, lineWidth: 1)
                 )
         )
+        .shadow(color: Color.neonBlue.opacity(0.15), radius: 16, x: 0, y: 8)
     }
 }
