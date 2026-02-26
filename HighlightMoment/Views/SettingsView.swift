@@ -53,7 +53,7 @@ struct SettingsView: View {
                     // 篮球置信度
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Image(systemName: "circle.fill")
+                            Image(systemName: "basketball.fill")
                                 .foregroundColor(.orange)
                             Text("Ball Confidence Threshold")
                                 .foregroundColor(.gray)
