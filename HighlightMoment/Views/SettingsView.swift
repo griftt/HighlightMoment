@@ -94,6 +94,136 @@ struct SettingsView: View {
                 .cornerRadius(20)
                 .padding(.horizontal)
                 
+                // 剪辑设置卡片
+                VStack(alignment: .leading, spacing: 24) {
+                    Text("Clipping Settings")
+                        .font(.headline)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 20)
+                    
+                    // 前置时间
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Image(systemName: "scissors")
+                                .foregroundColor(.orange)
+                            Text("Lead Time (seconds)")
+                                .foregroundColor(.gray)
+                            Spacer()
+                            Text(String(format: "%.1f", settings.clipLeadSeconds))
+                                .fontWeight(.bold)
+                                .foregroundColor(.white)
+                        }
+                        Slider(value: $settings.clipLeadSeconds, in: 0.0...10.0, step: 0.5)
+                            .accentColor(.orange)
+                    }
+                    .padding()
+                    .background(Color.white.opacity(0.05))
+                    .cornerRadius(12)
+                    
+                    // 后置时间
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Image(systemName: "scissors.circle.fill")
+                                .foregroundColor(.orange)
+                            Text("Trail Time (seconds)")
+                                .foregroundColor(.gray)
+                            Spacer()
+                            Text(String(format: "%.1f", settings.clipTrailSeconds))
+                                .fontWeight(.bold)
+                                .foregroundColor(.white)
+                        }
+                        Slider(value: $settings.clipTrailSeconds, in: 0.0...10.0, step: 0.5)
+                            .accentColor(.orange)
+                    }
+                    .padding()
+                    .background(Color.white.opacity(0.05))
+                    .cornerRadius(12)
+                    
+                    // 最大并发导出
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Image(systemName: "bolt.fill")
+                                .foregroundColor(.purple)
+                            Text("Max Concurrent Exports")
+                                .foregroundColor(.gray)
+                            Spacer()
+                            Text("\(settings.clipMaxConcurrent)")
+                                .fontWeight(.bold)
+                                .foregroundColor(.white)
+                        }
+                        Stepper(value: $settings.clipMaxConcurrent, in: 1...8) {
+                            Text("")
+                        }
+                        .labelsHidden()
+                    }
+                    .padding()
+                    .background(Color.white.opacity(0.05))
+                    .cornerRadius(12)
+                    
+                    // 导出超时
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Image(systemName: "timer")
+                                .foregroundColor(.blue)
+                            Text("Export Timeout (seconds)")
+                                .foregroundColor(.gray)
+                            Spacer()
+                            Text("\(Int(settings.clipExportTimeout))")
+                                .fontWeight(.bold)
+                                .foregroundColor(.white)
+                        }
+                        Stepper(value: $settings.clipExportTimeout, in: 30...300, step: 30) {
+                            Text("")
+                        }
+                        .labelsHidden()
+                    }
+                    .padding()
+                    .background(Color.white.opacity(0.05))
+                    .cornerRadius(12)
+                    
+                    // 会话分组与命名
+                    Toggle(isOn: $settings.clipGroupBySession) {
+                        HStack {
+                            Image(systemName: "folder.fill.badge.plus")
+                                .foregroundColor(.green)
+                            VStack(alignment: .leading) {
+                                Text("Group Clips by Session")
+                                    .foregroundColor(.white)
+                                Text("Create a folder per source video")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                            }
+                        }
+                    }
+                    .padding()
+                    .background(Color.white.opacity(0.05))
+                    .cornerRadius(12)
+                    .toggleStyle(SwitchToggleStyle(tint: .green))
+                    
+                    Toggle(isOn: $settings.clipFilenameIncludeTimestamp) {
+                        HStack {
+                            Image(systemName: "text.badge.plus")
+                                .foregroundColor(.green)
+                            VStack(alignment: .leading) {
+                                Text("Include Timestamp in Filename")
+                                    .foregroundColor(.white)
+                                Text("Use event time in generated clip name")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                            }
+                        }
+                    }
+                    .padding()
+                    .background(Color.white.opacity(0.05))
+                    .cornerRadius(12)
+                    .toggleStyle(SwitchToggleStyle(tint: .green))
+                }
+                .padding(24)
+                .background(Color.black.opacity(0.3))
+                .cornerRadius(20)
+                .padding(.horizontal)
+                
                 // UI 设置
                 // VStack(alignment: .leading, spacing: 24) {
                 //     Text("Interface Settings")
