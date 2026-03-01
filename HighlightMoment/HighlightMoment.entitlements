@@ -12,9 +12,5 @@
 	<true/>
 	<key>com.apple.security.cs.allow-unsigned-executable-memory</key>
 	<true/>
-	<key>com.apple.security.application-groups</key>
-	<array>
-		<string>group.com.highlightmoment</string>
-	</array>
 </dict>
 </plist>

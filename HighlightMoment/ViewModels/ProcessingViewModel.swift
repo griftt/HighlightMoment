@@ -78,11 +78,17 @@ class ProcessingViewModel: ObservableObject {
                 self.config.confThresBall = Float(self.settings.confBall)
                 self.config.startTime = startTime
                 self.config.endTime = endTime
+                self.config.clipLeadTime = self.settings.clipLeadSeconds
+                self.config.clipTrailTime = self.settings.clipTrailSeconds
+                self.config.maxConcurrentExports = self.settings.clipMaxConcurrent
+                self.config.exportTimeout = self.settings.clipExportTimeout
 
                 // B. 转换为 SDK 配置
                 let sdkConfig = self.convertToSDKConfig(self.config)
-                // 使用视频文件名作为会话名称
-                let sessionName = fileURL.deletingPathExtension().lastPathComponent
+                // 使用视频文件名作为会话名称（可选）
+                let sessionName = self.settings.clipGroupBySession
+                    ? fileURL.deletingPathExtension().lastPathComponent
+                    : nil
                 let clipConfig = self.createSDKClipConfig(self.config, sessionName: sessionName)
                 
                 // C. 创建 SDK 服务（SDK会自动创建剪辑服务）
@@ -254,11 +260,52 @@ class ProcessingViewModel: ObservableObject {
     
     /// 处理剪辑创建
     private func handleClipCreated(_ clipResult: ClipResult) {
-        DispatchQueue.main.async { [weak self] in
+        // 在后台进行重命名与元数据写入，避免阻塞主线程
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             guard let self = self else { return }
-            self.generatedClips.append(clipResult.url)
-            self.clipManager.addClip(videoURL: clipResult.url, goalsCount: self.clipManager.clips.count + 1)
-            self.logs.append("🎬 生成剪辑: \(clipResult.url.lastPathComponent)")
+            var finalURL = clipResult.url
+            
+            if self.settings.clipFilenameIncludeTimestamp {
+                let folderURL = clipResult.url.deletingLastPathComponent()
+                let idx = max(self.generatedClips.count + 1, 1)
+                let durationTag = Int(clipResult.duration)
+                let baseName = "goal_\(idx)_\(durationTag)s"
+                let targetURL = folderURL.appendingPathComponent("\(baseName).mp4")
+                
+                if targetURL != clipResult.url {
+                    do {
+                        var uniqueURL = targetURL
+                        var counter = 1
+                        while FileManager.default.fileExists(atPath: uniqueURL.path) {
+                            uniqueURL = folderURL.appendingPathComponent("\(baseName)_\(counter).mp4")
+                            counter += 1
+                        }
+                        try FileManager.default.moveItem(at: clipResult.url, to: uniqueURL)
+                        finalURL = uniqueURL
+                    } catch {
+                        finalURL = clipResult.url
+                    }
+                }
+            }
+            
+            // 写入元数据 JSON（sidecar）
+            let meta: [String: Any] = [
+                "file": finalURL.lastPathComponent,
+                "duration": clipResult.duration,
+                "fileSize": clipResult.fileSize,
+                "createdAt": ISO8601DateFormatter().string(from: Date())
+            ]
+            let metaURL = finalURL.deletingPathExtension().appendingPathExtension("json")
+            if let data = try? JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted]) {
+                try? data.write(to: metaURL)
+            }
+            
+            // 回到主线程更新UI与数据
+            DispatchQueue.main.async {
+                self.generatedClips.append(finalURL)
+                self.clipManager.addClip(videoURL: finalURL, goalsCount: self.clipManager.clips.count + 1)
+                self.logs.append("🎬 生成剪辑: \(finalURL.lastPathComponent)")
+            }
         }
     }
 }
