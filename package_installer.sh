@@ -145,49 +145,91 @@ hdiutil create \
 
 # Customize DMG layout
 echo -e "${BLUE}🖼️  Customizing DMG window layout...${NC}"
-MOUNT_DIR="$BUILD_DIR/mnt"
-mkdir -p "$MOUNT_DIR"
-hdiutil attach "$BUILD_DIR/temp.dmg" -mountpoint "$MOUNT_DIR" -noverify -noautoopen -quiet
+# 使用默认挂载到 /Volumes/ 下，确保 Finder AppleScript 能通过卷名正确引用
+VOLUME_NAME="$APP_NAME Installer"
+MOUNT_DIR="/Volumes/$VOLUME_NAME"
 
-# Prepare background
+# 先确保没有同名卷已挂载
+if [ -d "$MOUNT_DIR" ]; then
+    hdiutil detach "$MOUNT_DIR" -quiet 2>/dev/null
+    sleep 1
+fi
+
+hdiutil attach "$BUILD_DIR/temp.dmg" -noverify -noautoopen -quiet
+sleep 2
+
+# 验证挂载成功
+if [ ! -d "$MOUNT_DIR" ]; then
+    echo -e "${RED}❌ DMG 挂载失败，未找到 $MOUNT_DIR${NC}"
+    exit 1
+fi
+
+# 复制背景图到 DMG 隐藏目录
 if [ -f "background.png" ]; then
     mkdir -p "$MOUNT_DIR/.background"
     cp "background.png" "$MOUNT_DIR/.background/background.png"
+    echo -e "${GREEN}✅ 背景图已复制到 DMG${NC}"
 fi
 
-# Create .DS_Store with layout using AppleScript
+# 使用 AppleScript 设置 Finder 窗口布局和背景图
+# 注意：需要足够的延迟让 Finder 完成窗口渲染和 .DS_Store 写入
+echo -e "${BLUE}🎨 正在设置 DMG 窗口布局...${NC}"
 osascript <<APPLESCRIPT
 tell application "Finder"
-    tell disk "$APP_NAME Installer"
+    tell disk "$VOLUME_NAME"
         open
+        delay 1
         set current view of container window to icon view
         set toolbar visible of container window to false
-        set status bar visible of container window to false
+        set statusbar visible of container window to false
         set bounds of container window to {100, 100, 700, 420}
-        set theOptions to the icon view options of container window
-        set arrangement of theOptions to not arranged
-        set icon size of theOptions to 128
+        delay 1
+        set theViewOptions to the icon view options of container window
+        set arrangement of theViewOptions to not arranged
+        set icon size of theViewOptions to 128
+        set background picture of theViewOptions to file ".background:background.png"
+        delay 1
+        -- 设置图标位置
+        set position of item "$APP_NAME.app" to {160, 180}
+        set position of item "Applications" to {440, 180}
+        -- 隐藏 manual_install.sh（移到窗口外不可见区域）
         try
-            set background picture of theOptions to file ".background:background.png"
+            set position of item "manual_install.sh" to {160, 500}
         end try
-        delay 0.5
-        set position of file "$APP_NAME.app" of disk "$APP_NAME Installer" to {160, 200}
-        set position of file "Applications" of disk "$APP_NAME Installer" to {520, 200}
+        delay 1
         update without registering applications
-        delay 0.5
+        delay 1
+        -- 关闭再打开以确保 .DS_Store 被写入
         close
+        delay 1
         open
-        delay 0.5
+        delay 2
+        close
+        delay 1
     end tell
 end tell
 APPLESCRIPT
 
-# Bless and detach
+echo -e "${BLUE}🔄 正在同步磁盘数据...${NC}"
+# 确保 .DS_Store 被写入磁盘
+sync
+sleep 2
+
+# 验证 .DS_Store 是否生成
+if [ -f "$MOUNT_DIR/.DS_Store" ]; then
+    echo -e "${GREEN}✅ .DS_Store 布局文件已生成${NC}"
+else
+    echo -e "${RED}⚠️  .DS_Store 未生成，布局可能不会生效${NC}"
+fi
+
+# 设置 DMG 打开时自动打开此文件夹
 bless --folder "$MOUNT_DIR" --openfolder "$MOUNT_DIR" >/dev/null 2>&1
 sync
 sleep 1
+
+# 卸载 DMG
 hdiutil detach "$MOUNT_DIR" -quiet
-rm -rf "$MOUNT_DIR"
+sleep 1
 
 # Convert to final compressed DMG
 hdiutil convert "$BUILD_DIR/temp.dmg" \
