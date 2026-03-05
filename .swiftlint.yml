@@ -1,0 +1,118 @@
+# SwiftLint Configuration
+# 基于项目现有代码风格定制
+
+# 规则启用/禁用
+disabled_rules:
+  - trailing_whitespace
+  - line_length
+  - function_body_length
+  - type_body_length
+  - file_length
+  - identifier_name
+  - type_name
+
+# 自定义规则
+custom_rules:
+  force_cast: warning
+  force_try: warning
+  
+  # 中文注释规则
+  chinese_comments:
+    name: "Chinese Comments"
+    regex: "//[^\\u4e00-\\u9fa5]"
+    message: "建议使用中文注释"
+    severity: warning
+
+# 最佳实践规则
+opt_in_rules:
+  - empty_count
+  - empty_string
+  - closure_spacing
+  - explicit_init
+  - first_where
+  - sorted_last_where
+  - redundant_nil_coalescing
+  - contains_over_first_not_nil
+  - fallthrough
+  - fatal_error_message
+  - multiline_parameters
+  - unneeded_parentheses_in_closure_argument
+
+# 代码风格规则
+excluded:
+  - .build
+  - Pods
+  - highlight_moment_flutter
+  - build
+  - DerivedData
+  - "**/.build/**"
+  - "**/Pods/**"
+
+# 行字符限制 (默认 120)
+line_length:
+  warning: 150
+  error: 200
+  ignores_comments: true
+  ignores_urls: true
+  ignores_function_declarations: true
+  ignores_compact_extensions: true
+
+# 函数体长度
+function_body_length:
+  warning: 80
+  error: 120
+
+# 类型体长度  
+type_body_length:
+  warning: 350
+  error: 500
+
+# 文件长度
+file_length:
+  warning: 600
+  error: 1000
+  exclude_excluded_files: true
+
+# 标识符命名
+identifier_name:
+  min_length:
+    warning: 1
+    error: 0
+  max_length:
+    warning: 50
+    error: 60
+  excluded:
+    - id
+    - i
+    - j
+    - k
+
+# 类型名称
+type_name:
+  min_length: 3
+  max_length:
+    warning: 40
+    error: 50
+
+# 开关-case
+switch_case_alignment:
+  case_insensitive: false
+  always_inline_indent_braces: true
+
+# 括号间距
+opening_brace:
+  allow_multiline: true
+  always_spacing_before_braces: false
+
+# 闭包参数括号
+closure_parameter_position:
+  remote_parameter: false
+
+# 多行参数
+multiline_parameters:
+  first_element_location: next_line
+  continuation_line_indent: 4
+  closing_line_indent: 0
+
+# 报告风格
+reporter: "xcode"

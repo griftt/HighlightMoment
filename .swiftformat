@@ -1,0 +1,43 @@
+# SwiftFormat Configuration
+# 基于项目现有代码风格定制
+
+# 格式化选项
+--indent 4
+--indentcase false
+--trimwhitespace always
+--nospaceoperators ..<,...
+--ranges spaced
+--empty void
+--commas always
+--semicolons never
+--patternlet inline
+--elseposition same-line
+--wrapcollections before-first
+--wraparguments before-first
+--wrapparameters before-first
+--closingparen balanced
+--header strip
+
+# 文件处理
+--exclude .build
+--exclude Pods
+--exclude highlight_moment_flutter
+--exclude build
+--exclude DerivedData
+
+# 规则启用
+--enable isEmpty
+--enable redundantSelf
+--enable duplicateImports
+--enable sortedImports
+--enable unusedImport
+--enable preferKeyPath
+--enable containsOverFirstNotNil
+--enable firstWhere
+--enable sortedLastWhere
+--enable redundantNilCoalescing
+
+# 规则禁用
+--disable andOperator
+--disable wrapMultilineStatementBraces
+--disable unusedArguments
