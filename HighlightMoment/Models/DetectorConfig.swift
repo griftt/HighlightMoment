@@ -135,15 +135,15 @@ struct DetectorConfig {
         startTime: nil,
         endTime: nil,
         // 进球判定
-        shotWindow: 3.0,
+        shotWindow: 2.5,
         shotCooldown: 5.0,
         minInteractionInterval: 0.1,
-        // 空间判定 - 放宽参数以便更容易检测到交互和进球
-        goalZoneHeight: 0.15,
-        goalZoneHorizontalExpansion: 0.05,
-        interactionDistanceThreshold: 0.35,
-        rimExpansionFactor: 0.20,
-        closeProximityThreshold: 0.25,
+        // // 空间判定 - 放宽参数以便更容易检测到交互和进球
+         goalZoneHeight: 0.15,
+         goalZoneHorizontalExpansion: 0.05,
+         interactionDistanceThreshold: 0.35,
+         rimExpansionFactor: 0.20,
+         closeProximityThreshold: 0.25,
         // 剪辑参数
         clipLeadTime: 5.0,
         clipTrailTime: 3.0,

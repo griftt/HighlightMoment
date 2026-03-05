@@ -26,6 +26,9 @@ class ProcessingViewModel: ObservableObject {
     // MARK: - 配置
     private var config: DetectorConfig = .default
     
+    // MARK: - 进球时间戳记录
+    private var goalTimestamps: [TimeInterval] = []
+    
     // MARK: - 用户配置
     private var settings = SettingsService.shared
     
@@ -43,6 +46,7 @@ class ProcessingViewModel: ObservableObject {
         self.logs = []
         self.generatedClips = []
         self.errorMessage = nil
+        self.goalTimestamps = []
         
         // 2. 异步初始化
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -158,11 +162,11 @@ class ProcessingViewModel: ObservableObject {
             eventWindow: config.shotWindow,
             eventCooldown: config.shotCooldown,
             minInteractionInterval: config.minInteractionInterval,
-            targetZoneHeight: config.goalZoneHeight,
-            targetZoneHorizontalExpansion: config.goalZoneHorizontalExpansion,
-            interactionDistanceThreshold: config.interactionDistanceThreshold,
-            expansionFactor: config.rimExpansionFactor,
-            closeProximityThreshold: config.closeProximityThreshold,
+            // targetZoneHeight: config.goalZoneHeight,
+            // targetZoneHorizontalExpansion: config.goalZoneHorizontalExpansion,
+            // interactionDistanceThreshold: config.interactionDistanceThreshold,
+            // expansionFactor: config.rimExpansionFactor,
+            // closeProximityThreshold: config.closeProximityThreshold,
             debugMode: config.debugMode,
             maxLogCount: config.maxLogCount
         )
@@ -237,6 +241,8 @@ class ProcessingViewModel: ObservableObject {
         switch event {
         case .eventDetected(let timestamp, let metadata):
             let index = (metadata?["index"] as? Int) ?? 0
+            // 保存进球时间戳
+            goalTimestamps.append(timestamp)
             DispatchQueue.main.async { [weak self] in
                 self?.logs.append("🎯 检测到进球: 时间 \(String(format: "%.1f", timestamp))s, 序号 \(index)")
             }
@@ -265,40 +271,55 @@ class ProcessingViewModel: ObservableObject {
             guard let self = self else { return }
             var finalURL = clipResult.url
             
-            if self.settings.clipFilenameIncludeTimestamp {
-                let folderURL = clipResult.url.deletingLastPathComponent()
-                let idx = max(self.generatedClips.count + 1, 1)
-                let durationTag = Int(clipResult.duration)
-                let baseName = "goal_\(idx)_\(durationTag)s"
-                let targetURL = folderURL.appendingPathComponent("\(baseName).mp4")
+            // if self.settings.clipFilenameIncludeTimestamp {
+            //     let folderURL = clipResult.url.deletingLastPathComponent()
+            //     let idx = max(self.generatedClips.count + 1, 1)
                 
-                if targetURL != clipResult.url {
-                    do {
-                        var uniqueURL = targetURL
-                        var counter = 1
-                        while FileManager.default.fileExists(atPath: uniqueURL.path) {
-                            uniqueURL = folderURL.appendingPathComponent("\(baseName)_\(counter).mp4")
-                            counter += 1
-                        }
-                        try FileManager.default.moveItem(at: clipResult.url, to: uniqueURL)
-                        finalURL = uniqueURL
-                    } catch {
-                        finalURL = clipResult.url
-                    }
-                }
-            }
+            //     // 使用进球时间戳而不是剪辑时长
+            //     let timestampTag: Int
+            //     if idx <= self.goalTimestamps.count {
+            //         timestampTag = Int(self.goalTimestamps[idx - 1])
+            //     } else {
+            //         // 如果没有对应的时间戳，使用剪辑时长作为后备
+            //         timestampTag = Int(clipResult.duration)
+            //     }
+                
+            //     let baseName = "goal_\(idx)_\(timestampTag)s"
+            //     let targetURL = folderURL.appendingPathComponent("\(baseName).mp4")
+                
+            //     if targetURL != clipResult.url {
+            //         do {
+            //             var uniqueURL = targetURL
+            //             var counter = 1
+            //             while FileManager.default.fileExists(atPath: uniqueURL.path) {
+            //                 uniqueURL = folderURL.appendingPathComponent("\(baseName)_\(counter).mp4")
+            //                 counter += 1
+            //             }
+            //             try FileManager.default.moveItem(at: clipResult.url, to: uniqueURL)
+            //             finalURL = uniqueURL
+            //         } catch {
+            //             finalURL = clipResult.url
+            //         }
+            //     }
+            // }
             
-            // 写入元数据 JSON（sidecar）
-            let meta: [String: Any] = [
-                "file": finalURL.lastPathComponent,
-                "duration": clipResult.duration,
-                "fileSize": clipResult.fileSize,
-                "createdAt": ISO8601DateFormatter().string(from: Date())
-            ]
-            let metaURL = finalURL.deletingPathExtension().appendingPathExtension("json")
-            if let data = try? JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted]) {
-                try? data.write(to: metaURL)
-            }
+            // // 写入元数据 JSON（sidecar）
+            // let idx = self.generatedClips.count + 1
+            // var meta: [String: Any] = [
+            //     "file": finalURL.lastPathComponent,
+            //     "duration": clipResult.duration,
+            //     "fileSize": clipResult.fileSize,
+            //     "createdAt": ISO8601DateFormatter().string(from: Date())
+            // ]
+            
+            // // 添加进球时间戳到元数据
+            // if idx <= self.goalTimestamps.count {
+            //     meta["goalTimestamp"] = self.goalTimestamps[idx - 1]
+            // }
+            // let metaURL = finalURL.deletingPathExtension().appendingPathExtension("json")
+            // if let data = try? JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted]) {
+            //     try? data.write(to: metaURL)
+            // }
             
             // 回到主线程更新UI与数据
             DispatchQueue.main.async {
