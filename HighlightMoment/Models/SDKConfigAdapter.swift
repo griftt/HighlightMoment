@@ -137,7 +137,6 @@ extension DetectorConfig {
 // MARK: - VideoAnalysisConfig 扩展
 
 extension VideoAnalysisConfig {
-    
     /// 转换为应用的 DetectorConfig
     func toDetectorConfig() -> DetectorConfig {
         return SDKConfigAdapter.fromVideoAnalysisConfig(self)
