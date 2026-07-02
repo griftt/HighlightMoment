@@ -227,7 +227,7 @@
 			mainGroup = D50EED582ED99C3B00DCEE98;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				D5367DF42F3C2E5C00016CFA /* XCLocalSwiftPackageReference "../VideoAnalysisSDK" */,
+				D5367DF42F3C2E5C00016CFA /* XCLocalSwiftPackageReference "VideoAnalysisSDK" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = D50EED622ED99C3B00DCEE98 /* Products */;
@@ -623,21 +623,21 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		D5367DF42F3C2E5C00016CFA /* XCLocalSwiftPackageReference "../VideoAnalysisSDK" */ = {
+		D5367DF42F3C2E5C00016CFA /* XCLocalSwiftPackageReference "VideoAnalysisSDK" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ../VideoAnalysisSDK;
+			relativePath = VideoAnalysisSDK;
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		D5367DF62F3C2FFF00016CFA /* VideoAnalysisSDK */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = D5367DF42F3C2E5C00016CFA /* XCLocalSwiftPackageReference "../VideoAnalysisSDK" */;
+			package = D5367DF42F3C2E5C00016CFA /* XCLocalSwiftPackageReference "VideoAnalysisSDK" */;
 			productName = VideoAnalysisSDK;
 		};
 		D5367E002F3C566C00016CFA /* CompleteTest */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = D5367DF42F3C2E5C00016CFA /* XCLocalSwiftPackageReference "../VideoAnalysisSDK" */;
+			package = D5367DF42F3C2E5C00016CFA /* XCLocalSwiftPackageReference "VideoAnalysisSDK" */;
 			productName = CompleteTest;
 		};
 /* End XCSwiftPackageProductDependency section */
