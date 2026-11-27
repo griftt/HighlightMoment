@@ -64,7 +64,6 @@ class ProcessingViewModel: ObservableObject {
     @Published var isProcessing = false
     @Published var isPaused = false
     @Published var generatedClips: [URL] = []
-    @Published var liveClipThumbnails: [(url: URL, image: NSImage?)] = []
     @Published var errorMessage: String?
     @Published var currentFPS: Double = 0
     @Published var currentStageKey: String = "dashboard_status_init"
@@ -122,7 +121,6 @@ class ProcessingViewModel: ObservableObject {
         self.progress = 0
         self.logs = []
         self.generatedClips = []
-        self.liveClipThumbnails = []
         self.errorMessage = nil
         self.goalTimestamps = []
         self.calibratedRimBox = nil
@@ -497,10 +495,8 @@ class ProcessingViewModel: ObservableObject {
     private func handleClipCreated(_ clipResult: ClipResult) {
         let finalURL = clipResult.url
         Task {
-            let thumb = await clipManager.generateThumbnail(for: finalURL)
             await MainActor.run {
                 self.generatedClips.append(finalURL)
-                self.liveClipThumbnails.append((url: finalURL, image: thumb))
                 self.clipManager.addClip(
                     videoURL: finalURL,
                     goalsCount: 1,

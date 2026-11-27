@@ -38,38 +38,29 @@ struct DashboardContent: View {
     
     var body: some View {
         ZStack {
-            if isProcessing {
+            if showImportDialog, !selectedVideoURLs.isEmpty {
+                // 选完视频进入二级页面：导入向导
+                ImportWizardView(
+                    videoURLs: selectedVideoURLs,
+                    videoDuration: primaryVideoDuration,
+                    onConfirm: { items in
+                        showImportDialog = false
+                        selectedVideoURLs = []
+                        viewModel.startBatchAnalysis(items: items)
+                        onStartProcessing()
+                    },
+                    onCancel: {
+                        showImportDialog = false
+                        selectedVideoURLs = []
+                    }
+                )
+                .transition(.opacity)
+            } else if isProcessing {
                 processingHUD
             } else if let summary = viewModel.lastSummary {
                 completionSummaryView(summary: summary)
             } else {
                 idleImportView
-            }
-            
-            // 导入预览与预处理弹窗
-            if showImportDialog, !selectedVideoURLs.isEmpty {
-                Color.black.opacity(0.55)
-                    .ignoresSafeArea()
-                
-                VStack {
-                    Spacer()
-                    TimeRangeDialog(
-                        videoURLs: selectedVideoURLs,
-                        videoDuration: primaryVideoDuration,
-                        onConfirm: { items in
-                            showImportDialog = false
-                            selectedVideoURLs = []
-                            viewModel.startBatchAnalysis(items: items)
-                            onStartProcessing()
-                        },
-                        onCancel: {
-                            showImportDialog = false
-                            selectedVideoURLs = []
-                        }
-                    )
-                    Spacer()
-                }
-                .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
         }
         .animation(.easeInOut(duration: 0.25), value: showImportDialog)
@@ -167,6 +158,9 @@ struct DashboardContent: View {
                             Text(localization.t("dashboard_import_batch_hint"))
                                 .font(.caption)
                                 .foregroundColor(.secondary.opacity(0.75))
+                            Text(localization.t("dashboard_format_hint"))
+                                .font(.caption)
+                                .foregroundColor(.secondary.opacity(0.6))
                         }
                     }
                 }
@@ -393,83 +387,6 @@ struct DashboardContent: View {
                         .buttonStyle(.plain)
                     }
                 }
-                
-                // 实时进球缩略图流（无切片时也保留区域，避免页面大面积留白）
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        Text(localization.t("dashboard_live_clips_title", viewModel.liveClipThumbnails.count))
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(.secondary)
-                        Spacer()
-                        if !viewModel.liveClipThumbnails.isEmpty {
-                            Text(localization.isChinese ? "点击缩略图即时预览" : "Click a thumbnail to preview")
-                                .font(.system(size: 11))
-                                .foregroundColor(.secondary.opacity(0.8))
-                        }
-                    }
-
-                    if viewModel.liveClipThumbnails.isEmpty {
-                        HStack(spacing: 10) {
-                            Image(systemName: "film.stack")
-                                .font(.system(size: 16))
-                                .foregroundColor(.secondary.opacity(0.6))
-                            Text(localization.isChinese
-                                 ? "检测到进球后，切片缩略图会实时出现在这里"
-                                 : "Clip thumbnails will appear here as goals are detected")
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondary)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(height: 96)
-                        .frame(maxWidth: .infinity)
-                        .background(Color.white.opacity(0.03))
-                        .cornerRadius(12)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.07), lineWidth: 1))
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(Array(viewModel.liveClipThumbnails.enumerated()), id: \.offset) { idx, item in
-                                    Button(action: {
-                                        NSWorkspace.shared.open(item.url)
-                                    }) {
-                                        ZStack(alignment: .bottomLeading) {
-                                            if let img = item.image {
-                                                Image(nsImage: img)
-                                                    .resizable()
-                                                    .aspectRatio(contentMode: .fill)
-                                                    .frame(width: 168, height: 94)
-                                                    .clipped()
-                                            } else {
-                                                Rectangle()
-                                                    .fill(Color.white.opacity(0.08))
-                                                    .frame(width: 168, height: 94)
-                                            }
-                                            Text("#\(idx + 1)")
-                                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background(Color.brandOrange)
-                                                .foregroundColor(.white)
-                                                .cornerRadius(4)
-                                                .padding(6)
-                                        }
-                                        .cornerRadius(9)
-                                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.white.opacity(0.15), lineWidth: 1))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(16)
-                .background(Color.black.opacity(0.22))
-                .cornerRadius(16)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(Color.white.opacity(0.07), lineWidth: 1)
-                )
                 
                 // 可折叠调试日志
                 DisclosureGroup(isExpanded: $showDebugLogs) {

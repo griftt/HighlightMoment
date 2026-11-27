@@ -30,7 +30,10 @@ struct ModernAutoEditorView: View {
     @State private var showCameraGuide = false
     @State private var showSplash = true
     @ObservedObject private var settings = SettingsService.shared
-    
+
+    /// 是否已经看过首次启动的拍摄指南（独立 key，避免被旧标记影响）
+    private static let onboardingKey = "ui.cameraGuideSeen.v1"
+
     var body: some View {
         ZStack {
             // 轻量静态背景层（避免每帧重算 3 个全屏 RadialGradient + GeometryReader）
@@ -133,12 +136,17 @@ struct ModernAutoEditorView: View {
         .preferredColorScheme(.dark) // 强制深色模式
         .frame(minWidth: 960, minHeight: 640)
         .onAppear {
-            if !settings.hasSeenOnboarding {
-                showCameraGuide = true
-            }
+            // 首次启动：开屏淡出后自动弹出拍摄机位指南，点「知道了」后不再提示
+            let hasSeenGuide = UserDefaults.standard.bool(forKey: Self.onboardingKey)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.15) {
                 withAnimation(.easeOut(duration: 0.35)) {
                     showSplash = false
+                }
+                guard !hasSeenGuide else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        showCameraGuide = true
+                    }
                 }
             }
         }
@@ -221,6 +229,8 @@ struct ModernAutoEditorView: View {
     }
     
     private func dismissCameraGuide() {
+        // 只要用户看过（点「知道了」或点背景关闭），以后都不再自动弹出
+        UserDefaults.standard.set(true, forKey: Self.onboardingKey)
         settings.hasSeenOnboarding = true
         withAnimation(.easeInOut(duration: 0.2)) {
             showCameraGuide = false

@@ -120,7 +120,7 @@
 "import_preview_title" = "Orientation & Preview";
 "import_rotate_180" = "Rotate 180°";
 "import_rotate_on" = "180° Flip Active";
-"import_rotate_hint" = "If the preview is upside down (common when hanging DJI Action), enable Rotate 180°.";
+"import_rotate_hint" = "Turn on Rotate 180° if the frame is upside down.";
 "import_queue_list" = "Analysis Queue (%d files)";
 "import_custom_range_toggle" = "Analyze Specific Time Range";
 "import_start_batch" = "Start Batch (%d Videos)";
@@ -128,11 +128,11 @@
 // Dashboard Additions
 "dashboard_drop_release" = "Drop Videos to Import";
 "dashboard_import_batch_hint" = "Drop one or multiple MP4 / MOV files to process sequentially";
+"dashboard_format_hint" = "Recommended: MP4 / MOV (H.264 or HEVC) · 1080p · 30–60 fps";
 "dashboard_local_privacy" = "100% On-Device Apple Silicon Inference — Footage Never Leaves Your Mac";
 "dashboard_batch_progress" = "Batch Progress: Video %d of %d";
 "dashboard_rim_locked" = "AI Vision: Rim Locked";
 "dashboard_rim_calibrating" = "AI Vision: Locating Rim...";
-"dashboard_live_clips_title" = "Captured Highlights (%d — click to preview)";
 
 // Completion Summary
 "summary_done_title" = "Analysis Complete!";
@@ -197,3 +197,59 @@
 "import_rim_mark_hint" = "Optional: drag a box around the hoop (for side/oblique angles auto-detection can't handle)";
 "import_rim_mark_done" = "Hoop marked — auto-detection will be skipped";
 "import_rim_mark_clear" = "Clear";
+
+// Import wizard (secondary page)
+"import_wizard_title" = "Import Video";
+"import_wizard_subtitle" = "%d video(s) · follow the steps to set up";
+"import_back_home" = "Back to Home";
+"import_prev" = "Back";
+"import_next" = "Next";
+"import_start" = "Start Analysis";
+"import_step_video" = "Video";
+"import_step_orientation" = "Frame";
+"import_step_rim" = "Hoop";
+"import_step_output" = "Start";
+"import_video_range_hint" = "Drag the sliders to pick each video's range (default: whole video)";
+"import_summary_range" = "Time range";
+"import_summary_range_full" = "Full video";
+"import_summary_range_custom" = "%d video(s) limited to a range";
+"import_rim_range_hint" = "Frames from %@";
+"import_video_list_title" = "Selected videos (%d)";
+"import_video_empty" = "No videos left — go back home to pick again";
+"import_orientation_title" = "Frame Orientation";
+"import_manual_rim_toggle" = "Mark the hoop manually";
+"import_manual_rim_desc" = "Turn on when auto-detection can't find the hoop (side/oblique angles).";
+"import_rim_title" = "Mark the Hoop";
+"import_rim_confirm" = "Confirm";
+"import_rim_discard" = "Clear";
+"import_rim_pick_frame" = "Pick a frame to mark";
+"import_rim_frame_total" = "%d frames";
+"import_rim_frames_loading" = "Loading %d/%d";
+"import_rim_tier_none" = "Not marked";
+"import_rim_tier_usable" = "Usable";
+"import_rim_tier_standard" = "Standard";
+"import_rim_tier_excellent" = "Excellent";
+"import_rim_tier_perfect" = "Perfect";
+"import_rim_tier_up" = "%@ unlocked";
+"import_rim_next_hint" = "%d more · %@";
+"import_rim_min_hint" = "Mark at least %d frames to continue · %d more";
+"import_rim_perfect_hint" = "Perfect marking reached";
+"import_rim_inconsistent" = "Markings vary a lot — check for a misplaced frame";
+"import_rim_hint" = "Drag a box around the hoop on the preview";
+"import_rim_demo_hint" = "Press and drag to box the hoop";
+"import_summary_title" = "Summary";
+"import_summary_videos" = "Videos";
+"import_summary_rotation" = "Rotation";
+"import_summary_rotation_on" = "Rotated 180°";
+"import_summary_rotation_off" = "None";
+"import_summary_rim" = "Hoop marking";
+"import_summary_rim_auto" = "Auto-detect";
+"import_summary_rim_manual" = "Manual · %d frames · %@";
+"import_summary_mode" = "Processing";
+"import_summary_mode_merged" = "Merged as one game";
+"import_summary_mode_separate" = "Separate";
+
+"import_ready_title" = "Ready to Analyze";
+"import_ready_subtitle" = "%d video(s) · analyzing the ranges you set";
+"import_ready_subtitle_merged" = "%d video(s) · merged as one game";
+"import_rim_none_warning" = "No hoop marked yet — will fall back to auto-detection";

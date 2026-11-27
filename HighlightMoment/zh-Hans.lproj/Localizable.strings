@@ -120,7 +120,7 @@
 "import_preview_title" = "画面方向与预览";
 "import_rotate_180" = "旋转 180°";
 "import_rotate_on" = "已开启 180° 翻转";
-"import_rotate_hint" = "如果画面是倒立的（常见于大疆 Action 倒吸篮架），请点击上方「旋转 180°」";
+"import_rotate_hint" = "画面倒立时开启「旋转 180°」";
 "import_queue_list" = "待分析队列（共 %d 个）";
 "import_custom_range_toggle" = "仅分析指定时间段";
 "import_start_batch" = "开始批量分析（%d 个）";
@@ -128,11 +128,11 @@
 // 工作台新增状态
 "dashboard_drop_release" = "松开鼠标导入比赛视频";
 "dashboard_import_batch_hint" = "支持一次拖入多个 MP4 / MOV 分段连续自动处理";
+"dashboard_format_hint" = "推荐 MP4 / MOV（H.264 或 HEVC）· 1080p · 30–60fps";
 "dashboard_local_privacy" = "100% Apple 芯片本地离线识别，视频绝不上传云端";
 "dashboard_batch_progress" = "批量进度：第 %d / %d 个视频";
 "dashboard_rim_locked" = "AI 视野：已锁定篮筐位置";
 "dashboard_rim_calibrating" = "AI 视野：正在寻找篮筐...";
-"dashboard_live_clips_title" = "已切出高光（%d 球，点击即时预览）";
 
 // 分析完成战报页
 "summary_done_title" = "分析完成！";
@@ -197,3 +197,59 @@
 "import_rim_mark_hint" = "可选：在画面上拖框圈出篮筐（侧面/斜角等识别不到时用）";
 "import_rim_mark_done" = "已标注篮筐，将跳过自动识别";
 "import_rim_mark_clear" = "清除";
+
+// 导入向导（二级页面）
+"import_wizard_title" = "导入视频";
+"import_wizard_subtitle" = "共 %d 个视频 · 按步骤完成设置";
+"import_back_home" = "返回首页";
+"import_prev" = "上一步";
+"import_next" = "下一步";
+"import_start" = "开始分析";
+"import_step_video" = "视频";
+"import_step_orientation" = "画面";
+"import_step_rim" = "篮筐";
+"import_step_output" = "开始";
+"import_video_range_hint" = "拖动滑块选择分析区间，默认整段";
+"import_summary_range" = "分析范围";
+"import_summary_range_full" = "全程";
+"import_summary_range_custom" = "%d 个视频已限定范围";
+"import_rim_range_hint" = "取帧范围 %@";
+"import_video_list_title" = "已选视频（%d 个）";
+"import_video_empty" = "没有视频了，请返回首页重新选择";
+"import_orientation_title" = "画面方向校正";
+"import_manual_rim_toggle" = "手动标注篮筐";
+"import_manual_rim_desc" = "侧面 / 斜角等识别不到篮筐时开启";
+"import_rim_title" = "标注篮筐";
+"import_rim_confirm" = "确定";
+"import_rim_discard" = "清除";
+"import_rim_pick_frame" = "选择要标注的帧";
+"import_rim_frame_total" = "共 %d 张";
+"import_rim_frames_loading" = "加载中 %d/%d";
+"import_rim_tier_none" = "未标注";
+"import_rim_tier_usable" = "可用";
+"import_rim_tier_standard" = "标准";
+"import_rim_tier_excellent" = "优秀";
+"import_rim_tier_perfect" = "完美";
+"import_rim_tier_up" = "「%@」达成";
+"import_rim_next_hint" = "还差 %d 张 · %@";
+"import_rim_min_hint" = "至少要标注 %d 张才能继续 · 还差 %d 张";
+"import_rim_perfect_hint" = "已达完美标注";
+"import_rim_inconsistent" = "标注差异较大，请检查是否有帧框错了";
+"import_rim_hint" = "在大画面上拖框圈出篮筐";
+"import_rim_demo_hint" = "按住鼠标拖拽，框住篮筐";
+"import_summary_title" = "输出摘要";
+"import_summary_videos" = "视频数量";
+"import_summary_rotation" = "画面旋转";
+"import_summary_rotation_on" = "已旋转 180°";
+"import_summary_rotation_off" = "未旋转";
+"import_summary_rim" = "篮筐标注";
+"import_summary_rim_auto" = "自动识别";
+"import_summary_rim_manual" = "手动 · %d 张 · %@";
+"import_summary_mode" = "处理方式";
+"import_summary_mode_merged" = "同场归并";
+"import_summary_mode_separate" = "分别处理";
+
+"import_ready_title" = "准备开始分析";
+"import_ready_subtitle" = "共 %d 个视频 · 按设定范围分析";
+"import_ready_subtitle_merged" = "共 %d 个视频 · 同场归并";
+"import_rim_none_warning" = "还没标注篮筐，将回退到自动识别";
