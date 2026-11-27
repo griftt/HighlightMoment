@@ -160,7 +160,7 @@ brew install ffmpeg
 
 ### 1. 采集训练帧
 
-用 `ball-yolo/datacut.py` 从比赛录像里抽帧。先改脚本顶部的两个路径：
+用 `ball-yolo/data_handler/datacut.py` 从比赛录像里抽帧。先改脚本顶部的两个路径：
 
 ```python
 VIDEO_PATH = "/path/to/your/game.mov"      # 原始视频
@@ -168,7 +168,7 @@ OUTPUT_DIR = "/path/to/manual_dataset"     # 抽帧输出目录
 ```
 
 ```bash
-python datacut.py
+python data_handler/datacut.py
 ```
 
 | 按键 | 功能 |
@@ -184,7 +184,7 @@ python datacut.py
 - 覆盖不同光线（白天 / 夜晚 / 室内）、篮球不同位置（空中 / 筐边 / 远处）、不同背景
 - 关键是要覆盖**你自己的机位**——训练集越贴近实际拍摄条件，效果越好
 
-多个视频可用 `datacut_multi.py` 批量抽帧。
+多个视频可用 `data_handler/datacut_multi.py` 批量抽帧。
 
 ### 2. 标注
 
@@ -260,7 +260,10 @@ results.png         # 训练曲线
 confusion_matrix.png
 ```
 
-**评估**：看 `mAP50`，目标是 >0.8。低于 0.5 通常是标注有问题或数据太少。
+**看效果**，分两层：
+
+- **离线指标**：打开 `runs/train/<name>/results.png`，看 `mAP50(B)`，目标是 >0.8；低于 0.5 通常是标注有问题或数据太少。再看 `confusion_matrix.png`，确认球和筐没有被互相认错。
+- **真实录像**：离线分数好不等于剪得好。把 `best7.0.py` 的 `MODEL_PATH` 指向新权重、`VIDEO_TASKS` 填一段真实比赛，跑一遍，检查漏没漏进球、有没有误剪。
 
 ### 5. 导出 CoreML
 
@@ -302,8 +305,9 @@ App 通过 `modelName: "best"` 从 Bundle 加载模型（见 `ProcessingViewMode
 
 ## 更详细的训练资料
 
+- [ball-yolo/训练指南.md](ball-yolo/训练指南.md) —— ⭐ 从抽帧、标注、校验、训练到看效果、导出的完整步骤
 - [ball-yolo/README.md](ball-yolo/README.md) —— 目录里每个脚本干什么
-- [ball-yolo/WORKFLOW.md](ball-yolo/WORKFLOW.md) —— 从采集到合并的完整流程与参数详解
+- [ball-yolo/WORKFLOW.md](ball-yolo/WORKFLOW.md) —— 旧版流程，参数解释较细，部分脚本名已过时
 - [Ultralytics YOLO 文档](https://docs.ultralytics.com/)
 
 ---
