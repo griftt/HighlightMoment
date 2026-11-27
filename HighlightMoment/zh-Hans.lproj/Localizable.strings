@@ -192,3 +192,8 @@
 "retrim_done_toast" = "已无损更新";
 "merge_smart_rim_badge" = "已检测到 AI 篮筐坐标：合成竖屏时自动以篮筐为水平 C 位锚点构图，侧拍也不出画";
 "merge_overlap_dedup_hint" = "相邻连续进球如有画面重叠将自动无缝去重拼接";
+
+// 手动标注篮筐（非篮下机位）
+"import_rim_mark_hint" = "可选：在画面上拖框圈出篮筐（侧面/斜角等识别不到时用）";
+"import_rim_mark_done" = "已标注篮筐，将跳过自动识别";
+"import_rim_mark_clear" = "清除";

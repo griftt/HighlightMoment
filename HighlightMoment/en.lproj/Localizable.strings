@@ -192,3 +192,8 @@
 "retrim_done_toast" = "Updated";
 "merge_smart_rim_badge" = "AI Rim Anchor Active: 9:16 crop automatically centers horizontally on the locked hoop.";
 "merge_overlap_dedup_hint" = "Overlapping back-to-back highlights from the same video are seamlessly deduplicated.";
+
+// Manual rim marking (non-under-rim camera angles)
+"import_rim_mark_hint" = "Optional: drag a box around the hoop (for side/oblique angles auto-detection can't handle)";
+"import_rim_mark_done" = "Hoop marked — auto-detection will be skipped";
+"import_rim_mark_clear" = "Clear";
