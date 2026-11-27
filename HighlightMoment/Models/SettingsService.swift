@@ -11,9 +11,10 @@ class SettingsService: ObservableObject {
     static let shared = SettingsService()
     
     // MARK: - Detection Settings
+    @AppStorage("detection.sensitivity") var detectionSensitivity: String = "balanced"
     @AppStorage("confRim") var confRim: Double = 0.15
     @AppStorage("confBall") var confBall: Double = 0.15
-    @AppStorage("debugMode") var debugMode: Bool = true
+    @AppStorage("debugMode") var debugMode: Bool = false
     
     // MARK: - Clipping Settings
     @AppStorage("clip.leadSeconds") var clipLeadSeconds: Double = 4.0
@@ -22,26 +23,30 @@ class SettingsService: ObservableObject {
     @AppStorage("clip.exportTimeout") var clipExportTimeout: Double = 120.0
     @AppStorage("clip.groupBySession") var clipGroupBySession: Bool = true
     @AppStorage("clip.filename.includeTimestamp") var clipFilenameIncludeTimestamp: Bool = true
+    @AppStorage("clip.customOutputDirectory") var customOutputDirectory: String = ""
     
     // MARK: - UI Settings
-    @AppStorage("ui.dashboardMaxLogs") var dashboardMaxLogs: Int = 5
+    @AppStorage("ui.dashboardMaxLogs") var dashboardMaxLogs: Int = 50
     @AppStorage("ui.logLineLimit") var logLineLimit: Int = 2
     @AppStorage("ui.autoScrollToLatest") var autoScrollToLatest: Bool = true
+    @AppStorage("ui.hasSeenOnboarding") var hasSeenOnboarding: Bool = false
     
     private init() {}
     
     /// 重置所有设置为默认值
     func resetToDefaults() {
+        detectionSensitivity = "balanced"
         confRim = 0.15
         confBall = 0.15
-        debugMode = true
+        debugMode = false
         clipLeadSeconds = 4.0
         clipTrailSeconds = 2.0
         clipMaxConcurrent = 2
         clipExportTimeout = 120.0
         clipGroupBySession = true
         clipFilenameIncludeTimestamp = true
-        dashboardMaxLogs = 5
+        customOutputDirectory = ""
+        dashboardMaxLogs = 50
         logLineLimit = 2
         autoScrollToLatest = true
     }

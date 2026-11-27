@@ -11,6 +11,7 @@ import AppKit
 #endif
 
 struct ModernAutoEditorView: View {
+    @EnvironmentObject var localization: LocalizationManager
     @State private var selectedTab: String = "dashboard"
     @State private var isProcessing = false
     @State private var progress: Double = 0.0
@@ -26,41 +27,19 @@ struct ModernAutoEditorView: View {
     
     // 定时器引用，用于在父视图中管理日志同步
     @State private var syncTimer: Timer?
+    @State private var showCameraGuide = false
+    @State private var showSplash = true
+    @ObservedObject private var settings = SettingsService.shared
     
     var body: some View {
         ZStack {
+            // 轻量静态背景层（避免每帧重算 3 个全屏 RadialGradient + GeometryReader）
             LinearGradient(
-                colors: [Color.darkBg, Color.black],
+                colors: [Color.darkBg, Color(red: 0.05, green: 0.06, blue: 0.09)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             .ignoresSafeArea()
-            
-            GeometryReader { proxy in
-                RadialGradient(
-                    colors: [Color.neonBlue.opacity(0.28), Color.clear],
-                    center: .topLeading,
-                    startRadius: 40,
-                    endRadius: 520
-                )
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                
-                RadialGradient(
-                    colors: [Color.brandOrange.opacity(0.2), Color.clear],
-                    center: .bottomTrailing,
-                    startRadius: 60,
-                    endRadius: 520
-                )
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                
-                RadialGradient(
-                    colors: [Color.neonPurple.opacity(0.18), Color.clear],
-                    center: .topTrailing,
-                    startRadius: 80,
-                    endRadius: 460
-                )
-                .frame(width: proxy.size.width, height: proxy.size.height)
-            }
             
             // 2. 主布局
             NavigationSplitView {
@@ -75,58 +54,15 @@ struct ModernAutoEditorView: View {
                     .background(.ultraThinMaterial)
                     .navigationSplitViewColumnWidth(min: 220, ideal: 240)
             } detail: {
-                VStack(spacing: 0) {
-                    // 顶部极简标题栏 - 置顶
-                    HStack {
-                        Text(tabTitle)
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [.white, .white.opacity(0.65)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                        Spacer()
-                        
-                        // 如果正在处理，显示全局控制栏
-                        if isProcessing {
-                            GlobalProcessingControls(
-                                viewModel: viewModel,
-                                isProcessing: $isProcessing,
-                                progress: progress,
-                                goalsCount: viewModel.generatedClips.count
-                            )
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                        }
-                        
-                        // 顶部工具按钮
-                        HStack(spacing: 12) {
-                            HeaderIconBtn(icon: "bell.badge")
-                            HeaderIconBtn(icon: "person.circle")
-                        }
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 18)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.panelBg.opacity(0.8), Color.panelBg.opacity(0.5)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
+                ZStack(alignment: .topTrailing) {
+                    // 与主画布统一延伸至窗口顶部，消除顶部色差
+                    LinearGradient(
+                        colors: [Color.darkBg, Color(red: 0.05, green: 0.06, blue: 0.09)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 18)
-                            .stroke(Color.uiStroke, lineWidth: 1)
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .zIndex(1)
-                    .animation(.easeInOut(duration: 0.3), value: isProcessing)
-                    
+                    .ignoresSafeArea()
+
                     // 动态内容区域
                     ZStack {
                         if selectedTab == "dashboard" {
@@ -136,7 +72,17 @@ struct ModernAutoEditorView: View {
                                 logs: $logs,
                                 viewModel: viewModel,
                                 startTime: $startTime,
-                                onStartProcessing: startSyncTimer
+                                onStartProcessing: startSyncTimer,
+                                onOpenLibrary: {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        selectedTab = "results"
+                                    }
+                                },
+                                onShowCameraGuide: {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        showCameraGuide = true
+                                    }
+                                }
                             )
                         } else if selectedTab == "results" {
                             ModernResultsView()
@@ -145,11 +91,64 @@ struct ModernAutoEditorView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    // 仅在后台分析且切换到非工作台页面时，右上角浮现迷你进度控制胶囊
+                    if isProcessing && selectedTab != "dashboard" {
+                        GlobalProcessingControls(
+                            viewModel: viewModel,
+                            isProcessing: $isProcessing,
+                            progress: progress,
+                            goalsCount: viewModel.generatedClips.count
+                        )
+                        .padding(.top, 12)
+                        .padding(.trailing, 18)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
                 }
+                .navigationTitle("")
+                #if os(macOS)
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                #endif
             }
             .navigationSplitViewStyle(.balanced)
+            
+            if showCameraGuide {
+                Color.black.opacity(0.55)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        dismissCameraGuide()
+                    }
+
+                CameraGuideSheet(onDismiss: dismissCameraGuide)
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
+            }
+
+            // 启动开屏页（短暂停留后淡出）
+            if showSplash {
+                SplashView()
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
         }
         .preferredColorScheme(.dark) // 强制深色模式
+        .frame(minWidth: 960, minHeight: 640)
+        .onAppear {
+            if !settings.hasSeenOnboarding {
+                showCameraGuide = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.15) {
+                withAnimation(.easeOut(duration: 0.35)) {
+                    showSplash = false
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .switchAppTab)) { note in
+            if let tab = note.object as? String {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    selectedTab = tab
+                }
+            }
+        }
         .onChange(of: viewModel.isProcessing) { newValue in
             // 当处理状态变化时，同步到本地状态
             if !newValue {
@@ -183,8 +182,8 @@ struct ModernAutoEditorView: View {
         // 停止旧的定时器（如果存在）
         stopSyncTimer()
         
-        // 创建新的定时器，在主线程中运行
-        syncTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [self] timer in
+        // 节流为 0.35s 同步一次，避免 10Hz 根视图重绘造成界面掉帧
+        syncTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [self] _ in
             // 同步进度
             progress = viewModel.progress
             
@@ -193,17 +192,14 @@ struct ModernAutoEditorView: View {
             let sourceLogs = viewModel.logs
             let logsToDisplay = Array(sourceLogs.suffix(maxLogs))
             
-            // 检查内容是否发生变化，避免不必要的刷新（导致 UUID 变化）
+            // 检查内容是否发生变化，避免不必要的刷新
             let currentMessages = logs.map { $0.message }
             if currentMessages != logsToDisplay {
-                logs = logsToDisplay.map { logMessage in
+                let startIndex = max(0, sourceLogs.count - logsToDisplay.count)
+                logs = logsToDisplay.enumerated().map { offset, logMessage in
                     LogEntry(
-                        message: logMessage,
-                        isHighlight: logMessage.contains("GOAL") ||
-                                   logMessage.contains("DETECTED") ||
-                                   logMessage.contains("剪辑完成") ||
-                                   logMessage.contains("🏀") ||
-                                   logMessage.contains("🎯")
+                        id: startIndex + offset,
+                        message: logMessage
                     )
                 }
             }
@@ -224,12 +220,10 @@ struct ModernAutoEditorView: View {
         syncTimer = nil
     }
     
-    var tabTitle: String {
-        switch selectedTab {
-        case "dashboard": return "AI Studio"
-        case "results": return "Library"
-        case "settings": return "Preferences"
-        default: return ""
+    private func dismissCameraGuide() {
+        settings.hasSeenOnboarding = true
+        withAnimation(.easeInOut(duration: 0.2)) {
+            showCameraGuide = false
         }
     }
 }
@@ -237,6 +231,7 @@ struct ModernAutoEditorView: View {
 
 // MARK: - 全局处理控制栏
 struct GlobalProcessingControls: View {
+    @EnvironmentObject var localization: LocalizationManager
     @ObservedObject var viewModel: ProcessingViewModel
     @Binding var isProcessing: Bool
     let progress: Double
@@ -308,7 +303,7 @@ struct GlobalProcessingControls: View {
             .onHover { hovering in
                 isPauseHovering = hovering
             }
-            .help(viewModel.isPaused ? "继续" : "暂停")
+            .help(viewModel.isPaused ? localization.t("dashboard_resume") : localization.t("dashboard_pause"))
             
             // 终止按钮
             Button(action: {
@@ -336,7 +331,7 @@ struct GlobalProcessingControls: View {
             .onHover { hovering in
                 isStopHovering = hovering
             }
-            .help("终止")
+            .help(localization.t("dashboard_terminate"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)

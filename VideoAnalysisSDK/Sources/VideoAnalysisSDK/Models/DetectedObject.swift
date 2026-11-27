@@ -33,9 +33,11 @@ public struct DetectedObject {
     public init(from observation: VNRecognizedObjectObservation, timestamp: TimeInterval? = nil) {
         self.label = observation.labels.first?.identifier ?? "unknown"
         self.confidence = observation.confidence
+        // Vision boundingBox 原点在左下角，统一转换为左上角原点（与原始张量解析一致）
+        let flippedY = 1.0 - observation.boundingBox.origin.y - observation.boundingBox.height
         self.boundingBox = BoundingBox(
             x: observation.boundingBox.origin.x,
-            y: observation.boundingBox.origin.y,
+            y: flippedY,
             width: observation.boundingBox.width,
             height: observation.boundingBox.height
         )

@@ -136,7 +136,7 @@ struct DetectorConfig {
         endTime: nil,
         // 进球判定
         shotWindow: 2.5,
-        shotCooldown: 5.0,
+        shotCooldown: 2.5,
         minInteractionInterval: 0.1,
         // // 空间判定 - 放宽参数以便更容易检测到交互和进球
          goalZoneHeight: 0.15,

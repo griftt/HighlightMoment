@@ -13,56 +13,182 @@
 "warning" = "警告";
 "loading" = "加载中...";
 
-// 主页
-"home_title" = "Highlight Moment";
-"home_subtitle" = "AI 智能识别进球瞬间";
-"home_start_task" = "开始新任务";
-"home_workspace" = "工作台";
-"home_gallery" = "精彩库";
-"home_settings" = "系统配置";
-"home_ai_engine" = "AI 引擎";
-"home_version" = "版本";
-"home_ready" = "Ready";
+// 导航与侧边栏
+"nav_studio" = "AI 工作台";
+"nav_library" = "精彩库";
+"nav_settings" = "设置";
+"nav_preferences" = "偏好设置";
 
-// 视频选择
-"select_video" = "选择视频";
-"select_video_hint" = "点击选择要分析的篮球视频";
-"video_selected" = "已选择视频";
-"no_video_selected" = "还没有选择视频";
+// 工作台
+"dashboard_import_title" = "导入比赛视频";
+"dashboard_import_subtitle" = "拖拽视频到此处，或点击浏览文件";
+"dashboard_select_panel_title" = "选择篮球视频文件";
+"dashboard_percent" = "完成进度";
+"dashboard_pause" = "暂停";
+"dashboard_resume" = "继续";
+"dashboard_terminate" = "终止";
+"dashboard_stat_goals" = "进球数";
+"dashboard_stat_fps" = "处理帧率";
+"dashboard_stat_status" = "当前阶段";
+"dashboard_status_init" = "初始化";
+"dashboard_status_calib" = "校准中";
+"dashboard_status_analyz" = "检测中";
+"dashboard_status_clip" = "剪辑中";
+"dashboard_live_logs" = "实时日志";
+"dashboard_latest_logs" = "最新输出";
 
-// 视频分析
-"analyzing" = "分析中";
-"analyzing_video" = "正在分析视频...";
-"analysis_complete" = "分析完成";
-"analysis_failed" = "分析失败";
-"found_highlights" = "发现 %d 个精彩瞬间";
-"no_highlights_found" = "未发现精彩瞬间";
-
-// 视频剪辑
-"clipping" = "剪辑中";
-"clipping_video" = "正在剪辑视频...";
-"clip_complete" = "剪辑完成";
-"clip_failed" = "剪辑失败";
-"exporting_clip" = "正在导出第 %d 个剪辑...";
+// 时间范围选择弹窗
+"timerange_title" = "设置检测时间范围";
+"timerange_total_duration" = "视频总时长：%@";
+"timerange_guide_title" = "填写说明";
+"timerange_guide_1" = "• 直接输入秒数，例如：120 表示第 2 分钟";
+"timerange_guide_2" = "• 不填开始时间则从视频开头开始";
+"timerange_guide_3" = "• 不填结束时间则检测到视频结尾";
+"timerange_guide_4" = "• 两个都不填则检测整个视频";
+"timerange_start" = "开始时间";
+"timerange_end" = "结束时间";
+"timerange_unit_sec" = "（秒）";
+"timerange_start_placeholder" = "留空从头开始";
+"timerange_end_placeholder" = "留空到结束";
+"timerange_preview_title" = "检测范围预览";
+"timerange_preview_format" = "从 %@ 检测到 %@";
+"timerange_beginning" = "开头";
+"timerange_ending" = "结尾";
+"timerange_confirm" = "开始检测";
+"timerange_err_start_neg" = "开始时间必须是非负数";
+"timerange_err_start_gt" = "开始时间不能大于或等于视频总时长";
+"timerange_err_end_pos" = "结束时间必须是正数";
+"timerange_err_end_gt" = "结束时间不能大于视频总时长";
+"timerange_err_order" = "开始时间必须小于结束时间";
 
 // 精彩库
-"gallery_title" = "精彩时刻";
-"no_clips" = "还没有生成集锦";
-"video_playback" = "回放";
+"results_empty_title" = "暂无精彩集锦";
+"results_empty_subtitle" = "导入并分析比赛视频后，生成的进球片段会显示在这里";
+"results_latest" = "最新精彩片段";
+"results_open_folder" = "打开文件夹";
+"results_goals_count" = "进球：%d";
 
-// 设置
-"settings_title" = "设置";
-"language" = "语言";
-"about" = "关于";
-"clear_cache" = "清除缓存";
-"clear_all_clips" = "清除所有集锦";
+// 设置 - 分组标题
+"settings_section_general" = "通用";
+"settings_section_detection_clipping" = "检测与剪辑";
+"settings_section_advanced" = "高级设置";
+"settings_section_advanced_hint" = "阈值、并发与调试";
+"settings_section_about" = "关于";
 
-// 错误消息
-"error_video_load" = "无法加载视频";
-"error_video_format" = "不支持的视频格式";
-"error_export_failed" = "导出失败";
-"error_no_permission" = "没有访问权限";
+// 设置 - 通用
+"settings_language" = "界面语言";
+"settings_language_desc" = "切换后立即生效，无需重启";
 
-// 进度提示
-"progress_analyzing" = "分析进度: %.0f%%";
-"progress_exporting" = "导出进度: %.0f%%";
+// 设置 - 检测
+"settings_detection_mode" = "判定模式";
+"settings_mode_strict" = "严格";
+"settings_mode_balanced" = "均衡";
+"settings_mode_loose" = "宽松（防漏检）";
+"settings_mode_strict_desc" = "仅保留标准干净穿网进球，尽量零废片";
+"settings_mode_balanced_desc" = "兼顾准确率与召回率（推荐日常比赛使用）";
+"settings_mode_loose_desc" = "宁多勿漏，保留擦筐与遮挡穿网球，适合集锦初筛";
+"settings_conf_rim" = "篮筐置信度阈值";
+"settings_conf_ball" = "篮球置信度阈值";
+"settings_conf_hint" = "阈值越低越不易漏检，越高误报越少";
+"settings_debug_mode" = "调试日志";
+"settings_debug_mode_desc" = "在日志面板显示逐帧篮球坐标与判定过程";
+
+// 设置 - 剪辑
+"settings_clip_duration_summary" = "单段约 %.1f 秒";
+"settings_lead_time" = "前置时长（进球前）";
+"settings_trail_time" = "后置时长（进球后）";
+"settings_group_by_session" = "按源视频分文件夹";
+"settings_group_by_session_desc" = "为每个源视频创建独立的输出子目录";
+"settings_include_timestamp" = "文件名包含时间戳";
+"settings_include_timestamp_desc" = "在导出的片段名称中附带进球时间";
+"settings_max_concurrent" = "最大并发导出数";
+"settings_export_timeout" = "单段导出超时";
+"settings_unit_seconds" = "%d 秒";
+
+// 设置 - 关于与操作
+"settings_reset" = "恢复默认设置";
+"settings_app_title" = "HighlightMoment AI";
+"settings_version" = "版本 1.0.0";
+"settings_app_desc" = "基于 AI 的篮球进球自动检测与高光集锦剪辑工作台。";
+"settings_output_dir" = "自定义导出目录";
+"settings_output_dir_choose" = "选择文件夹";
+"settings_output_dir_reset" = "恢复默认";
+
+// 导入预处理与队列
+"import_batch_title" = "批量导入 %d 个视频";
+"import_batch_subtitle" = "将按顺序连续自动分析并切片（支持大疆分段视频）";
+"import_preview_title" = "画面方向与预览";
+"import_rotate_180" = "旋转 180°";
+"import_rotate_on" = "已开启 180° 翻转";
+"import_rotate_hint" = "如果画面是倒立的（常见于大疆 Action 倒吸篮架），请点击上方「旋转 180°」";
+"import_queue_list" = "待分析队列（共 %d 个）";
+"import_custom_range_toggle" = "仅分析指定时间段";
+"import_start_batch" = "开始批量分析（%d 个）";
+
+// 工作台新增状态
+"dashboard_drop_release" = "松开鼠标导入比赛视频";
+"dashboard_import_batch_hint" = "支持一次拖入多个 MP4 / MOV 分段连续自动处理";
+"dashboard_local_privacy" = "100% Apple 芯片本地离线识别，视频绝不上传云端";
+"dashboard_batch_progress" = "批量进度：第 %d / %d 个视频";
+"dashboard_rim_locked" = "AI 视野：已锁定篮筐位置";
+"dashboard_rim_calibrating" = "AI 视野：正在寻找篮筐...";
+"dashboard_live_clips_title" = "已切出高光（%d 球，点击即时预览）";
+
+// 分析完成战报页
+"summary_done_title" = "分析完成！";
+"summary_stopped_title" = "任务已提前停止";
+"summary_subtitle" = "已处理 %d 个视频，共自动切出 %d 个进球片段";
+"summary_stat_time" = "总耗时";
+"summary_stat_avg_fps" = "平均 FPS";
+"summary_zero_goals_hint" = "本次未检测到进球：请检查导入预览时画面是否上下倒立（需开旋转 180°），或篮筐是否在画面中完整可见；也可以在设置里切换为「宽松（防漏检）」模式重试。";
+"summary_btn_review" = "去精彩库快速筛片";
+"summary_btn_new" = "导入新比赛";
+
+// 精彩库快速筛片与一键合并
+"results_all_sessions" = "全部场次 (%d)";
+"results_select_all" = "全选";
+"results_deselect_all" = "取消全选";
+"results_merge_all" = "合并当前 (%d)";
+"results_merge_selected" = "合并已选 (%d)";
+"results_open_external" = "用系统播放器打开";
+"results_prev_clip" = "上一球 (←)";
+"results_next_clip" = "下一球 (→)";
+"results_keep_clip" = "勾选保留";
+"results_kept" = "已勾选";
+"results_delete_clip" = "删掉废片";
+"results_screening_hint" = "提示：点击右侧卡片即刻播放，用 ← / → 键快速切球，遇到不满意的球点「删掉废片」自动跳到下一球。";
+"results_select_to_preview" = "点击右侧任意片段开始预览";
+
+// 一键合并弹窗
+"merge_title" = "一键合并高光集锦";
+"merge_clips_summary" = "共选定 %d 个进球片段，预计总时长 %.1f 秒";
+"merge_aspect_label" = "导出画面比例";
+"merge_aspect_original" = "原画横屏（B站 / 微信群）";
+"merge_aspect_vertical" = "9:16 竖屏居中（抖音 / 小红书）";
+"merge_aspect_original_desc" = "保持原视频画幅与清晰度，按时间顺序无缝拼接。";
+"merge_aspect_vertical_desc" = "自动以画面中轴（篮筐与球场中路）为中心裁剪成 1080×1920 竖屏成片。";
+"merge_exporting_pct" = "正在原生硬件编码合成：%d%%";
+"merge_start_btn" = "开始合成集锦 MP4";
+"merge_done_title" = "集锦合成完成！";
+"merge_play_now" = "立即播放成片";
+"merge_reveal_finder" = "在 Finder 中显示";
+
+// 拍摄机位指南与引导
+"guide_open_btn" = "最佳拍摄机位指南";
+"guide_title" = "怎么拍，AI 抓进球最准？";
+"guide_subtitle" = "HighlightMoment 实战拍摄与使用引导";
+"guide_got_it" = "知道了，开始使用";
+
+// 大疆分段同场归并与无损微调
+"import_same_game_toggle" = "作为同一场球局归并处理";
+"import_same_game_desc" = "共用同一场次目录、自动继承上一段已锁定的篮筐坐标（免重复校准），进球序号连续递增";
+"import_chapter_detected" = "已识别相机连续分片";
+"retrim_title" = "无损微调时长";
+"retrim_source_time" = "原片 %@";
+"retrim_lead" = "前 %.1fs";
+"retrim_trail" = "后 %.1fs";
+"retrim_apply_btn" = "无损重切";
+"retrim_applying" = "重切中…";
+"retrim_done_toast" = "已无损更新";
+"merge_smart_rim_badge" = "已检测到 AI 篮筐坐标：合成竖屏时自动以篮筐为水平 C 位锚点构图，侧拍也不出画";
+"merge_overlap_dedup_hint" = "相邻连续进球如有画面重叠将自动无缝去重拼接";

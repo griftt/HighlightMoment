@@ -2,7 +2,7 @@
 //  AnalysisLogicService.swift
 //  VideoAnalysisSDK
 //
-//  分析逻辑服务（可扩展为不同的检测逻辑）
+//  分析逻辑服务（双阶段穿框轨迹状态机 + 自适应逐帧采样）
 
 import Foundation
 import CoreGraphics
@@ -11,23 +11,76 @@ import CoreGraphics
 /// 负责处理检测逻辑，可以扩展为不同的场景（篮球、足球、其他运动等）
 public class AnalysisLogicService {
     
+    private struct SensitivityParams {
+        let entryInsetRatio: CGFloat
+        let maxCoreU: CGFloat
+        let maxDriftFactor: CGFloat
+        let maxDriftRatio: CGFloat
+        let minDropFactor: CGFloat
+        let minDropFloor: CGFloat
+        let enableNetOnlyFallback: Bool
+        
+        static func from(_ mode: DetectionSensitivity) -> SensitivityParams {
+            switch mode {
+            case .strict:
+                return SensitivityParams(
+                    entryInsetRatio: 0.10, maxCoreU: 0.28, maxDriftFactor: 0.38,
+                    maxDriftRatio: 1.45, minDropFactor: 0.65, minDropFloor: 0.016,
+                    enableNetOnlyFallback: false
+                )
+            case .balanced:
+                return SensitivityParams(
+                    entryInsetRatio: 0.05, maxCoreU: 0.34, maxDriftFactor: 0.48,
+                    maxDriftRatio: 1.75, minDropFactor: 0.55, minDropFloor: 0.014,
+                    enableNetOnlyFallback: false
+                )
+            case .highRecall:
+                return SensitivityParams(
+                    entryInsetRatio: -0.04, maxCoreU: 0.45, maxDriftFactor: 0.68,
+                    maxDriftRatio: 2.30, minDropFactor: 0.40, minDropFloor: 0.010,
+                    enableNetOnlyFallback: true
+                )
+            }
+        }
+    }
+    
     private let config: VideoAnalysisConfig
     
     // 校准状态
     private(set) var isCalibrated = false
     private var calibrationBuffer: [CGRect] = []
     private var targetBox: CGRect?
-    private var targetZone: CGRect?
-    private var belowTargetZone: CGRect?  // 新增：篮筐下方检测区域
+    private var targetZone: CGRect?        // 篮筐口核心区（阶段1）
+    private var belowTargetZone: CGRect?   // 篮网下方穿越区（阶段2）
+    private var pendingRecalibrationBox: CGRect?
+    public private(set) var needsFollowupRimCheck: Bool = false
+
+    /// 当前锁定的篮筐归一化区域（左上角原点 0~1）
+    public var lockedRimBox: CGRect? {
+        targetBox
+    }
     
-    // 事件检测状态
-    private var lastInteractionTime: TimeInterval = -10.0
+    // 自适应逐帧采样窗口
+    private var denseSamplingUntil: TimeInterval = -10.0
+    private var currentTimestamp: TimeInterval = 0.0
+    
+    /// 当球接近篮筐或处于投篮窗口时返回 true，通知视频循环临时切到逐帧精检
+    public var shouldUseDenseSampling: Bool {
+        currentTimestamp <= denseSamplingUntil
+    }
+    
+    // 双阶段穿框状态机
+    private var lastRimEntryTime: TimeInterval = -10.0
+    private var lastRimEntryPos: CGPoint?
+    private var highestRimEntryY: CGFloat?
+    private var minRimEntryNormalizedOffset: CGFloat = 1.0
     private var lastEventTime: TimeInterval = -10.0
+    private var netPlungeStreak: Int = 0
+    private var netPlungeStartY: CGFloat = 0
     
-    // 球运动方向追踪（用于过滤从下往上的误检）
+    // 目标球连续轨迹追踪
     private var lastBallPosition: CGPoint?
     private var lastBallTimestamp: TimeInterval = -10.0
-    private var ballMovingDown = false  // true = 往下移动（进球）, false = 往上移动（碰板）
     
     // 标签配置（可扩展）
     private let targetLabels: Set<String>
@@ -36,21 +89,28 @@ public class AnalysisLogicService {
     // 日志回调
     private var logCallback: ((String) -> Void)?
     
-    public init(config: VideoAnalysisConfig, targetLabels: Set<String> = ["rim", "hoop", "basket"], objectLabels: Set<String> = ["ball", "basketball"]) {
+    public init(
+        config: VideoAnalysisConfig,
+        targetLabels: Set<String> = ["rim", "hoop", "basket"],
+        objectLabels: Set<String> = ["ball", "basketball"]
+    ) {
         self.config = config
         self.targetLabels = targetLabels
         self.objectLabels = objectLabels
-        
+
+        if let presetBox = config.initialCalibratedBox, presetBox.width > 0.005, presetBox.height > 0.005 {
+            updateZones(for: presetBox)
+            self.isCalibrated = true
+            self.needsFollowupRimCheck = true
+        }
+
         if config.debugMode {
-            print("\n🎯 初始化分析逻辑服务")
+            print("\n🎯 初始化分析逻辑服务（双阶段穿框状态机）")
             print("   • 目标标签: \(targetLabels.joined(separator: ", "))")
             print("   • 对象标签: \(objectLabels.joined(separator: ", "))")
             print("   • 校准帧数: \(config.calibrationFrames)")
             print("   • 事件窗口: \(config.eventWindow)s")
             print("   • 事件冷却: \(config.eventCooldown)s")
-            print("   • 目标区域高度(上方): \(config.targetZoneHeight)")
-            print("   • 目标区域高度(下方): \(config.targetZoneBelowHeight)")
-            print("   • 交互距离阈值: \(config.interactionDistanceThreshold)")
             print("   • 严格模式(必须下方): \(config.requireBelowZone ? "是" : "否")\n")
         }
     }
@@ -67,6 +127,7 @@ public class AnalysisLogicService {
     
     /// 处理每一帧的检测结果
     public func processFrame(objects: [DetectedObject], timestamp: TimeInterval) -> AnalysisEvent? {
+        self.currentTimestamp = timestamp
         if !isCalibrated {
             return processCalibration(objects: objects)
         } else {
@@ -108,236 +169,261 @@ public class AnalysisLogicService {
     }
     
     private func finalizeCalibration() {
-        let count = CGFloat(calibrationBuffer.count)
-        let avgX = calibrationBuffer.map { $0.origin.x }.reduce(0, +) / count
-        let avgY = calibrationBuffer.map { $0.origin.y }.reduce(0, +) / count
-        let avgW = calibrationBuffer.map { $0.size.width }.reduce(0, +) / count
-        let avgH = calibrationBuffer.map { $0.size.height }.reduce(0, +) / count
+        func median(_ values: [CGFloat]) -> CGFloat {
+            let sorted = values.sorted()
+            let mid = sorted.count / 2
+            if sorted.count % 2 == 0 {
+                return (sorted[mid - 1] + sorted[mid]) / 2.0
+            }
+            return sorted[mid]
+        }
         
-        let lockedBox = CGRect(x: avgX, y: avgY, width: avgW, height: avgH)
-        self.targetBox = lockedBox
+        let medX = median(calibrationBuffer.map { $0.origin.x })
+        let medY = median(calibrationBuffer.map { $0.origin.y })
+        let medW = median(calibrationBuffer.map { $0.size.width })
+        let medH = median(calibrationBuffer.map { $0.size.height })
         
-        // 计算目标区域（篮筐上方）
-        self.targetZone = CGRect(
-            x: lockedBox.minX - config.targetZoneHorizontalExpansion,
-            y: lockedBox.minY - config.targetZoneHeight,
-            width: lockedBox.width + (config.targetZoneHorizontalExpansion * 2),
-            height: config.targetZoneHeight
-        )
-        
-        // 计算下方目标区域（篮筐下方）- 关键改进
-        self.belowTargetZone = CGRect(
-            x: lockedBox.minX - config.targetZoneHorizontalExpansion,
-            y: lockedBox.maxY,  // 从篮筐底部开始
-            width: lockedBox.width + (config.targetZoneHorizontalExpansion * 2),
-            height: config.targetZoneBelowHeight
-        )
+        let lockedBox = CGRect(x: medX, y: medY, width: medW, height: medH)
+        updateZones(for: lockedBox)
         
         self.isCalibrated = true
         self.calibrationBuffer.removeAll()
         
         if config.debugMode {
             log("✅ 校准完成")
-            log("   篮筐位置: (\(String(format: "%.3f", lockedBox.midX)), \(String(format: "%.3f", lockedBox.midY)))")
-            log("   上方检测区: y=\(String(format: "%.3f", targetZone!.minY)) ~ \(String(format: "%.3f", targetZone!.maxY))")
-            log("   下方检测区: y=\(String(format: "%.3f", belowTargetZone!.minY)) ~ \(String(format: "%.3f", belowTargetZone!.maxY))")
+            log("   篮筐位置: (\(String(format: "%.3f", lockedBox.midX)), \(String(format: "%.3f", lockedBox.midY))) 尺寸: \(String(format: "%.3f", lockedBox.width))×\(String(format: "%.3f", lockedBox.height))")
+            log("   篮筐口核心区: x=[\(String(format: "%.3f", targetZone!.minX)), \(String(format: "%.3f", targetZone!.maxX))], y=[\(String(format: "%.3f", targetZone!.minY)), \(String(format: "%.3f", targetZone!.maxY))]")
+            log("   篮网下方区: x=[\(String(format: "%.3f", belowTargetZone!.minX)), \(String(format: "%.3f", belowTargetZone!.maxX))], y=[\(String(format: "%.3f", belowTargetZone!.minY)), \(String(format: "%.3f", belowTargetZone!.maxY))]")
         }
     }
     
-    // MARK: - 事件检测逻辑
+    private func updateZones(for lockedBox: CGRect) {
+        let params = SensitivityParams.from(config.sensitivity)
+        self.targetBox = lockedBox
+        
+        // 阶段1：篮筐口核心区（允许内沿擦框入网，过滤最外沿弹飞）
+        let entryHorizontalInset = lockedBox.width * params.entryInsetRatio
+        let entryAboveHeight = max(config.targetZoneHeight, lockedBox.height * 2.0)
+        self.targetZone = CGRect(
+            x: lockedBox.minX + entryHorizontalInset,
+            y: lockedBox.minY - entryAboveHeight,
+            width: max(lockedBox.width - entryHorizontalInset * 2, lockedBox.width * 0.5),
+            height: entryAboveHeight + lockedBox.height * 1.06
+        )
+        
+        // 阶段2：篮网下方穿越区（允许斜角投篮穿网后的正常水平惯性，靠篮筐核心/漏斗物理约束把关）
+        let netHorizontalMargin = lockedBox.width * 0.28
+        let netHeight = max(config.targetZoneBelowHeight, lockedBox.height * 3.5)
+        self.belowTargetZone = CGRect(
+            x: lockedBox.minX - netHorizontalMargin,
+            y: lockedBox.maxY + lockedBox.height * 0.10,
+            width: lockedBox.width + netHorizontalMargin * 2,
+            height: netHeight
+        )
+    }
+    
+    /// 低频静默检查篮筐位置是否因机位碰歪发生偏移，连续两帧确认后再平滑更新
+    public func checkPeriodicRimRecalibration(objects: [DetectedObject], timestamp: TimeInterval) {
+        guard isCalibrated, let currentRim = self.targetBox else { return }
+        let minConf = max(config.inferenceConfig.confidenceThreshold, 0.40)
+        let targets = objects.filter { targetLabels.contains($0.label.lowercased()) && $0.confidence >= minConf }
+        guard let best = targets.max(by: { $0.confidence < $1.confidence }) else {
+            pendingRecalibrationBox = nil
+            needsFollowupRimCheck = false
+            return
+        }
+        let candidate = best.boundingBox.rect
+        let shift = hypot(candidate.midX - currentRim.midX, candidate.midY - currentRim.midY)
+        // 偏移 < 0.8% 视为稳定无变化；偏移 > 20% 视为异常误检
+        guard shift >= 0.008 && shift <= 0.20 else {
+            pendingRecalibrationBox = nil
+            needsFollowupRimCheck = false
+            return
+        }
+        if let pending = pendingRecalibrationBox {
+            let diffFromPending = hypot(candidate.midX - pending.midX, candidate.midY - pending.midY)
+            if diffFromPending <= 0.015 {
+                let smoothed = CGRect(
+                    x: currentRim.origin.x * 0.25 + candidate.origin.x * 0.75,
+                    y: currentRim.origin.y * 0.25 + candidate.origin.y * 0.75,
+                    width: currentRim.width * 0.25 + candidate.width * 0.75,
+                    height: currentRim.height * 0.25 + candidate.height * 0.75
+                )
+                updateZones(for: smoothed)
+                pendingRecalibrationBox = nil
+                needsFollowupRimCheck = false
+                logCallback?("🔄 [\(String(format: "%.0f", timestamp))s] 检测到机位轻微偏移，已自动微调篮筐位置 -> (\(String(format: "%.3f", smoothed.midX)), \(String(format: "%.3f", smoothed.midY)))")
+            } else {
+                pendingRecalibrationBox = candidate
+                needsFollowupRimCheck = true
+            }
+        } else {
+            pendingRecalibrationBox = candidate
+            needsFollowupRimCheck = true
+        }
+    }
+    
+    // MARK: - 双阶段穿框事件检测
     
     private func processEventDetection(objects: [DetectedObject], timestamp: TimeInterval) -> AnalysisEvent? {
-        // 冷却时间检查
+        guard let rim = self.targetBox,
+              let rimEntryZone = self.targetZone,
+              let netExitZone = self.belowTargetZone else {
+            return nil
+        }
+        
+        // 冷却期内只重置状态，不触发新事件
         if timestamp - lastEventTime < config.eventCooldown {
             return nil
         }
         
-        // 获取所有检测到的对象
-        let targets = objects.filter { targetLabels.contains($0.label.lowercased()) }
-        let detectedObjects = objects.filter { objectLabels.contains($0.label.lowercased()) }
+        // 仅获取篮球对象（篮筐已在开头校准锁定）
+        let detectedBalls = objects.filter { objectLabels.contains($0.label.lowercased()) }
+        guard !detectedBalls.isEmpty else {
+            return nil
+        }
         
-        // 详细日志：显示所有检测到的对象
+        // 多球抗干扰：选择离篮筐中心最近（且置信度合理）的目标球
+        let rimCenter = CGPoint(x: rim.midX, y: rim.midY)
+        guard let primaryBall = selectPrimaryBall(from: detectedBalls, near: rimCenter) else {
+            return nil
+        }
+        
+        let center = CGPoint(x: primaryBall.boundingBox.centerX, y: primaryBall.boundingBox.centerY)
+        let distToRim = hypot(center.x - rimCenter.x, center.y - rimCenter.y)
+        
+        // 计算与上一帧的位移（增加跳变距离保护，避免远端误检球突然切回篮筐时产生虚假 dy）
+        let dt = timestamp - lastBallTimestamp
+        let jumpDist = lastBallPosition.map { hypot(center.x - $0.x, center.y - $0.y) } ?? 1.0
+        let isContinuous = lastBallPosition != nil && dt > 0 && dt < 0.5 && jumpDist < 0.18
+        let dy: CGFloat = isContinuous ? (center.y - lastBallPosition!.y) : 0
+        let currentU = abs(center.x - rim.midX) / max(rim.width, 1e-4)
+        let maxPassThroughWindow = min(config.eventWindow, 0.90)
+        
+        // 触发自适应逐帧采样：球靠近篮筐，或球正在画面上半部向上飞行（投篮出框前）
+        if distToRim < 0.30 || (center.y < 0.38 && dy < -0.02) {
+            denseSamplingUntil = max(denseSamplingUntil, timestamp + 1.5)
+        }
+        
         if config.debugMode {
             let minutes = Int(timestamp) / 60
             let seconds = Int(timestamp) % 60
-            log("\n📊 [时间 \(minutes):\(String(format: "%02d", seconds)) | \(String(format: "%.2f", timestamp))s]")
-            log("检测到: 篮筐×\(targets.count), 篮球×\(detectedObjects.count)")
-            
-            // 🔍 显示所有对象（包括未匹配的）
-            if objects.isEmpty {
-                log("⚠️  本帧没有检测到任何对象！")
-            } else {
-                log("📦 本帧所有对象 (共\(objects.count)个):")
-                for (index, obj) in objects.enumerated() {
-                    let matched = targetLabels.contains(obj.label.lowercased()) || objectLabels.contains(obj.label.lowercased())
-                    let icon = matched ? "✅" : "❓"
-                    log("   \(icon) [\(index+1)] \(obj.label) (置信度: \(String(format: "%.3f", obj.confidence))) at (\(String(format: "%.3f", obj.boundingBox.centerX)), \(String(format: "%.3f", obj.boundingBox.centerY)))")
-                }
-            }
-            
-            // 显示篮筐信息
-            if !targets.isEmpty {
-                log("🪵 篮筐详情:")
-                for target in targets {
-                    log("   • \(target.label) (置信度: \(String(format: "%.2f", target.confidence))) at (\(String(format: "%.3f", target.boundingBox.centerX)), \(String(format: "%.3f", target.boundingBox.centerY)))")
-                }
-            }
-            
-            // 显示篮球信息
-            if !detectedObjects.isEmpty {
-                log("⚽ 篮球详情:")
-                for obj in detectedObjects {
-                    let center = CGPoint(x: obj.boundingBox.centerX, y: obj.boundingBox.centerY)
-                    log("   • \(obj.label) (置信度: \(String(format: "%.2f", obj.confidence))) at (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y)))")
-                    
-                    // 显示与下方区域的距离
-                    if let belowZone = self.belowTargetZone {
-                        let inZone = belowZone.contains(center)
-                        let distanceToZone: CGFloat
-                        if inZone {
-                            distanceToZone = 0
-                        } else {
-                            // 计算到下方区域的最短距离
-                            let dx = max(belowZone.minX - center.x, 0, center.x - belowZone.maxX)
-                            let dy = max(belowZone.minY - center.y, 0, center.y - belowZone.maxY)
-                            distanceToZone = sqrt(dx * dx + dy * dy)
-                        }
-                        log("   • 到下方区域距离: \(String(format: "%.3f", distanceToZone)) \(inZone ? "✅ 在区域内" : "❌ 在区域外")")
-                        log("   • 下方区域范围: Y=[\(String(format: "%.3f", belowZone.minY)), \(String(format: "%.3f", belowZone.maxY))], X=[\(String(format: "%.3f", belowZone.minX)), \(String(format: "%.3f", belowZone.maxX))]")
-                    }
-                }
-            } else {
-                log("⚠️  未检测到篮球！")
-                log("   • 期望标签: \(objectLabels.joined(separator: ", "))")
-                log("   • 请检查: 1) 模型是否正确 2) 标签配置是否匹配 3) 置信度阈值是否过高")
-            }
+            log("\n📊 [时间 \(minutes):\(String(format: "%02d", seconds)) | \(String(format: "%.2f", timestamp))s] 篮球×\(detectedBalls.count)")
+            log("   • \(primaryBall.label) (置信度: \(String(format: "%.2f", primaryBall.confidence))) at (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y))) dy=\(String(format: "%+.4f", dy)) u=\(String(format: "%.2f", currentU))")
         }
         
-        var objectInTargetZone = false
-        var objectInBelowZone = false  // 新增：检测球是否在下方区域
-        var hasInteraction = false
-        var interactionDetails: [String] = []
-        var currentBallPosition: CGPoint?
+        let params = SensitivityParams.from(config.sensitivity)
         
-        for object in detectedObjects {
-            let center = CGPoint(x: object.boundingBox.centerX, y: object.boundingBox.centerY)
-            currentBallPosition = center
-            
-            // 更新球运动方向追踪
-            if let lastPos = lastBallPosition, timestamp - lastBallTimestamp > 0 {
-                let dy = center.y - lastPos.y
-                let isMovingDown = dy > 0.005  // 往下移动（y增大）
-                let isMovingUp = dy < -0.005   // 往上移动（y减小）
-                
-                if isMovingDown {
-                    ballMovingDown = true
-                } else if isMovingUp {
-                    ballMovingDown = false
-                }
-                
-                if config.debugMode && detectedObjects.first?.boundingBox.centerY == center.y {
-                    log("   📈 球运动方向: \(isMovingDown ? "⬇️ 往下" : (isMovingUp ? "⬆️ 往上" : "➡️ 水平")) (dy=\(String(format: "%.4f", dy)))")
-                }
-            }
-            
-            // 检测交互
-            if let target = self.targetBox {
-                let targetCenter = CGPoint(x: target.midX, y: target.midY)
-                let distance = sqrt(pow(center.x - targetCenter.x, 2) + pow(center.y - targetCenter.y, 2))
-                
-                if distance < config.interactionDistanceThreshold {
-                    self.lastInteractionTime = timestamp
-                    hasInteraction = true
-                    interactionDetails.append("距离检测: \(String(format: "%.3f", distance))")
-                    if config.debugMode {
-                        log("   ⚡ 交互检测: 距离=\(String(format: "%.3f", distance)) < 阈值=\(config.interactionDistanceThreshold)")
-                    }
-                }
-                
-                // 扩展区域检测
-                let expandedRect = CGRect(
-                    x: target.minX - config.expansionFactor,
-                    y: target.minY - config.expansionFactor,
-                    width: target.width + (config.expansionFactor * 2),
-                    height: target.height + (config.expansionFactor * 2)
-                )
-                
-                if expandedRect.contains(center) {
-                    self.lastInteractionTime = timestamp
-                    hasInteraction = true
-                    interactionDetails.append("扩展区域")
-                    if config.debugMode {
-                        log("   📍 对象在扩展区域内")
-                    }
-                }
-            }
-            
-            // 检测上方目标区域
-            if let zone = self.targetZone, zone.contains(center) {
-                objectInTargetZone = true
-                if config.debugMode {
-                    log("   🎯 对象进入上方目标区域: (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y)))")
-                }
-            }
-            
-            // 检测下方目标区域（关键改进）
-            if let belowZone = self.belowTargetZone, belowZone.contains(center) {
-                objectInBelowZone = true
-                if config.debugMode {
-                    log("   🎯 对象进入下方目标区域: (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y)))")
-                }
-            }
-        }
-        
-        // 更新球的位置记录（用于方向追踪）
-        if let pos = currentBallPosition {
-            lastBallPosition = pos
-            lastBallTimestamp = timestamp
-        }
-        
-        // 显示当前状态
-        if config.debugMode {
-            log("   状态: 交互=\(hasInteraction ? "✅" : "❌"), 上方区=\(objectInTargetZone ? "✅" : "❌"), 下方区=\(objectInBelowZone ? "✅" : "❌")")
-            if hasInteraction {
-                log("   交互详情: \(interactionDetails.joined(separator: ", "))")
-            }
-        }
-        
-        // 事件判定（改进：必须同时满足上方区域或下方区域 + 交互 + 球往下移动）
-        // 优先判定下方区域（更准确），如果没有下方检测则使用上方区域（兼容旧逻辑）
-        // 新增：球必须往下移动（过滤从下往上的碰板误检）
-        let inValidZone: Bool
-        if config.requireBelowZone {
-            // 严格模式：必须在下方区域
-            inValidZone = objectInBelowZone
+        // === 阶段 1：检测球进入篮筐口核心区，或轨迹线段穿过篮筐口平面 ===
+        let enteredRimZone = rimEntryZone.contains(center)
+        let crossedRimPlane: Bool
+        if isContinuous, let prev = lastBallPosition {
+            crossedRimPlane = segmentCrossesRimPlane(
+                from: prev,
+                to: center,
+                rimY: rim.midY,
+                minX: rimEntryZone.minX,
+                maxX: rimEntryZone.maxX
+            )
         } else {
-            // 兼容模式：下方或上方区域都可以
-            inValidZone = objectInBelowZone || objectInTargetZone
+            crossedRimPlane = false
         }
         
-        // 添加方向检查：只有球往下移动时才触发进球
-        let validDirection = ballMovingDown || currentBallPosition == nil  // 第一次检测时允许触发
+        // 允许软挑篮/补篮攀升至篮筐平面之上，仅拒绝在篮筐中线下方自下向上擦碰框底
+        let risingIntoUnderside = isContinuous && (lastBallPosition!.y > rim.midY) && (center.y > rim.midY) && (dy < -0.008)
         
-        if config.debugMode && objectInBelowZone && hasInteraction && !ballMovingDown {
-            log("   ⚠️  方向过滤: 球往上移动，不触发进球")
-        }
-        
-        if inValidZone && hasInteraction && validDirection {
-            let timeDiff = timestamp - lastEventTime
+        if (enteredRimZone || crossedRimPlane) && !risingIntoUnderside {
+            if timestamp - lastRimEntryTime > maxPassThroughWindow {
+                minRimEntryNormalizedOffset = currentU
+                highestRimEntryY = center.y
+            } else {
+                minRimEntryNormalizedOffset = min(minRimEntryNormalizedOffset, currentU)
+                highestRimEntryY = min(highestRimEntryY ?? center.y, center.y)
+            }
+            lastRimEntryTime = timestamp
+            lastRimEntryPos = center
+            denseSamplingUntil = max(denseSamplingUntil, timestamp + 1.2)
             if config.debugMode {
-                log("   ⏱️  上次事件间隔: \(String(format: "%.2f", timeDiff))s (冷却: \(config.eventCooldown)s)")
-                if objectInBelowZone {
-                    log("   ✨ 检测到球在下方区域（高置信度进球）")
-                } else if objectInTargetZone {
-                    log("   ⚠️  仅检测到球在上方区域（可能进球）")
-                    if config.requireBelowZone {
-                        log("   ❌ 严格模式：要求球必须在下方区域")
+                log("   🏀 [阶段1] 命中篮筐口核心区 (entered=\(enteredRimZone), crossed=\(crossedRimPlane), minU=\(String(format: "%.2f", minRimEntryNormalizedOffset)))")
+            }
+        } else if (enteredRimZone || crossedRimPlane) && risingIntoUnderside && config.debugMode {
+            log("   ⚠️ 忽略自篮筐下方上弹擦框: lastY=\(String(format: "%.3f", lastBallPosition!.y)) dy=\(String(format: "%+.4f", dy))")
+        }
+        
+        // === 阶段 2：在短时间窗内从篮筐口垂直穿出进入篮网下方区 ===
+        let sinceEntry = timestamp - lastRimEntryTime
+        let inNetZone = netExitZone.contains(center)
+        
+        var goalTriggered = false
+        if inNetZone,
+           let entryPos = lastRimEntryPos,
+           sinceEntry >= 0.02,
+           sinceEntry <= maxPassThroughWindow {
+            
+            let topEntryY = highestRimEntryY ?? entryPos.y
+            let netDropY = center.y - topEntryY
+            let horizontalDrift = abs(center.x - entryPos.x)
+            let stepDropY = max(center.y - entryPos.y, netDropY * 0.5, 1e-4)
+            let driftRatio = horizontalDrift / stepDropY
+            let minRequiredDrop = max(rim.height * params.minDropFactor, params.minDropFloor)
+            let maxAllowedDrift = rim.width * params.maxDriftFactor
+            let minCoreU = min(minRimEntryNormalizedOffset, currentU)
+            
+            let validDrop = netDropY >= minRequiredDrop
+            let validDrift = horizontalDrift <= maxAllowedDrift
+            let validDriftRatio = driftRatio <= params.maxDriftRatio
+            let passedThroughCore = minCoreU <= params.maxCoreU
+            let notMovingUp = !isContinuous || dy >= -0.003
+            
+            if validDrop && validDrift && validDriftRatio && passedThroughCore && notMovingUp {
+                goalTriggered = true
+                if config.debugMode {
+                    log("   ✨ [阶段2] 穿网确认！Δt=\(String(format: "%.2f", sinceEntry))s, Δy=\(String(format: "%.3f", netDropY)), |Δx|=\(String(format: "%.3f", horizontalDrift)), ratio=\(String(format: "%.2f", driftRatio)), coreU=\(String(format: "%.2f", minCoreU))")
+                }
+            } else if config.debugMode {
+                var reasons: [String] = []
+                if !validDrop { reasons.append("Δy=\(String(format: "%.3f", netDropY))<\(String(format: "%.3f", minRequiredDrop))") }
+                if !validDrift { reasons.append("drift=\(String(format: "%.3f", horizontalDrift))>\(String(format: "%.3f", maxAllowedDrift))") }
+                if !validDriftRatio { reasons.append("driftRatio=\(String(format: "%.2f", driftRatio))>\(String(format: "%.2f", params.maxDriftRatio))") }
+                if !passedThroughCore { reasons.append("coreU=\(String(format: "%.2f", minCoreU))>\(String(format: "%.2f", params.maxCoreU))") }
+                if !notMovingUp { reasons.append("movingUp(dy=\(String(format: "%+.4f", dy)))") }
+                log("   ⚠️ 过滤疑似打铁/弹框: \(reasons.joined(separator: ", "))")
+            }
+        } else if inNetZone && config.debugMode {
+            log("   ⚠️ 球在篮网区但未先经过篮筐口核心区 (sinceEntry=\(String(format: "%.2f", sinceEntry))s)，忽略")
+        }
+        
+        // 宽松模式兜底：针对扣篮/篮筐遮挡导致未检出阶段1，但在篮网正下方连续垂直快速穿出
+        if params.enableNetOnlyFallback && !goalTriggered {
+            if currentU <= 0.26 && center.y >= rim.maxY && center.y <= rim.maxY + rim.height * 2.8 && isContinuous && dy >= 0.006 {
+                if netPlungeStreak == 0 {
+                    netPlungeStartY = lastBallPosition!.y
+                    netPlungeStreak = 1
+                } else {
+                    netPlungeStreak += 1
+                }
+                if netPlungeStreak >= 3 && (center.y - netPlungeStartY) >= rim.height * 1.3 {
+                    goalTriggered = true
+                    if config.debugMode {
+                        log("   ✨ [兜底模式] 篮网正下方连续垂直穿出确认 (streak=\(netPlungeStreak), Δy=\(String(format: "%.3f", center.y - netPlungeStartY)))")
                     }
                 }
+            } else {
+                netPlungeStreak = 0
             }
-            
-            // 冷却已经防止重复检测，这里直接触发事件
-            self.lastEventTime = timestamp
+        }
+        
+        // 更新目标球轨迹记录
+        lastBallPosition = center
+        lastBallTimestamp = timestamp
+        
+        if goalTriggered {
+            lastEventTime = timestamp
+            lastRimEntryTime = -10.0
+            lastRimEntryPos = nil
+            highestRimEntryY = nil
+            minRimEntryNormalizedOffset = 1.0
+            netPlungeStreak = 0
             if config.debugMode {
                 log("   🎉 ✅ 进球判定成功！")
             }
@@ -345,5 +431,33 @@ public class AnalysisLogicService {
         }
         
         return nil
+    }
+    
+    // MARK: - 几何与追踪辅助
+    
+    /// 选择最靠近篮筐（或上一帧轨迹位置）的目标球，避免场上多球干扰
+    private func selectPrimaryBall(from balls: [DetectedObject], near rimCenter: CGPoint) -> DetectedObject? {
+        guard balls.count > 1 else { return balls.first }
+        return balls.min { a, b in
+            let distA = hypot(a.boundingBox.centerX - rimCenter.x, a.boundingBox.centerY - rimCenter.y)
+            let distB = hypot(b.boundingBox.centerX - rimCenter.x, b.boundingBox.centerY - rimCenter.y)
+            return distA < distB
+        }
+    }
+    
+    /// 判断连续两帧的球心线段是否自上而下穿过篮筐口水平线段
+    private func segmentCrossesRimPlane(
+        from p1: CGPoint,
+        to p2: CGPoint,
+        rimY: CGFloat,
+        minX: CGFloat,
+        maxX: CGFloat
+    ) -> Bool {
+        guard p1.y <= rimY && p2.y > rimY else { return false }
+        let dy = p2.y - p1.y
+        guard dy > 1e-5 else { return false }
+        let ratio = (rimY - p1.y) / dy
+        let crossX = p1.x + (p2.x - p1.x) * ratio
+        return crossX >= minX && crossX <= maxX
     }
 }

@@ -27,7 +27,8 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     private var eventCount = 0
     private var totalFrames = 0
     private var startTime: Date?
-    
+    private let exportGroup = DispatchGroup()
+
     public var isRunning: Bool {
         runningLock.lock()
         defer { runningLock.unlock() }
@@ -49,7 +50,11 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     ) {
         self.inferenceService = inferenceService
         self.config = config
-        self.logicService = AnalysisLogicService(config: config)
+        self.logicService = AnalysisLogicService(
+            config: config,
+            targetLabels: config.targetLabels,
+            objectLabels: config.objectLabels
+        )
         self.clipService = clipService
         
         // 设置日志回调
@@ -91,14 +96,24 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         notifyLog("   • 调试模式: \(config.debugMode ? "开启" : "关闭")")
         notifyLog(String(repeating: "=", count: 60) + "\n")
         
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        // 若预设了初始校准框，直接切换为仅检测篮球目标；否则校准期仅检测篮筐
+        if let preset = config.initialCalibratedBox, preset.width > 0.005, preset.height > 0.005 {
+            inferenceService.updateLabelFilter(config.objectLabels)
+        } else {
+            inferenceService.updateLabelFilter(config.targetLabels)
+            inferenceService.updateRegionOfInterest(nil)
+        }
+
+        // 使用 .utility 队列：在 Apple 芯片上依然满速利用 NPU/GPU，同时绝不抢占主线程 UI 响应
+        DispatchQueue.global(qos: .utility).async { [weak self] in
             self?.runAnalysisLoop(videoURL: videoURL)
         }
     }
-    
+
     public func stop() {
         setRunningState(false)
         setPausedState(false)
+        clipService?.cancelAll()
         notifyLog("🛑 分析已停止")
     }
     
@@ -133,7 +148,8 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             throw VideoAnalysisError.readerCreationFailed("无法创建读取器或找不到视频轨道")
         }
         
-        let orientation = getOrientation(from: track)
+        let baseOrientation = getOrientation(from: track)
+        let orientation = config.rotate180 ? flip180(baseOrientation) : baseOrientation
         let videoDuration = asset.duration.seconds
         let startTime = config.startTime ?? 0.0
         let endTime = config.endTime ?? videoDuration
@@ -153,107 +169,173 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         )
         reader.timeRange = timeRange
         
+        // 使用 VideoToolbox 硬解原生 NV12 双平面格式 + 零拷贝直通 Vision，省去每帧 YUV->BGRA 色彩转换与内存复制
+        let naturalSize = track.naturalSize
+        let decodeWidth = naturalSize.height > naturalSize.width ? 720 : 1280
+        let decodeHeight = naturalSize.height > naturalSize.width ? 1280 : 720
         let outputSettings: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: 1280,
-            kCVPixelBufferHeightKey as String: 720
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+            kCVPixelBufferWidthKey as String: decodeWidth,
+            kCVPixelBufferHeightKey as String: decodeHeight
         ]
         let readerOutput = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
+        readerOutput.alwaysCopiesSampleData = false
         reader.add(readerOutput)
-        
+
         guard reader.startReading() else {
             throw VideoAnalysisError.readerCreationFailed(reader.error?.localizedDescription ?? "未知错误")
         }
-        
+
+        let swapsAxes = (orientation == .left || orientation == .right || orientation == .leftMirrored || orientation == .rightMirrored)
+        let orientedWidth = CGFloat(swapsAxes ? decodeHeight : decodeWidth)
+        let orientedHeight = CGFloat(swapsAxes ? decodeWidth : decodeHeight)
+        let orientedAspect = max(0.25, orientedWidth / max(1.0, orientedHeight))
+
+        if let presetBox = logicService.lockedRimBox {
+            if config.enableLockedRimROI {
+                inferenceService.updateRegionOfInterest(computeLockedRimROI(for: presetBox, orientedAspect: orientedAspect))
+            }
+            notifyEvent(.calibrated(box: presetBox))
+            notifyLog("🔗 已直接复用上一分片锁定的篮筐坐标，秒进检测状态")
+        }
+
+        let sparseInterval = max(0.0, Double(max(1, config.frameSkip)) / 30.0 - 0.004)
+        let denseInterval: TimeInterval = 1.0 / 32.0
+
         notifyLog("\n🚀 开始逐帧分析...")
-        notifyLog("   • 输出分辨率: 1280x720")
-        notifyLog("   • 跳帧策略: 每\(config.frameSkip)帧处理一次\n")
-        
+        notifyLog("   • 输出格式: \(Int(orientedWidth))x\(Int(orientedHeight)) NV12 零拷贝硬解")
+        notifyLog("   • 自适应采样: 常态 ~\(Int((1.0 / max(sparseInterval, 1.0/30.0)).rounded()))Hz / 篮筐活跃期 ~30Hz\n")
+
         var frameIndex = 0
-        let totalDuration = endTime - startTime
+        var lastInferTimestamp: TimeInterval = -100.0
+        let totalDuration = max(0.001, endTime - startTime)
         var shouldComplete = false
-        
+        var lastRimCheckTime: TimeInterval = startTime
+
         while isRunning && !shouldComplete {
             autoreleasepool {
                 while isPaused && isRunning {
                     Thread.sleep(forTimeInterval: 0.1)
                 }
-                
-                guard isRunning else { 
+
+                guard isRunning else {
                     shouldComplete = true
-                    return 
+                    return
                 }
-                
+
                 guard let sampleBuffer = readerOutput.copyNextSampleBuffer(),
                       let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
                     shouldComplete = true
                     return
                 }
-                
+
                 let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-                
-                // 跳帧策略
-                if logicService.isCalibrated && frameIndex % config.frameSkip != 0 {
+
+                // 基于 PTS 时间戳的自适应采样：兼容 24/30/60/120fps，避免 60fps 素材白耗双倍推理算力
+                let requiredInterval = (!logicService.isCalibrated || logicService.shouldUseDenseSampling)
+                    ? denseInterval
+                    : sparseInterval
+                if timestamp - lastInferTimestamp < requiredInterval && timestamp >= lastInferTimestamp {
                     frameIndex += 1
                     return
                 }
-                
+                lastInferTimestamp = timestamp
+
+                let dueForPeriodicCheck: Bool
+                if logicService.isCalibrated, let interval = config.periodicRecalibrationInterval, interval > 0 {
+                    let waitInterval = logicService.needsFollowupRimCheck ? 2.0 : interval
+                    dueForPeriodicCheck = (timestamp - lastRimCheckTime) >= waitInterval
+                } else {
+                    dueForPeriodicCheck = false
+                }
+
+                if dueForPeriodicCheck {
+                    inferenceService.updateRegionOfInterest(nil)
+                    inferenceService.updateLabelFilter(config.targetLabels.union(config.objectLabels))
+                }
+
                 // 执行推理
                 let objects = inferenceService.performInference(
                     pixelBuffer: pixelBuffer,
                     orientation: orientation
                 )
-                
+
+                if dueForPeriodicCheck {
+                    inferenceService.updateLabelFilter(config.objectLabels)
+                    lastRimCheckTime = timestamp
+                    let prevRim = logicService.lockedRimBox
+                    logicService.checkPeriodicRimRecalibration(objects: objects, timestamp: timestamp)
+                    if let updatedRim = logicService.lockedRimBox {
+                        if config.enableLockedRimROI {
+                            inferenceService.updateRegionOfInterest(computeLockedRimROI(for: updatedRim, orientedAspect: orientedAspect))
+                        }
+                        if prevRim != updatedRim {
+                            notifyEvent(.calibrated(box: updatedRim))
+                        }
+                    }
+                }
+
                 // 每100帧打印一次推理统计
                 if config.debugMode && frameIndex % 100 == 0 && frameIndex > 0 {
                     notifyLog("📊 帧 #\(frameIndex): 检测到 \(objects.count) 个对象")
                 }
-                
+
                 // 处理逻辑
                 if let event = logicService.processFrame(objects: objects, timestamp: timestamp) {
+                    if case .calibrated(let box) = event, config.enableLockedRimROI {
+                        inferenceService.updateRegionOfInterest(computeLockedRimROI(for: box, orientedAspect: orientedAspect))
+                    }
                     handleEvent(event, videoURL: videoURL)
                 }
-                
+
                 // 更新进度
-                if frameIndex % 30 == 0 {
+                if totalFrames % 15 == 0 {
                     let relativeTime = timestamp - startTime
-                    let progress = (relativeTime / totalDuration) * 0.95
-                    notifyProgress(min(progress, 0.95))
+                    let progress = (relativeTime / totalDuration) * 0.96
+                    notifyProgress(min(max(progress, 0), 0.96))
                 }
-                
+
                 frameIndex += 1
                 totalFrames += 1
             }
         }
-        
+
         reader.cancelReading()
-        setRunningState(false)
-        
-        // 立即报告完成，不等待剪辑
+        inferenceService.updateRegionOfInterest(nil)
+
         let duration = Date().timeIntervalSince(self.startTime ?? Date())
         let result = AnalysisResult(
             events: [],
             totalFrames: totalFrames,
             duration: duration
         )
-        
-        notifyProgress(1.0)
-        notifyLog("\n" + String(repeating: "=", count: 60))
-        notifyLog("✅ 视频分析完成")
-        notifyLog("📊 统计信息:")
-        notifyLog("   • 处理帧数: \(totalFrames)")
-        notifyLog("   • 处理时长: \(String(format: "%.2f", duration))秒")
-        notifyLog("   • 平均FPS: \(String(format: "%.2f", result.averageFPS))")
-        notifyLog("   • 检测事件数: \(eventCount)")
-        notifyLog(String(repeating: "=", count: 60) + "\n")
-        notifyCompletion(result)
+
+        if eventCount > 0 && isRunning {
+            notifyProgress(0.98)
+            notifyLog("⏳ 分析完成，正在等待全部进球切片落盘...")
+        }
+
+        // 等待所有后台导出任务落盘后再触发完成回调，彻底消除末尾丢球与批量队列覆盖竞态
+        exportGroup.notify(queue: .main) { [weak self] in
+            guard let self = self else { return }
+            self.setRunningState(false)
+            self.callbacks?.onProgress?(1.0)
+            self.callbacks?.onLog?("\n" + String(repeating: "=", count: 60))
+            self.callbacks?.onLog?("✅ 视频分析完成")
+            self.callbacks?.onLog?("📊 统计信息:")
+            self.callbacks?.onLog?("   • 处理帧数: \(self.totalFrames)")
+            self.callbacks?.onLog?("   • 处理时长: \(String(format: "%.2f", duration))秒")
+            self.callbacks?.onLog?("   • 平均FPS: \(String(format: "%.2f", result.averageFPS))")
+            self.callbacks?.onLog?("   • 检测事件数: \(self.eventCount)")
+            self.callbacks?.onLog?(String(repeating: "=", count: 60) + "\n")
+            self.callbacks?.onCompletion?(result)
+        }
     }
-    
+
     private func handleEvent(_ event: AnalysisEvent, videoURL: URL) {
-        notifyEvent(event)
-        
         switch event {
         case .calibrating(let current, let target):
+            notifyEvent(event)
             if current == 1 {
                 notifyLog("\n🎯 开始校准阶段...")
                 notifyLog("   • 目标样本数: \(target)")
@@ -262,31 +344,53 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 let progress = Double(current) / Double(target) * 100
                 notifyLog("   🟢 校准进度: \(current)/\(target) (\(String(format: "%.0f", progress))%)")
             }
-            
+
         case .calibrated(let box):
+            notifyEvent(event)
+            // 篮筐位置已锁定，后续仅检测篮球，不再检测篮筐
+            inferenceService.updateLabelFilter(config.objectLabels)
             notifyLog("\n✅ 校准完成！")
             notifyLog("   • 目标位置: x=\(String(format: "%.3f", box.origin.x)), y=\(String(format: "%.3f", box.origin.y))")
             notifyLog("   • 目标大小: w=\(String(format: "%.3f", box.size.width)), h=\(String(format: "%.3f", box.size.height))")
-            notifyLog("\n🔍 开始事件检测阶段...\n")
-            
-        case .eventDetected(let timestamp, _):
+            notifyLog("   • 已锁定篮筐位置，后续仅检测篮球\n")
+
+        case .eventDetected(let timestamp, let metadata):
             eventCount += 1
+            let globalIndex = config.startingEventIndex + eventCount
+            var enrichedMetadata = metadata ?? [:]
+            enrichedMetadata["index"] = globalIndex
+            notifyEvent(.eventDetected(timestamp: timestamp, metadata: enrichedMetadata))
             let minutes = Int(timestamp) / 60
             let seconds = Int(timestamp) % 60
-            notifyLog("\n🎯 检测到事件 #\(eventCount)")
+            let currentRimBox = logicService.lockedRimBox
+            notifyLog("\n🎯 检测到事件 #\(globalIndex)")
             notifyLog("   • 时间戳: \(String(format: "%.2f", timestamp))秒 (\(minutes):\(String(format: "%02d", seconds)))")
-            
-            // 触发剪辑
+
+            // 触发剪辑（纳入 exportGroup 生命周期屏障）
             if let clipService = clipService {
                 notifyLog("   ✂️  开始剪辑...")
+                exportGroup.enter()
                 clipService.exportClip(
                     from: videoURL,
                     at: timestamp,
-                    index: eventCount
+                    index: globalIndex
                 ) { [weak self] result in
+                    defer { self?.exportGroup.leave() }
                     switch result {
                     case .success(let clipResult):
-                        self?.notifyClipCreated(clipResult)
+                        let enriched = ClipResult(
+                            url: clipResult.url,
+                            index: clipResult.index,
+                            timestamp: clipResult.timestamp,
+                            duration: clipResult.duration,
+                            fileSize: clipResult.fileSize,
+                            sourceVideoURL: clipResult.sourceVideoURL ?? videoURL,
+                            leadTime: clipResult.leadTime,
+                            trailTime: clipResult.trailTime,
+                            rimBox: currentRimBox,
+                            rotate180: clipResult.rotate180
+                        )
+                        self?.notifyClipCreated(enriched)
                     case .failure(let error):
                         self?.notifyLog("   ❌ 剪辑失败: \(error.localizedDescription)")
                     }
@@ -294,10 +398,29 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             } else {
                 notifyLog("   ℹ️  未配置剪辑服务，跳过剪辑")
             }
-            
+
         case .custom(let name, _):
             notifyLog("📌 自定义事件: \(name)")
         }
+    }
+
+    /// 计算围绕已锁定篮筐的等像素宽高比（1:1 正方形像素区）局部高分 ROI
+    private func computeLockedRimROI(for rimBox: CGRect, orientedAspect: CGFloat) -> CGRect {
+        let rw: CGFloat
+        let rh: CGFloat
+        if orientedAspect >= 1.0 {
+            // 横屏画面（如 16:9）：取 ~92% 高度与对应的正方形像素宽度（~52% 宽度），兼顾高抛弧线与 2 倍局部清晰度
+            rh = min(1.0, max(0.86, rimBox.height * 7.5))
+            rw = min(1.0, max(0.48, rh / orientedAspect))
+        } else {
+            // 竖屏画面（如 9:16）：取 ~92% 宽度与对应的正方形像素高度
+            rw = min(1.0, max(0.86, rimBox.width * 7.5))
+            rh = min(1.0, max(0.48, rw * orientedAspect))
+        }
+        let originX = min(max(0.0, rimBox.midX - rw * 0.5), 1.0 - rw)
+        // 上方预留约 40% 捕获高弧线抛投，下方预留 60% 捕获穿网漏斗与起跳接近区
+        let originY = min(max(0.0, rimBox.midY - rh * 0.40), 1.0 - rh)
+        return CGRect(x: originX, y: originY, width: rw, height: rh)
     }
     
     // MARK: - 辅助方法
@@ -321,6 +444,19 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         if t.a == 1.0 && t.b == 0 && t.c == 0 { return .up }
         if t.a == -1.0 && t.b == 0 && t.c == 0 { return .down }
         return .up
+    }
+    
+    private func flip180(_ orientation: CGImagePropertyOrientation) -> CGImagePropertyOrientation {
+        switch orientation {
+        case .up: return .down
+        case .down: return .up
+        case .left: return .right
+        case .right: return .left
+        case .upMirrored: return .downMirrored
+        case .downMirrored: return .upMirrored
+        case .leftMirrored: return .rightMirrored
+        case .rightMirrored: return .leftMirrored
+        }
     }
     
     // MARK: - 通知方法
