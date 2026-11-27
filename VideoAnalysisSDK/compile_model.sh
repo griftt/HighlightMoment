@@ -4,9 +4,9 @@
 
 set -e
 
-# 模型路径
-MODEL_PACKAGE="best.mlpackage"
-OUTPUT_DIR="."
+# 模型路径（唯一真源在 App 资源目录，避免仓库里存多份副本）
+MODEL_PACKAGE="../HighlightMoment/Resources/best.mlpackage"
+OUTPUT_DIR="./.modelc"   # 编译产物目录，已 gitignore
 
 echo "========================================"
 echo "编译 CoreML 模型"
@@ -28,6 +28,7 @@ echo ""
 echo "🔨 正在编译模型..."
 echo ""
 
+mkdir -p "$OUTPUT_DIR"
 xcrun coremlcompiler compile "$MODEL_PACKAGE" "$OUTPUT_DIR"
 
 # 检查编译结果

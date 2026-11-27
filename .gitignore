@@ -1,9 +1,32 @@
-pack.temp.dmg
-rw.61403.HighlightMoment.dmg
-HighlightMoment/Resources/merge.mp4
-.ball-yolo-git-backup/
+# ---- 构建产物 ----
 build
 build_artifacts
+*.xcarchive
+*.dSYM
+*.dmg
+pack.temp.dmg
+rw.*.dmg
+build.log
+*.log
+
+# ---- 模型编译产物（源模型在 HighlightMoment/Resources/best.mlpackage）----
+VideoAnalysisSDK/.modelc/
+
+# ---- 大文件 / 临时 ----
+HighlightMoment/Resources/merge.mp4
+.ball-yolo-git-backup/
+
+# ---- 系统与工具 ----
+.DS_Store
+**/.DS_Store
+.agents/
+skills-lock.json
+
+# ---- Python ----
+__pycache__/
+*.pyc
+.venv/
+ball-yolo/runs/
 
 # 宣传图原始截图（体积大，只保留导出的成品图）
 design-demos/promo/assets/

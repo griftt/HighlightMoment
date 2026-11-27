@@ -8,7 +8,8 @@ set -e
 
 # 固定路径
 VIDEO_PATH="/Users/grifftwu/Desktop/历史篮球/20260304/333.MP4"
-MODEL_PATH="best.mlmodelc"
+# 模型直接用 App 资源目录里的那一份（唯一真源），支持 .mlpackage
+MODEL_PATH="../HighlightMoment/Resources/best.mlpackage"
 OUTPUT_DIR="${1:-$HOME/Desktop/BasketballClips}"
 
 echo "========================================"
