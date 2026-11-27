@@ -123,5 +123,6 @@ Issue 和 PR 都欢迎。如果识别不准，附上机位截图和大致场景�
 
 ## License
 
-**尚未指定开源协议。** 在你补充之前，默认保留所有权利（可以看代码，但不能直接商用或分发）。
-建议补一个 [MIT](https://choosealicense.com/licenses/mit/) 或 [Apache-2.0](https://choosealicense.com/licenses/apache-2.0/)。
+[MIT](LICENSE) © 2026 griftt
+
+可以自由使用、修改、商用和分发，保留版权声明即可。
