@@ -85,6 +85,13 @@ public struct VideoAnalysisConfig {
     public var initialCalibratedBox: CGRect?
 
     /// 锁定篮筐后是否自动开启局部高分辨率 ROI 裁剪推理
+    ///
+    /// 默认关闭。实测（DJI 1080p 底线机位、篮筐贴画面上沿）：
+    /// - 开启后 ROI 裁到 ~0.48 画面宽，等效放大 ~2 倍，球穿网瞬间模型直接漏检，
+    ///   阶段2「穿网确认」拿不到球，进球被漏掉；
+    /// - 而且并未更快（85.6 fps vs 94.7 fps），因为模型输入固定 640×640，
+    ///   Vision 仍需做一次裁剪+缩放。
+    /// 若确需开启，请确认 `computeLockedRimROI` 的最小宽度 ≥ 0.70。
     public var enableLockedRimROI: Bool
 
     /// 导出切片起始序号偏移（多段连续分片归并同一场次时，避免文件名序号冲突）
@@ -132,7 +139,7 @@ public struct VideoAnalysisConfig {
         periodicRecalibrationInterval: TimeInterval? = 60.0,
         rotate180: Bool = false,
         initialCalibratedBox: CGRect? = nil,
-        enableLockedRimROI: Bool = true,
+        enableLockedRimROI: Bool = false,
         startingEventIndex: Int = 0
     ) {
         self.inferenceConfig = inferenceConfig

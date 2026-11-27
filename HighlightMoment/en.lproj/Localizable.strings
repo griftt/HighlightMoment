@@ -108,7 +108,7 @@
 // Settings - About & Actions
 "settings_reset" = "Reset to Defaults";
 "settings_app_title" = "HighlightMoment AI";
-"settings_version" = "Version 1.0.0";
+"settings_version" = "Version %@";
 "settings_app_desc" = "AI-powered basketball goal detection and automatic highlight clipping studio.";
 "settings_output_dir" = "Export Folder";
 "settings_output_dir_choose" = "Choose Folder";
@@ -253,3 +253,13 @@
 "import_ready_subtitle" = "%d video(s) · analyzing the ranges you set";
 "import_ready_subtitle_merged" = "%d video(s) · merged as one game";
 "import_rim_none_warning" = "No hoop marked yet — will fall back to auto-detection";
+
+// Sidebar version & updates
+"update_pill_downloaded" = "Downloaded";
+"update_tip_available" = "Version %@ is available — click to download";
+"update_tip_downloading" = "Downloading update…";
+"update_tip_downloading_pct" = "Downloading update %d%%";
+"update_tip_downloaded" = "Installer saved to Downloads — click to open";
+"update_tip_checking" = "Checking for updates…";
+"update_tip_failed" = "Update check failed — click to retry";
+"update_tip_up_to_date" = "You're on the latest version (v%@) — click to check again";

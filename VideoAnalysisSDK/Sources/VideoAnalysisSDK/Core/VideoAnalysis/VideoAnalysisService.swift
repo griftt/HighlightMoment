@@ -408,14 +408,17 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     private func computeLockedRimROI(for rimBox: CGRect, orientedAspect: CGFloat) -> CGRect {
         let rw: CGFloat
         let rh: CGFloat
+        // 宽度下限 0.70：裁得再窄（如 0.48 ≈ 2 倍放大）会让模型在球穿网那一瞬间漏检，
+        // 阶段2 拿不到球 → 整次进球丢失。0.70 实测可连续命中，0.48 完全丢失。
+        let minROISpan: CGFloat = 0.70
         if orientedAspect >= 1.0 {
-            // 横屏画面（如 16:9）：取 ~92% 高度与对应的正方形像素宽度（~52% 宽度），兼顾高抛弧线与 2 倍局部清晰度
+            // 横屏画面（如 16:9）：取 ~92% 高度与对应的正方形像素宽度，兼顾高抛弧线与局部清晰度
             rh = min(1.0, max(0.86, rimBox.height * 7.5))
-            rw = min(1.0, max(0.48, rh / orientedAspect))
+            rw = min(1.0, max(minROISpan, rh / orientedAspect))
         } else {
             // 竖屏画面（如 9:16）：取 ~92% 宽度与对应的正方形像素高度
             rw = min(1.0, max(0.86, rimBox.width * 7.5))
-            rh = min(1.0, max(0.48, rw * orientedAspect))
+            rh = min(1.0, max(minROISpan, rw * orientedAspect))
         }
         let originX = min(max(0.0, rimBox.midX - rw * 0.5), 1.0 - rw)
         // 上方预留约 40% 捕获高弧线抛投，下方预留 60% 捕获穿网漏斗与起跳接近区

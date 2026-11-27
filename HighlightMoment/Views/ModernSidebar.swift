@@ -38,7 +38,12 @@ struct ModernSidebar: View {
             }
             .padding(.horizontal, 12)
             
-            Spacer()
+            Spacer(minLength: 12)
+
+            // 左下角：版本号 / 更新入口
+            SidebarUpdateBadge()
+                .padding(.horizontal, 16)
+                .padding(.bottom, 14)
         }
     }
 }
