@@ -307,6 +307,19 @@ func drawText(rect: CGRect) {
         y: 30
     )
     hintText.draw(at: hintPoint, withAttributes: hintAttributes)
+
+    // 首次打开提示 - 底部第二行
+    let gatekeeperText = "首次打开若提示「无法验证开发者」：系统设置 → 隐私与安全性 → 仍要打开"
+    let gatekeeperAttributes: [NSAttributedString.Key: Any] = [
+        .font: NSFont.systemFont(ofSize: 10, weight: .regular),
+        .foregroundColor: Colors.brandOrange.withAlphaComponent(0.55)
+    ]
+    let gatekeeperSize = gatekeeperText.size(withAttributes: gatekeeperAttributes)
+    let gatekeeperPoint = NSPoint(
+        x: (rect.width - gatekeeperSize.width) / 2,
+        y: 50
+    )
+    gatekeeperText.draw(at: gatekeeperPoint, withAttributes: gatekeeperAttributes)
 }
 
 // MARK: - 绘制底部装饰线

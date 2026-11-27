@@ -8,6 +8,26 @@
 
 ---
 
+## 下载安装
+
+**[⬇️ 下载 v0.0.1 Beta](https://github.com/griftt/HighlightMoment/releases/tag/v0.0.1-beta)** · macOS 15.0+ · Intel / Apple Silicon 通用
+
+打开 DMG，把 `HighlightMoment` 拖到 `Applications` 文件夹即可。
+
+> **首次打开被系统拦住？** 这个项目没有付费 Apple 开发者账号，安装包未做公证，macOS 会提示「无法验证开发者」。
+> 任选一种方式放行：
+>
+> - 打开 **系统设置 → 隐私与安全性**，页面底部点 **「仍要打开」**
+> - 或在终端执行一次：
+>
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/HighlightMoment.app
+> ```
+
+不想下载编译好的包，也可以从源码运行，见下面的 [快速开始](#快速开始)。
+
+---
+
 ## 它解决什么问题
 
 打完一场球，群里都在等集锦。1 小时的录像要剪出十几个进球，得从头拖到尾，剪完天都亮了。
