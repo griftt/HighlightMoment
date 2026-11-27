@@ -3,13 +3,15 @@ import os
 import glob
 
 # ==================== 配置区域 ====================
+# 可直接改下面的默认值，也可用环境变量覆盖（不修改脚本即可运行）：
+#   HM_VIDEO / HM_OUTPUT_DIR / HM_VIDEO_FOLDER / HM_MULTI_OUTPUT_DIR
 # 单视频模式
-VIDEO_PATH = "/Users/grifftwu/Desktop/历史篮球/1112/1112.mov" 
-OUTPUT_DIR = "/Users/grifftwu/Desktop/历史篮球/1112/manual_dataset"
+VIDEO_PATH = os.environ.get("HM_VIDEO", "/Users/grifftwu/Desktop/历史篮球/1112/1112.mov")
+OUTPUT_DIR = os.environ.get("HM_OUTPUT_DIR", "/Users/grifftwu/Desktop/历史篮球/1112/manual_dataset")
 
 # 多视频模式（新增）
-VIDEO_FOLDER = "/Users/grifftwu/Desktop/历史篮球/1126"  # 包含多个视频的文件夹
-MULTI_OUTPUT_DIR = "/Users/grifftwu/Desktop/历史篮球/1126/multi_dataset"  # 多视频截图输出目录
+VIDEO_FOLDER = os.environ.get("HM_VIDEO_FOLDER", "/Users/grifftwu/Desktop/历史篮球/1126")  # 包含多个视频的文件夹
+MULTI_OUTPUT_DIR = os.environ.get("HM_MULTI_OUTPUT_DIR", "/Users/grifftwu/Desktop/历史篮球/1126/multi_dataset")  # 多视频截图输出目录
 # ================================================
 
 # 全局变量，用于回调函数

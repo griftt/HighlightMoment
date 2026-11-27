@@ -11,8 +11,8 @@ from pathlib import Path
 
 # ==================== 配置区域 ====================
 
-# 数据集路径
-DATASET_DIR = "/Users/grifftwu/Desktop/历史篮球/20260111bak2"
+# 数据集路径（可用环境变量 HM_DATASET_DIR 覆盖）
+DATASET_DIR = os.environ.get("HM_DATASET_DIR", "/Users/grifftwu/Desktop/历史篮球/20260111bak2")
 IMAGES_DIR = os.path.join(DATASET_DIR, "images/train")
 LABELS_DIR = os.path.join(DATASET_DIR, "labels/train")
 

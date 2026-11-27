@@ -399,22 +399,22 @@ final class VideoAnalysisSDKTests: XCTestCase {
     private func createTestVideoURL() -> URL {
         // 方法1: 使用项目中的测试视频
         #if SWIFT_PACKAGE
-        print("🔍 尝试从 Bundle.module 加载视频...")
+        print("🔍 尝试从 Bundle 加载视频...")
         
         // 尝试小写扩展名
-        if let bundleURL = Bundle.module.url(forResource: "test_basketball", withExtension: "mp4") {
+        if let bundleURL = Bundle(for: VideoAnalysisSDKTests.self).url(forResource: "test_basketball", withExtension: "mp4") {
             print("✅ 找到视频: \(bundleURL.path)")
             return bundleURL
         }
         
         // 尝试大写扩展名
-        if let bundleURL = Bundle.module.url(forResource: "test_basketball", withExtension: "MP4") {
+        if let bundleURL = Bundle(for: VideoAnalysisSDKTests.self).url(forResource: "test_basketball", withExtension: "MP4") {
             print("✅ 找到视频: \(bundleURL.path)")
             return bundleURL
         }
         
         // 尝试在 Resources 子目录中查找
-        if let resourcesURL = Bundle.module.resourceURL?.appendingPathComponent("Resources") {
+        if let resourcesURL = Bundle(for: VideoAnalysisSDKTests.self).resourceURL?.appendingPathComponent("Resources") {
             print("📂 检查 Resources 子目录: \(resourcesURL.path)")
             
             let mp4URL = resourcesURL.appendingPathComponent("test_basketball.mp4")
@@ -437,14 +437,14 @@ final class VideoAnalysisSDKTests: XCTestCase {
         }
         
         // 列出主 Resources 目录的内容
-        if let resourcesURL = Bundle.module.resourceURL {
+        if let resourcesURL = Bundle(for: VideoAnalysisSDKTests.self).resourceURL {
             print("📂 主 Resources 目录: \(resourcesURL.path)")
             if let contents = try? FileManager.default.contentsOfDirectory(atPath: resourcesURL.path) {
                 print("📋 主目录内容: \(contents)")
             }
         }
         
-        print("⚠️ Bundle.module 中未找到视频")
+        print("⚠️ Bundle 中未找到视频")
         #endif
         
         // 方法2: 使用临时目录中的测试视频
@@ -476,7 +476,7 @@ final class VideoAnalysisSDKTests: XCTestCase {
         // 尝试从Bundle加载模型
         #if SWIFT_PACKAGE
         // 尝试在 Resources 子目录中查找 best.mlpackage
-        if let resourcesURL = Bundle.module.resourceURL?.appendingPathComponent("Resources") {
+        if let resourcesURL = Bundle(for: VideoAnalysisSDKTests.self).resourceURL?.appendingPathComponent("Resources") {
             let mlpackageURL = resourcesURL.appendingPathComponent("best.mlpackage")
             
             if FileManager.default.fileExists(atPath: mlpackageURL.path) {
@@ -496,7 +496,7 @@ final class VideoAnalysisSDKTests: XCTestCase {
         }
         
         // 尝试加载 best.mlpackage（直接从 Bundle）
-        if let modelURL = Bundle.module.url(forResource: "best", withExtension: "mlpackage") {
+        if let modelURL = Bundle(for: VideoAnalysisSDKTests.self).url(forResource: "best", withExtension: "mlpackage") {
             print("📦 找到模型: \(modelURL.path)")
             print("🔨 正在编译模型...")
             
@@ -512,13 +512,13 @@ final class VideoAnalysisSDKTests: XCTestCase {
         }
         
         // 尝试加载已编译的 best.mlmodelc
-        if let modelURL = Bundle.module.url(forResource: "best", withExtension: "mlmodelc") {
+        if let modelURL = Bundle(for: VideoAnalysisSDKTests.self).url(forResource: "best", withExtension: "mlmodelc") {
             print("📦 找到已编译模型: \(modelURL.path)")
             return try MLModel(contentsOf: modelURL)
         }
         
         // 尝试在 Resources 子目录中查找 best.mlmodelc
-        if let resourcesURL = Bundle.module.resourceURL?.appendingPathComponent("Resources") {
+        if let resourcesURL = Bundle(for: VideoAnalysisSDKTests.self).resourceURL?.appendingPathComponent("Resources") {
             let mlmodelcURL = resourcesURL.appendingPathComponent("best.mlmodelc")
             
             if FileManager.default.fileExists(atPath: mlmodelcURL.path) {
@@ -528,7 +528,7 @@ final class VideoAnalysisSDKTests: XCTestCase {
         }
         
         // 列出 Resources 目录内容以便调试
-        if let resourcesURL = Bundle.module.resourceURL?.appendingPathComponent("Resources") {
+        if let resourcesURL = Bundle(for: VideoAnalysisSDKTests.self).resourceURL?.appendingPathComponent("Resources") {
             print("📂 Resources 目录: \(resourcesURL.path)")
             if let contents = try? FileManager.default.contentsOfDirectory(atPath: resourcesURL.path) {
                 print("📋 目录内容: \(contents)")

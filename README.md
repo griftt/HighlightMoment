@@ -4,6 +4,8 @@
 
 **免费开源 · 全程本地运行 · 视频不上传**
 
+[![CI](https://github.com/griftt/HighlightMoment/actions/workflows/ci.yml/badge.svg)](https://github.com/griftt/HighlightMoment/actions/workflows/ci.yml)
+
 ![四步出片](design-demos/promo/flow.png)
 
 ---
@@ -340,7 +342,7 @@ docs/                     设计与配置文档
 - ✅ 检测链路完整：锁筐 → 判定 → 切片 → 合成
 - ⚠️ 仅支持 macOS，Windows 版本尚未开始
 - ⚠️ 依赖固定机位，手持跟拍效果会明显下降
-- ⚠️ 暂无 CI，构建需本地执行
+- ✅ GitHub Actions 自动构建 + SDK 单元测试
 
 ## 贡献
 

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-app:
+    name: Build macOS app
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build
+        run: |
+          xcodebuild build \
+            -project HighlightMoment.xcodeproj \
+            -scheme HighlightMoment \
+            -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO
+
+  test-sdk:
+    name: Build & test VideoAnalysisSDK
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Swift version
+        run: swift --version
+
+      - name: Test
+        working-directory: VideoAnalysisSDK
+        run: swift test

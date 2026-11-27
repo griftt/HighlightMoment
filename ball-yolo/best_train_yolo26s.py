@@ -10,7 +10,8 @@ import torch
 from ultralytics import YOLO
 
 # ---------------- 1. 路径配置 ----------------
-DATASET_DIR = "/Users/grifftwu/Desktop/历史篮球/20260111/"
+# 可用环境变量覆盖：HM_DATASET_DIR / HM_BASE_MODEL
+DATASET_DIR = os.environ.get("HM_DATASET_DIR", "/Users/grifftwu/Desktop/历史篮球/20260111/")
 TRAIN_IMAGES = os.path.join(DATASET_DIR, "images/train")
 VAL_IMAGES = os.path.join(DATASET_DIR, "images/val")
 DATA_YAML = os.path.join(DATASET_DIR, "basketball_hd_dataset.yaml")
@@ -61,7 +62,7 @@ with open(DATA_YAML, "w") as f:
 # 建议先用 Medium 模型，Large 模型在 18GB 内存上加载高清图风险较大
 
 # 这样模型不用从零学起，只需要“适应新环境”
-MODEL_NAME = "runs/yolo26s/best.pt" 
+MODEL_NAME = os.environ.get("HM_BASE_MODEL", "runs/yolo26s/best.pt")
 
 # MODEL_NAME = "yolo26s.pt"
 try:

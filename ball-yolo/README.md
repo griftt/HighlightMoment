@@ -65,7 +65,7 @@ brew install ffmpeg        # 裁剪/合并片段需要
 
 ## 这个目录的现实情况
 
-- 脚本里大量写死 `/Users/grifftwu/Desktop/...` 绝对路径，**运行前先改脚本顶部配置**。
+- 脚本里默认写死了 `/Users/grifftwu/Desktop/...` 绝对路径，但**支持环境变量覆盖**（`HM_VIDEO`、`HM_DATASET_DIR`、`HM_PT_MODEL` 等，见[训练指南](训练指南.md#环境变量速查)），不改脚本也能跑。
 - 脚本按版本迭代命名（`best7.0.py`），不是稳定 API。
 - `runs/` 是输出目录，体积大，不是核心源码。
 

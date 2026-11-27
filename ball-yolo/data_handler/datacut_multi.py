@@ -3,8 +3,9 @@ import os
 import glob
 
 # ==================== 配置区域 ====================
-VIDEO_FOLDER = "/Users/grifftwu/ball"  # 视频文件夹路径
-OUTPUT_DIR = "/Users/grifftwu/Desktop/历史篮球/multi/ball"
+# 可用环境变量覆盖：HM_VIDEO_FOLDER / HM_OUTPUT_DIR
+VIDEO_FOLDER = os.environ.get("HM_VIDEO_FOLDER", "/Users/grifftwu/ball")  # 视频文件夹路径
+OUTPUT_DIR = os.environ.get("HM_OUTPUT_DIR", "/Users/grifftwu/Desktop/历史篮球/multi/ball")
 VIDEO_EXTENSIONS = ["*.mp4", "*.mov", "*.avi", "*.MP4", "*.MOV"]  # 支持的视频格式
 # ================================================
 

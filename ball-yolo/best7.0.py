@@ -15,17 +15,23 @@ import psutil
 # ==================== ⚙️ 核心配置区域 ====================
 
 # 1. 📂 视频任务列表
-VIDEO_TASKS = [
-    # {"path": "/Users/grifftwu/Desktop/历史篮球/1126/111.mp4", "start": 25.25},
-    # {"path": "/Users/grifftwu/Desktop/历史篮球/1126/222.mp4", "start": 27.97},
-    # {"path": "/Users/grifftwu/Desktop/历史篮球/1126/333.mp4", "start": 9.51},
-    # {"path": "/Users/grifftwu/Desktop/历史篮球/1126/444.mp4", "start": 0.5},
-    {"path": "/Users/grifftwu/Desktop/历史篮球/20260304/111.mp4", "start": 0},
-]
+# 可用环境变量覆盖：HM_VIDEO（单个视频，从 0 秒开始）/ HM_OUTPUT_DIR / HM_MODEL
+_env_video = os.environ.get("HM_VIDEO")
+VIDEO_TASKS = (
+    [{"path": _env_video, "start": 0}]
+    if _env_video
+    else [
+        # {"path": "/Users/grifftwu/Desktop/历史篮球/1126/111.mp4", "start": 25.25},
+        # {"path": "/Users/grifftwu/Desktop/历史篮球/1126/222.mp4", "start": 27.97},
+        # {"path": "/Users/grifftwu/Desktop/历史篮球/1126/333.mp4", "start": 9.51},
+        # {"path": "/Users/grifftwu/Desktop/历史篮球/1126/444.mp4", "start": 0.5},
+        {"path": "/Users/grifftwu/Desktop/历史篮球/20260304/111.mp4", "start": 0},
+    ]
+)
 
 # 2. ⏱️ 全局配置
-MAX_PROCESS_MINUTES = 60     
-OUTPUT_DIR = "./outputs/auto_clips_20260304"
+MAX_PROCESS_MINUTES = 60
+OUTPUT_DIR = os.environ.get("HM_OUTPUT_DIR", "./outputs/auto_clips_20260304")
 
 # 3. ⚙️ 性能优化配置
 INFERENCE_SIZE = 640        
@@ -48,7 +54,7 @@ SHOT_COOLDOWN = 3.0          # 防止重复检测冷却时间
 
 # 6. 🤖 模型路径
 # MODEL_PATH = "runs/detect/runs/train/yolo26s_640_train_hd_person/weights/best.pt"
-MODEL_PATH = "runs/yolo26s/best.pt"
+MODEL_PATH = os.environ.get("HM_MODEL", "runs/yolo26s/best.pt")
 
 # ==================== 🛡️ 散热保护配置 ====================
 ENABLE_HEAT_PROTECTION = False  

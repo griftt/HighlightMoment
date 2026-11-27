@@ -6,18 +6,24 @@ import subprocess
 
 # 1. 📂 输入文件夹列表 (支持多个，按顺序合并)
 # 格式：[ "文件夹A", "文件夹B", "文件夹C" ]
-INPUT_FOLDERS = [
-    # "./outputs/auto_mps_clips_1126_rotated1",
-    # "./outputs/auto_mps_clips_batch_01",  # 举例：第二个文件夹
-    #  "/Users/grifftwu/Documents/HighlightClips/04", 
-    #  "/Users/grifftwu/Documents/HighlightClips/03", 
-     "/Users/grifftwu/Documents/HighlightClips/02", 
-     "/Users/grifftwu/Documents/HighlightClips/01", 
-    # "outputs" 
-]
+# 可用环境变量覆盖：HM_CLIP_FOLDERS（用英文逗号分隔多个文件夹）/ HM_OUTPUT_FILE
+_env_folders = os.environ.get("HM_CLIP_FOLDERS")
+INPUT_FOLDERS = (
+    [f.strip() for f in _env_folders.split(",") if f.strip()]
+    if _env_folders
+    else [
+        # "./outputs/auto_mps_clips_1126_rotated1",
+        # "./outputs/auto_mps_clips_batch_01",  # 举例：第二个文件夹
+        #  "/Users/grifftwu/Documents/HighlightClips/04",
+        #  "/Users/grifftwu/Documents/HighlightClips/03",
+         "/Users/grifftwu/Documents/HighlightClips/02",
+         "/Users/grifftwu/Documents/HighlightClips/01",
+        # "outputs"
+    ]
+)
 
 # 2. 💾 输出文件
-OUTPUT_FILE = "./runs/output/032501.mp4"
+OUTPUT_FILE = os.environ.get("HM_OUTPUT_FILE", "./runs/output/032501.mp4")
 
 # 3. 🎬 输出分辨率设置
 # 可选值: "original" (原始画质), "1080p" (1920x1080), "2k" (2560x1440)
