@@ -1,182 +1,127 @@
 # HighlightMoment
 
-HighlightMoment 是一个篮球视频精彩集锦检测项目，当前仓库主要由三部分组成：
+> 把一整场篮球录像丢进去，自动剪出所有进球。
 
-- `HighlightMoment/`：SwiftUI macOS 应用
-- `VideoAnalysisSDK/`：应用依赖的本地 Swift Package
-- `ball-yolo/`：YOLO 训练、检测实验、CoreML 导出用的 Python 工作区
+一个**全程本地运行**的 macOS 应用：AI 自己找篮筐、自己判断进没进，把进球切成片段，再一键合成集锦。
 
-如果你只想先知道最短路径：
+**免费 · 开源 · 视频不上传**
 
-- 模型训练和实验在 `ball-yolo/`
-- 可复用的视频分析逻辑在 `VideoAnalysisSDK/`
-- 最终桌面应用从 `HighlightMoment.xcodeproj` 运行
+![HighlightMoment 封面](design-demos/promo/card-1.png)
 
-## 项目能做什么
+---
 
-这个项目的目标是分析篮球视频，检测进球事件，并自动生成精彩片段。
+## 它解决什么问题
 
-当前能力包括：
+打完一场球，群里都在等集锦。1 小时的录像要剪出十几个进球，得从头拖到尾，剪完天都亮了。
 
-- 从录制视频中检测篮球和篮筐相关事件
-- 在本地 SDK 中执行投篮 / 进球判定逻辑
-- 根据检测结果裁剪精彩片段
-- 提供 macOS 应用进行交互式分析
-- 保留独立的 YOLO 实验工作区用于训练和迭代模型
+这个工具把这步省掉：
+
+1. 把整场录像拖进去
+2. 等它自己跑完（1 小时素材约 15 分钟）
+3. 删掉不要的片段，点一下合成
+
+不用打点、不用标时间、不用对着时间线找球。
+
+## 能做什么
+
+- **自动锁筐**：开局 30 帧内锁定篮筐位置，之后只追踪篮球穿框轨迹
+- **双阶段判定**：球进框 + 穿网才算进，砸铁弹飞、筐底顶网、远处干扰球都会被过滤
+- **自动切片**：每个进球按「前 4 秒 / 后 2 秒」切出，可调
+- **样片筛选**：左侧播放器 + 右侧缩略图网格，`←` `→` 切球，废片一键删
+- **一键合成**：横屏原画，或 9:16 竖屏（直接发抖音/小红书）
+- **参数可调**：严格 / 均衡 / 宽松三档判定，剪辑时长、导出目录都能改
+- **中英双语**，自动跟随系统
+
+## 拍摄要求（很重要）
+
+识别效果高度依赖机位，**不满足这两条基本用不了**：
+
+1. 相机**固定在篮下立柱**上，不要手持、不要晃
+2. **篮筐必须完整拍进画面**，顶部居中最好
+
+推荐用大疆 Action 这类超广角运动相机磁吸/绑在立柱上。App 里有内置的机位指南可以对照。
+
+![怎么拍](design-demos/promo/card-2.png)
+
+## 实测数据
+
+| 素材时长 | 处理耗时 | 速度 | 帧率 |
+|---|---|---|---|
+| 19 分钟 | 258.8 秒 | **4.4× 实时** | 86–134 FPS |
+
+按这个比例，**1 小时整场大约 15 分钟**跑完（M 系列芯片，1280×720 推理）。
+
+## 使用流程
+
+导入 → 自动分析 → 样片筛选 → 合成导出。
+
+![样片筛选](design-demos/promo/card-3.png)
+
+所有参数在设置里改，不用改代码：
+
+![参数设置](design-demos/promo/card-4.png)
 
 ## 快速开始
 
-### 1. 打开项目
+**环境要求**
+
+- macOS 15.0 及以上
+- Xcode 16 及以上
+- Apple Silicon 实测可用（Intel 未验证）
+
+**构建**
 
 ```bash
+git clone https://github.com/griftt/HighlightMoment.git
+cd HighlightMoment
 open HighlightMoment.xcodeproj
 ```
 
-### 2. 从 Xcode 运行
-
-选择 `HighlightMoment` scheme，运行 macOS 目标。
-
-命令行构建示例：
+选择 `HighlightMoment` scheme，运行即可。命令行构建：
 
 ```bash
 xcodebuild build -project HighlightMoment.xcodeproj -scheme HighlightMoment -destination 'platform=macOS'
 ```
 
-### 3. 使用应用
+## 项目结构
 
-基本流程：
+```
+HighlightMoment/          SwiftUI macOS 应用
+VideoAnalysisSDK/         视频分析与切片（本地 Swift Package）
+ball-yolo/                YOLO 训练 / CoreML 导出 / 检测实验
+design-demos/promo/       宣传图素材与 HTML 源文件
+docs/                     设计与配置文档
+```
 
-1. 选择一个篮球视频
-2. 开始分析
-3. 等待校准和事件检测完成
-4. 查看生成的剪辑结果
+三者的分工：
 
-运行和测试细节见 [运行和测试指南.md](/Users/grifftwu/IdeaProjects/HighlightMoment/运行和测试指南.md)。
+- 想改 **UI / 产品行为** → `HighlightMoment/`
+- 想改 **检测逻辑 / 切片** → `VideoAnalysisSDK/`
+- 想改 **模型本身** → `ball-yolo/`
 
-## 仓库结构
+## 文档
 
-### 应用层
-
-- [HighlightMoment](/Users/grifftwu/IdeaProjects/HighlightMoment/HighlightMoment)
-  SwiftUI 应用源码
-- [HighlightMoment.xcodeproj](/Users/grifftwu/IdeaProjects/HighlightMoment/HighlightMoment.xcodeproj)
-  Xcode 工程
-- [HighlightMomentTests](/Users/grifftwu/IdeaProjects/HighlightMoment/HighlightMomentTests)
-  单元测试
-- [HighlightMomentUITests](/Users/grifftwu/IdeaProjects/HighlightMoment/HighlightMomentUITests)
-  UI 测试
-
-### 本地 SDK
-
-- [VideoAnalysisSDK](/Users/grifftwu/IdeaProjects/HighlightMoment/VideoAnalysisSDK)
-  应用依赖的本地 Swift Package
-
-这个 SDK 已经 vendored 进当前仓库，并通过仓库内本地路径接入 Xcode 工程，不再依赖仓库外的同级目录。
-
-### 模型 / 实验工作区
-
-- [ball-yolo](/Users/grifftwu/IdeaProjects/HighlightMoment/ball-yolo)
-  Python 工作区，用于 YOLO 训练、数据集准备、CoreML 导出、进球检测实验和剪辑实验
-
-### 辅助文档与脚本
-
-- [CODING_STANDARDS.md](/Users/grifftwu/IdeaProjects/HighlightMoment/CODING_STANDARDS.md)
-- [DISTRIBUTION_GUIDE.md](/Users/grifftwu/IdeaProjects/HighlightMoment/DISTRIBUTION_GUIDE.md)
-- [打包指南.md](/Users/grifftwu/IdeaProjects/HighlightMoment/打包指南.md)
-- [权限配置指南.md](/Users/grifftwu/IdeaProjects/HighlightMoment/权限配置指南.md)
-- [scripts](/Users/grifftwu/IdeaProjects/HighlightMoment/scripts)
-
-### 历史 / 辅助目录
-
-- [highlight_moment_flutter](/Users/grifftwu/IdeaProjects/HighlightMoment/highlight_moment_flutter)
-  早期 Flutter 侧工作，不是当前主应用路径
-- [build_artifacts](/Users/grifftwu/IdeaProjects/HighlightMoment/build_artifacts)
-  构建产物和打包输出
-
-## 三部分怎么协作
-
-### `ball-yolo`
-
-适合做这些事：
-
-- 采集和校验训练数据
-- 训练 YOLO 模型
-- 导出 CoreML 模型
-- 在 Python 侧验证检测逻辑，再决定是否集成进应用
-
-如果你要提升模型效果，或者调整检测策略，先看这里。
-
-### `VideoAnalysisSDK`
-
-适合做这些事：
-
-- 修改可复用的视频分析逻辑
-- 修改应用和 SDK 共用的配置模型
-- 更新应用实际链接的本地分析包
-
-应用通过本地 Swift Package 直接依赖这个目录。
-
-### `HighlightMoment`
-
-适合做这些事：
-
-- 修改 UI
-- 修改应用层编排逻辑
-- 修改设置、剪辑管理、结果展示等产品行为
-
-这是桌面产品本体。
-
-## 常见工作流
-
-### 运行应用
-
-1. 打开 `HighlightMoment.xcodeproj`
-2. 选择 `HighlightMoment` scheme
-3. 运行 macOS 应用
-
-### 修改 SDK 行为
-
-1. 编辑 `VideoAnalysisSDK/` 下的文件
-2. 重新构建 Xcode 工程
-3. 应用会直接使用仓库内的本地 SDK
-
-### 重训模型或检查模型效果
-
-1. 进入 `ball-yolo/`
-2. 先看 [ball-yolo/README.md](/Users/grifftwu/IdeaProjects/HighlightMoment/ball-yolo/README.md)
-3. 使用里面的训练、导出、检测脚本
-
-### 打包或分发应用
-
-优先看：
-
-- [DISTRIBUTION_GUIDE.md](/Users/grifftwu/IdeaProjects/HighlightMoment/DISTRIBUTION_GUIDE.md)
-- [打包指南.md](/Users/grifftwu/IdeaProjects/HighlightMoment/打包指南.md)
-
-## 环境说明
-
-- 当前最稳定、最常用的是 macOS 构建路径
-- `ball-yolo/` 里的部分 Python 脚本仍然带有本机绝对路径，属于工作站式脚本，不是完全通用脚本
-- Python 侧裁剪视频依赖 `ffmpeg`
-- 大模型和实验输出主要集中在 `ball-yolo/runs/`
-
-## 从哪里开始看
-
-如果你第一次接触这个仓库：
-
-1. 先看这个 README
-2. 从 Xcode 跑起应用
-3. 看 [运行和测试指南.md](/Users/grifftwu/IdeaProjects/HighlightMoment/运行和测试指南.md)
-4. 如果需要理解模型侧，再看 [ball-yolo/README.md](/Users/grifftwu/IdeaProjects/HighlightMoment/ball-yolo/README.md)
-
-如果你要改检测逻辑：
-
-1. 先判断改动属于 `ball-yolo/` 还是 `VideoAnalysisSDK/`
-2. 优先改真正拥有这段逻辑的共享层
-3. 在 macOS 上重建并验证
+- [运行和测试指南](运行和测试指南.md)
+- [打包指南](打包指南.md)
+- [权限配置指南](权限配置指南.md)
+- [SDK 集成指南](集成SDK到HighlightMoment指南.md)
+- [发布与分发](DISTRIBUTION_GUIDE.md)
+- [编码规范](CODING_STANDARDS.md)
+- [UI 设计风格](docs/ui-design-style.md)
 
 ## 当前状态
 
-- macOS 应用可以正常构建和启动
-- `VideoAnalysisSDK` 已经纳入仓库，并接入 `HighlightMoment.xcodeproj`
-- `ball-yolo` 是独立的模型开发工作区，不是主应用
+- ✅ macOS 应用可正常构建、运行
+- ✅ 检测与切片链路完整（锁筐 → 判定 → 切片 → 合成）
+- ⚠️ 仅支持 macOS，Windows 版本尚未开始
+- ⚠️ 依赖固定机位，移动跟拍效果会明显下降
+- ⚠️ 暂未接入 CI，构建需本地执行
+
+## 贡献
+
+Issue 和 PR 都欢迎。如果识别不准，附上机位截图和大致场景描述，会比单纯说「漏了一个球」好定位得多。
+
+## License
+
+**尚未指定开源协议。** 在你补充之前，默认保留所有权利（可以看代码，但不能直接商用或分发）。
+建议补一个 [MIT](https://choosealicense.com/licenses/mit/) 或 [Apache-2.0](https://choosealicense.com/licenses/apache-2.0/)。

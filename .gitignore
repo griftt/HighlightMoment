@@ -4,3 +4,6 @@ HighlightMoment/Resources/merge.mp4
 .ball-yolo-git-backup/
 build
 build_artifacts
+
+# 宣传图原始截图（体积大，只保留导出的成品图）
+design-demos/promo/assets/
