@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>flow</title>
+<style>
+  :root{
+    --bg:#07080B; --ink:#F5F7FA; --dim:#8E97A8;
+    --orange:#FFA13D; --red:#F2453A; --green:#4CE8AE; --blue:#5AA9FF;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{width:1920px;height:600px;overflow:hidden;background:var(--bg);
+    font-family:"PingFang SC","Noto Sans SC","Helvetica Neue",sans-serif;
+    -webkit-font-smoothing:antialiased;color:var(--ink);}
+
+  .wrap{
+    position:relative;width:1920px;height:600px;padding:46px 64px 40px;
+    display:flex;flex-direction:column;
+    background:
+      radial-gradient(900px 500px at 8% 0%, rgba(255,161,61,.13), transparent 60%),
+      radial-gradient(760px 460px at 96% 100%, rgba(90,169,255,.09), transparent 62%),
+      var(--bg);
+  }
+  .wrap::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:
+      linear-gradient(rgba(255,255,255,.026) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(255,255,255,.026) 1px,transparent 1px);
+    background-size:48px 48px;
+    -webkit-mask-image:radial-gradient(ellipse at 50% 45%,#000 25%,transparent 80%);
+            mask-image:radial-gradient(ellipse at 50% 45%,#000 25%,transparent 80%);
+  }
+
+  .flow{position:relative;display:flex;align-items:stretch;gap:0;flex:1;}
+
+  .step{flex:1;display:flex;flex-direction:column;min-width:0;}
+  .step-card{
+    flex:1;display:flex;flex-direction:column;
+    background:rgba(255,255,255,.035);
+    border:1px solid rgba(255,255,255,.09);
+    border-radius:22px;padding:18px 18px 16px;
+  }
+
+  .head{display:flex;align-items:center;gap:12px;margin-bottom:12px;}
+  .num{
+    width:44px;height:44px;border-radius:14px;flex:none;
+    display:flex;align-items:center;justify-content:center;
+    font-size:21px;font-weight:900;letter-spacing:.5px;
+  }
+  .t{font-size:30px;font-weight:900;letter-spacing:-.5px;line-height:1.15;}
+  .t em{font-style:normal;color:var(--orange);}
+
+  .shot{
+    position:relative;flex:1;border-radius:14px;overflow:hidden;
+    border:1px solid rgba(255,255,255,.12);background:#0B0D12;min-height:0;
+  }
+  .shot img{width:100%;height:100%;object-fit:cover;object-position:top center;
+    filter:brightness(1.12) contrast(1.04);display:block;}
+  .shot.contain img{object-fit:contain;object-position:center;}
+
+  .desc{margin-top:12px;font-size:20px;line-height:1.45;color:var(--dim);font-weight:500;}
+  .desc b{color:rgba(245,247,250,.92);font-weight:700;}
+
+  /* 箭头 */
+  .arrow{
+    flex:none;width:66px;display:flex;align-items:center;justify-content:center;
+    padding-bottom:60px;
+  }
+  .arrow svg{width:34px;height:34px;opacity:.55;}
+
+  /* 第 1 步配色 */
+  .s1 .num{background:rgba(255,161,61,.15);color:var(--orange);border:1px solid rgba(255,161,61,.4);}
+  .s2 .num{background:rgba(76,232,174,.13);color:var(--green);border:1px solid rgba(76,232,174,.38);}
+  .s3 .num{background:rgba(90,169,255,.13);color:var(--blue);border:1px solid rgba(90,169,255,.36);}
+  .s4 .num{background:rgba(242,69,58,.14);color:#FF7A70;border:1px solid rgba(242,69,58,.38);}
+
+  /* 第 4 步：两种画幅导出示意 */
+  .outputs{flex:1;display:flex;align-items:center;justify-content:center;gap:14px;
+    background:#0B0D12;border-radius:14px;border:1px solid rgba(255,255,255,.12);padding:14px;}
+  .device{position:relative;border-radius:10px;overflow:hidden;
+    border:1px solid rgba(255,255,255,.35);background:#111;
+    background-image:url('assets/shot-cover.png');background-size:cover;background-position:center;}
+  .d169{width:214px;height:120px;background-size:200%;background-position:52% 24%;}
+  .d916{width:92px;height:164px;background-size:360%;background-position:54% 22%;}
+  .device::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.45));
+  }
+  .tag{
+    position:absolute;left:8px;bottom:7px;z-index:2;
+    font-size:15px;font-weight:800;letter-spacing:.5px;
+    padding:3px 8px;border-radius:6px;background:rgba(0,0,0,.62);white-space:nowrap;
+    border:1px solid rgba(255,255,255,.22);
+  }
+  .play{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;
+    width:34px;height:34px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,.86);color:#111;font-size:14px;font-weight:900;
+    box-shadow:0 4px 14px rgba(0,0,0,.45);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="flow">
+
+    <div class="step s1">
+      <div class="step-card">
+        <div class="head">
+          <div class="num">01</div>
+          <div class="t">找个位置<em>架好</em></div>
+        </div>
+        <div class="shot contain"><img src="assets/shot-camera.png" alt="机位"></div>
+        <div class="desc">篮下立柱固定，<b>篮筐拍进画面</b></div>
+      </div>
+    </div>
+
+    <div class="arrow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12h14M13 6l6 6-6 6"/>
+      </svg>
+    </div>
+
+    <div class="step s2">
+      <div class="step-card">
+        <div class="head">
+          <div class="num">02</div>
+          <div class="t">丢进录像<em>就跑</em></div>
+        </div>
+        <div class="shot contain"><img src="assets/shot-cover.png" alt="分析中"></div>
+        <div class="desc">自己锁筐，<b>1 小时约 15 分钟</b></div>
+      </div>
+    </div>
+
+    <div class="arrow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12h14M13 6l6 6-6 6"/>
+      </svg>
+    </div>
+
+    <div class="step s3">
+      <div class="step-card">
+        <div class="head">
+          <div class="num">03</div>
+          <div class="t">挨个<em>筛一遍</em></div>
+        </div>
+        <div class="shot"><img src="assets/shot-library.png" alt="筛片"></div>
+        <div class="desc">点开即看，<b>废片一键删</b></div>
+      </div>
+    </div>
+
+    <div class="arrow">
+      <svg viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12h14M13 6l6 6-6 6"/>
+      </svg>
+    </div>
+
+    <div class="step s4">
+      <div class="step-card">
+        <div class="head">
+          <div class="num">04</div>
+          <div class="t">合成<em>发出去</em></div>
+        </div>
+        <div class="outputs" style="gap:18px;">
+          <div class="device d169">
+            <div class="play">▶</div>
+            <div class="tag">16:9 横屏</div>
+          </div>
+          <div class="device d916">
+            <div class="tag">9:16 竖屏</div>
+          </div>
+        </div>
+        <div class="desc">一键合成，<b>横竖屏都能出</b></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>
