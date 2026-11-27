@@ -13,11 +13,35 @@ public final class VideoAnalysisSDK {
     
     /// SDK 版本
     public static let version = "1.0.0"
-    
+
+    /// 编译后 CoreML 模型内存缓存（批量处理多段视频时免去重复 ANE 编译开销）
+    private static var modelCache: [URL: MLModel] = [:]
+    private static let modelCacheLock = NSLock()
+
     private init() {}
-    
+
+    /// 获取或加载已启用全计算单元（CPU + GPU + Neural Engine）的缓存模型
+    public static func loadCachedModel(contentsOf modelURL: URL) throws -> MLModel {
+        let key = modelURL.standardizedFileURL
+        modelCacheLock.lock()
+        if let cached = modelCache[key] {
+            modelCacheLock.unlock()
+            return cached
+        }
+        modelCacheLock.unlock()
+
+        let mlConfig = MLModelConfiguration()
+        mlConfig.computeUnits = .all
+        let loaded = try MLModel(contentsOf: key, configuration: mlConfig)
+
+        modelCacheLock.lock()
+        modelCache[key] = loaded
+        modelCacheLock.unlock()
+        return loaded
+    }
+
     // MARK: - 推理服务创建
-    
+
     /// 创建推理服务
     public static func createInferenceService(
         model: MLModel,
@@ -25,13 +49,13 @@ public final class VideoAnalysisSDK {
     ) -> InferenceServiceProtocol {
         return CoreMLInferenceService(model: model, config: config)
     }
-    
+
     /// 从文件加载模型并创建推理服务
     public static func createInferenceService(
         modelURL: URL,
         config: InferenceConfig = .default
     ) throws -> InferenceServiceProtocol {
-        let model = try MLModel(contentsOf: modelURL)
+        let model = try loadCachedModel(contentsOf: modelURL)
         return createInferenceService(model: model, config: config)
     }
     
@@ -89,17 +113,17 @@ public final class VideoAnalysisSDK {
         modelURL: URL,
         config: VideoAnalysisConfig
     ) throws -> VideoAnalysisServiceProtocol {
-        let model = try MLModel(contentsOf: modelURL)
+        let model = try loadCachedModel(contentsOf: modelURL)
         return createVideoAnalysisService(model: model, config: config)
     }
-    
+
     /// 从文件加载模型并创建视频分析服务（带剪辑功能）
     public static func createVideoAnalysisService(
         modelURL: URL,
         config: VideoAnalysisConfig,
         clipConfig: VideoClipConfig
     ) throws -> VideoAnalysisServiceProtocol {
-        let model = try MLModel(contentsOf: modelURL)
+        let model = try loadCachedModel(contentsOf: modelURL)
         return createVideoAnalysisService(model: model, config: config, clipConfig: clipConfig)
     }
     

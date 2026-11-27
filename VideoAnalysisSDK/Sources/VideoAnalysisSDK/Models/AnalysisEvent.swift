@@ -49,24 +49,55 @@ public struct AnalysisResult {
 public struct ClipResult {
     /// 剪辑文件URL
     public let url: URL
-    
+
     /// 剪辑索引
     public let index: Int
-    
-    /// 剪辑时间戳
+
+    /// 剪辑时间戳（在源视频中的进球秒数）
     public let timestamp: TimeInterval
-    
+
     /// 剪辑时长
     public let duration: TimeInterval
-    
+
     /// 文件大小（字节）
     public let fileSize: Int64
-    
-    public init(url: URL, index: Int, timestamp: TimeInterval, duration: TimeInterval, fileSize: Int64) {
+
+    /// 源视频URL（用于后续无损重修时长与重叠区间去重）
+    public let sourceVideoURL: URL?
+
+    /// 导出时使用的前置秒数
+    public let leadTime: TimeInterval
+
+    /// 导出时使用的后置秒数
+    public let trailTime: TimeInterval
+
+    /// 锁定的篮筐归一化区域（左上角原点 0~1，用于 9:16 竖屏智能居中裁剪）
+    public let rimBox: CGRect?
+
+    /// 是否应用了 180° 翻转
+    public let rotate180: Bool
+
+    public init(
+        url: URL,
+        index: Int,
+        timestamp: TimeInterval,
+        duration: TimeInterval,
+        fileSize: Int64,
+        sourceVideoURL: URL? = nil,
+        leadTime: TimeInterval = 4.0,
+        trailTime: TimeInterval = 2.0,
+        rimBox: CGRect? = nil,
+        rotate180: Bool = false
+    ) {
         self.url = url
         self.index = index
         self.timestamp = timestamp
         self.duration = duration
         self.fileSize = fileSize
+        self.sourceVideoURL = sourceVideoURL
+        self.leadTime = leadTime
+        self.trailTime = trailTime
+        self.rimBox = rimBox
+        self.rotate180 = rotate180
     }
 }

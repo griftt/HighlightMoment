@@ -5,6 +5,14 @@
 //  视频分析配置
 
 import Foundation
+import CoreGraphics
+
+/// 进球判定灵敏度模式
+public enum DetectionSensitivity: String, CaseIterable, Codable, Sendable {
+    case strict
+    case balanced
+    case highRecall
+}
 
 /// 视频分析配置
 public struct VideoAnalysisConfig {
@@ -64,24 +72,42 @@ public struct VideoAnalysisConfig {
     /// 是否要求球必须出现在下方区域（严格模式）
     public var requireBelowZone: Bool
     
-    // MARK: - 标签配置
+    /// 进球判定灵敏度模式（strict / balanced / highRecall）
+    public var sensitivity: DetectionSensitivity
     
+    /// 低频静默篮筐重校准间隔（秒），nil 表示关闭
+    public var periodicRecalibrationInterval: TimeInterval?
+    
+    /// 是否强制将输入视频旋转 180°（用于运动相机倒挂但未写入旋转元数据的素材）
+    public var rotate180: Bool
+
+    /// 预先锁定的初始篮筐归一化区域（多段连续分片视频可直接继承上一段校准结果）
+    public var initialCalibratedBox: CGRect?
+
+    /// 锁定篮筐后是否自动开启局部高分辨率 ROI 裁剪推理
+    public var enableLockedRimROI: Bool
+
+    /// 导出切片起始序号偏移（多段连续分片归并同一场次时，避免文件名序号冲突）
+    public var startingEventIndex: Int
+
+    // MARK: - 标签配置
+
     /// 目标标签（篮筐、球门等）
     public var targetLabels: Set<String>
-    
+
     /// 对象标签（篮球、足球等）
     public var objectLabels: Set<String>
-    
+
     // MARK: - 调试参数
-    
+
     /// 调试模式
     public var debugMode: Bool
-    
+
     /// 日志最大数量
     public var maxLogCount: Int
-    
+
     // MARK: - 初始化
-    
+
     public init(
         inferenceConfig: InferenceConfig = .default,
         frameSkip: Int = 3,
@@ -89,7 +115,7 @@ public struct VideoAnalysisConfig {
         startTime: TimeInterval? = nil,
         endTime: TimeInterval? = nil,
         eventWindow: TimeInterval = 2.5,
-        eventCooldown: TimeInterval = 3.0,
+        eventCooldown: TimeInterval = 2.5,
         minInteractionInterval: TimeInterval = 0.05,
         targetZoneHeight: CGFloat = 0.06,
         targetZoneBelowHeight: CGFloat = 0.08,
@@ -101,7 +127,13 @@ public struct VideoAnalysisConfig {
         targetLabels: Set<String> = ["rim", "1", "hoop", "basket", "class_1"],
         objectLabels: Set<String> = ["ball", "0", "basketball", "sport ball", "class_0"],
         debugMode: Bool = false,
-        maxLogCount: Int = 1000
+        maxLogCount: Int = 1000,
+        sensitivity: DetectionSensitivity = .balanced,
+        periodicRecalibrationInterval: TimeInterval? = 60.0,
+        rotate180: Bool = false,
+        initialCalibratedBox: CGRect? = nil,
+        enableLockedRimROI: Bool = true,
+        startingEventIndex: Int = 0
     ) {
         self.inferenceConfig = inferenceConfig
         self.frameSkip = frameSkip
@@ -122,6 +154,12 @@ public struct VideoAnalysisConfig {
         self.objectLabels = objectLabels
         self.debugMode = debugMode
         self.maxLogCount = maxLogCount
+        self.sensitivity = sensitivity
+        self.periodicRecalibrationInterval = periodicRecalibrationInterval
+        self.rotate180 = rotate180
+        self.initialCalibratedBox = initialCalibratedBox
+        self.enableLockedRimROI = enableLockedRimROI
+        self.startingEventIndex = startingEventIndex
     }
     
     // MARK: - 预设配置
@@ -158,19 +196,22 @@ public struct InferenceConfig {
     public var maxDetections: Int
     public var enableMemoryOptimization: Bool
     public var labelFilter: Set<String>?
-    
+    public var debugMode: Bool
+
     public init(
         confidenceThreshold: Float = 0.15,
         nmsThreshold: Float = 0.45,
         maxDetections: Int = 100,
         enableMemoryOptimization: Bool = true,
-        labelFilter: Set<String>? = nil
+        labelFilter: Set<String>? = nil,
+        debugMode: Bool = false
     ) {
         self.confidenceThreshold = confidenceThreshold
         self.nmsThreshold = nmsThreshold
         self.maxDetections = maxDetections
         self.enableMemoryOptimization = enableMemoryOptimization
         self.labelFilter = labelFilter
+        self.debugMode = debugMode
     }
     
     public static let `default` = InferenceConfig()
@@ -199,13 +240,21 @@ public struct VideoClipConfig {
     /// 会话名称（用于创建子文件夹）
     public var sessionName: String?
     
+    /// 文件名是否包含时间戳
+    public var includeTimestampInFilename: Bool
+    
+    /// 导出时是否旋转 180°
+    public var rotate180: Bool
+    
     public init(
         leadTime: TimeInterval = 4.0,
         trailTime: TimeInterval = 2.0,
         maxConcurrentExports: Int = 2,
         exportTimeout: TimeInterval = 120,
         outputDirectory: URL? = nil,
-        sessionName: String? = nil
+        sessionName: String? = nil,
+        includeTimestampInFilename: Bool = true,
+        rotate180: Bool = false
     ) {
         self.leadTime = leadTime
         self.trailTime = trailTime
@@ -213,6 +262,8 @@ public struct VideoClipConfig {
         self.exportTimeout = exportTimeout
         self.outputDirectory = outputDirectory
         self.sessionName = sessionName
+        self.includeTimestampInFilename = includeTimestampInFilename
+        self.rotate180 = rotate180
     }
     
     public static let `default` = VideoClipConfig()

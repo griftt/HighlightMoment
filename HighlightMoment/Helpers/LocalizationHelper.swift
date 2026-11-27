@@ -10,14 +10,14 @@ import SwiftUI
 
 /// 本地化辅助工具
 extension String {
-    /// 获取本地化字符串
+    /// 获取本地化字符串（跟随当前应用语言）
     var localized: String {
-        NSLocalizedString(self, comment: "")
+        LocalizationManager.shared.t(self)
     }
     
     /// 获取带参数的本地化字符串
     func localized(_ arguments: CVarArg...) -> String {
-        String(format: NSLocalizedString(self, comment: ""), arguments: arguments)
+        LocalizationManager.shared.t(self, arguments: arguments)
     }
 }
 
@@ -28,48 +28,59 @@ class LocalizationManager: ObservableObject {
     @Published var currentLanguage: String {
         didSet {
             UserDefaults.standard.set(currentLanguage, forKey: "app_language")
-            // 通知系统语言已更改
             NotificationCenter.default.post(name: .languageDidChange, object: nil)
         }
     }
     
     init() {
-        // 从 UserDefaults 读取保存的语言，如果没有则使用系统语言
         if let savedLanguage = UserDefaults.standard.string(forKey: "app_language") {
             self.currentLanguage = savedLanguage
+        } else if let preferredLanguage = Locale.preferredLanguages.first,
+                  preferredLanguage.hasPrefix("zh") {
+            self.currentLanguage = "zh-Hans"
         } else {
-            // 获取系统首选语言
-            if let preferredLanguage = Locale.preferredLanguages.first {
-                if preferredLanguage.hasPrefix("zh") {
-                    self.currentLanguage = "zh-Hans"
-                } else {
-                    self.currentLanguage = "en"
-                }
-            } else {
-                self.currentLanguage = "en"
-            }
+            self.currentLanguage = "en"
         }
     }
     
-    /// 获取本地化字符串
-    func localized(_ key: String, arguments: CVarArg...) -> String {
-        guard let bundle = Bundle.main.path(forResource: currentLanguage, ofType: "lproj"),
-              let langBundle = Bundle(path: bundle) else {
+    var isChinese: Bool {
+        currentLanguage.hasPrefix("zh")
+    }
+    
+    /// 获取本地化字符串（支持 SwiftUI 响应式刷新）
+    func t(_ key: String) -> String {
+        guard let path = Bundle.main.path(forResource: currentLanguage, ofType: "lproj"),
+              let langBundle = Bundle(path: path) else {
             return NSLocalizedString(key, comment: "")
         }
-        
-        let localizedString = NSLocalizedString(key, bundle: langBundle, comment: "")
-        
-        if arguments.isEmpty {
-            return localizedString
-        } else {
-            return String(format: localizedString, arguments: arguments)
-        }
+        return NSLocalizedString(key, bundle: langBundle, comment: "")
+    }
+    
+    /// 获取带参数的本地化字符串
+    func t(_ key: String, _ args: CVarArg...) -> String {
+        t(key, arguments: args)
+    }
+    
+    func t(_ key: String, arguments: [CVarArg]) -> String {
+        let format = t(key)
+        guard !arguments.isEmpty else { return format }
+        return String(format: format, arguments: arguments)
+    }
+    
+    /// 兼容旧调用
+    func localized(_ key: String, arguments: CVarArg...) -> String {
+        t(key, arguments: arguments)
     }
     
     /// 切换语言
     func switchLanguage(to language: String) {
+        guard currentLanguage != language else { return }
         currentLanguage = language
+    }
+    
+    /// 一键在中英文之间切换
+    func toggleLanguage() {
+        switchLanguage(to: isChinese ? "en" : "zh-Hans")
     }
     
     /// 获取可用语言列表

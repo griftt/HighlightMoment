@@ -11,6 +11,7 @@ import AppKit
 #endif
 struct ModernSidebar: View {
     @Binding var selectedTab: String
+    @EnvironmentObject var localization: LocalizationManager
     
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -31,9 +32,9 @@ struct ModernSidebar: View {
             
             // Menu
             VStack(spacing: 8) {
-                SidebarBtn(title: "AI Studio", icon: "bolt.fill", tag: "dashboard", selection: $selectedTab)
-                SidebarBtn(title: "Library", icon: "play.rectangle.on.rectangle.fill", tag: "results", selection: $selectedTab)
-                SidebarBtn(title: "Settings", icon: "slider.horizontal.3", tag: "settings", selection: $selectedTab)
+                SidebarBtn(title: localization.t("nav_studio"), icon: "bolt.fill", tag: "dashboard", selection: $selectedTab)
+                SidebarBtn(title: localization.t("nav_library"), icon: "play.rectangle.on.rectangle.fill", tag: "results", selection: $selectedTab)
+                SidebarBtn(title: localization.t("nav_settings"), icon: "slider.horizontal.3", tag: "settings", selection: $selectedTab)
             }
             .padding(.horizontal, 12)
             

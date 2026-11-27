@@ -13,56 +13,182 @@
 "warning" = "Warning";
 "loading" = "Loading...";
 
-// Home
-"home_title" = "Highlight Moment";
-"home_subtitle" = "AI-Powered Basketball Highlight Detection";
-"home_start_task" = "Start New Task";
-"home_workspace" = "Workspace";
-"home_gallery" = "Gallery";
-"home_settings" = "Settings";
-"home_ai_engine" = "AI Engine";
-"home_version" = "Version";
-"home_ready" = "Ready";
+// Navigation & Sidebar
+"nav_studio" = "AI Studio";
+"nav_library" = "Library";
+"nav_settings" = "Settings";
+"nav_preferences" = "Preferences";
 
-// Video Selection
-"select_video" = "Select Video";
-"select_video_hint" = "Tap to select a basketball video to analyze";
-"video_selected" = "Video Selected";
-"no_video_selected" = "No Video Selected";
+// Dashboard
+"dashboard_import_title" = "Import Game Footage";
+"dashboard_import_subtitle" = "Drag & Drop or Click to Browse";
+"dashboard_select_panel_title" = "Select Basketball Video";
+"dashboard_percent" = "PERCENT";
+"dashboard_pause" = "Pause";
+"dashboard_resume" = "Resume";
+"dashboard_terminate" = "Terminate";
+"dashboard_stat_goals" = "GOALS";
+"dashboard_stat_fps" = "FPS";
+"dashboard_stat_status" = "STATUS";
+"dashboard_status_init" = "INIT";
+"dashboard_status_calib" = "CALIB";
+"dashboard_status_analyz" = "ANALYZ";
+"dashboard_status_clip" = "CLIP";
+"dashboard_live_logs" = "LIVE LOGS";
+"dashboard_latest_logs" = "Latest Logs";
 
-// Video Analysis
-"analyzing" = "Analyzing";
-"analyzing_video" = "Analyzing video...";
-"analysis_complete" = "Analysis Complete";
-"analysis_failed" = "Analysis Failed";
-"found_highlights" = "Found %d highlights";
-"no_highlights_found" = "No highlights found";
+// Time Range Dialog
+"timerange_title" = "Analysis Time Range";
+"timerange_total_duration" = "Total Duration: %@";
+"timerange_guide_title" = "Instructions";
+"timerange_guide_1" = "• Enter seconds directly, e.g. 120 for 2 minutes";
+"timerange_guide_2" = "• Leave start empty to begin from the start";
+"timerange_guide_3" = "• Leave end empty to analyze until the end";
+"timerange_guide_4" = "• Leave both empty to analyze the entire video";
+"timerange_start" = "Start Time";
+"timerange_end" = "End Time";
+"timerange_unit_sec" = "(sec)";
+"timerange_start_placeholder" = "Empty = from beginning";
+"timerange_end_placeholder" = "Empty = until end";
+"timerange_preview_title" = "Range Preview";
+"timerange_preview_format" = "Analyze from %@ to %@";
+"timerange_beginning" = "Start";
+"timerange_ending" = "End";
+"timerange_confirm" = "Start Analysis";
+"timerange_err_start_neg" = "Start time must be a non-negative number";
+"timerange_err_start_gt" = "Start time must be less than total duration";
+"timerange_err_end_pos" = "End time must be a positive number";
+"timerange_err_end_gt" = "End time cannot exceed total duration";
+"timerange_err_order" = "Start time must be less than end time";
 
-// Video Clipping
-"clipping" = "Clipping";
-"clipping_video" = "Clipping video...";
-"clip_complete" = "Clip Complete";
-"clip_failed" = "Clip Failed";
-"exporting_clip" = "Exporting clip %d...";
+// Library / Results
+"results_empty_title" = "No Highlights Yet";
+"results_empty_subtitle" = "Process a video to generate basketball highlights";
+"results_latest" = "Latest Highlights";
+"results_open_folder" = "Open Folder";
+"results_goals_count" = "Goals: %d";
 
-// Gallery
-"gallery_title" = "Highlight Moments";
-"no_clips" = "No clips generated yet";
-"video_playback" = "Playback";
+// Settings - Sections
+"settings_section_general" = "General";
+"settings_section_detection_clipping" = "Detection & Clipping";
+"settings_section_advanced" = "Advanced Settings";
+"settings_section_advanced_hint" = "Thresholds, Concurrency & Debug";
+"settings_section_about" = "About";
 
-// Settings
-"settings_title" = "Settings";
-"language" = "Language";
-"about" = "About";
-"clear_cache" = "Clear Cache";
-"clear_all_clips" = "Clear All Clips";
+// Settings - General
+"settings_language" = "Language";
+"settings_language_desc" = "Switch interface language immediately";
 
-// Error Messages
-"error_video_load" = "Failed to load video";
-"error_video_format" = "Unsupported video format";
-"error_export_failed" = "Export failed";
-"error_no_permission" = "No permission";
+// Settings - Detection
+"settings_detection_mode" = "Detection Mode";
+"settings_mode_strict" = "Strict";
+"settings_mode_balanced" = "Balanced";
+"settings_mode_loose" = "High Recall";
+"settings_mode_strict_desc" = "Only keep clean net passes; minimize false positives";
+"settings_mode_balanced_desc" = "Recommended balance of precision and recall";
+"settings_mode_loose_desc" = "Prefer keeping borderline or occluded shots so no highlight is missed";
+"settings_conf_rim" = "Rim Confidence";
+"settings_conf_ball" = "Ball Confidence";
+"settings_conf_hint" = "Lower values detect more candidates; higher values reduce false positives";
+"settings_debug_mode" = "Debug Logs";
+"settings_debug_mode_desc" = "Show detailed ball coordinates and decision logs";
 
-// Progress
-"progress_analyzing" = "Analyzing: %.0f%%";
-"progress_exporting" = "Exporting: %.0f%%";
+// Settings - Clipping
+"settings_clip_duration_summary" = "Clip length ~%.1fs";
+"settings_lead_time" = "Lead Time (Before Goal)";
+"settings_trail_time" = "Trail Time (After Goal)";
+"settings_group_by_session" = "Group Clips by Video";
+"settings_group_by_session_desc" = "Create a subfolder for each source video";
+"settings_include_timestamp" = "Include Timestamp in Filename";
+"settings_include_timestamp_desc" = "Append event timestamp to exported clip name";
+"settings_max_concurrent" = "Max Concurrent Exports";
+"settings_export_timeout" = "Export Timeout";
+"settings_unit_seconds" = "%ds";
+
+// Settings - About & Actions
+"settings_reset" = "Reset to Defaults";
+"settings_app_title" = "HighlightMoment AI";
+"settings_version" = "Version 1.0.0";
+"settings_app_desc" = "AI-powered basketball goal detection and automatic highlight clipping studio.";
+"settings_output_dir" = "Export Folder";
+"settings_output_dir_choose" = "Choose Folder";
+"settings_output_dir_reset" = "Default";
+
+// Import Preview & Queue
+"import_batch_title" = "Batch Import (%d Videos)";
+"import_batch_subtitle" = "Videos will be analyzed sequentially (ideal for DJI split chapters)";
+"import_preview_title" = "Orientation & Preview";
+"import_rotate_180" = "Rotate 180°";
+"import_rotate_on" = "180° Flip Active";
+"import_rotate_hint" = "If the preview is upside down (common when hanging DJI Action), enable Rotate 180°.";
+"import_queue_list" = "Analysis Queue (%d files)";
+"import_custom_range_toggle" = "Analyze Specific Time Range";
+"import_start_batch" = "Start Batch (%d Videos)";
+
+// Dashboard Additions
+"dashboard_drop_release" = "Drop Videos to Import";
+"dashboard_import_batch_hint" = "Drop one or multiple MP4 / MOV files to process sequentially";
+"dashboard_local_privacy" = "100% On-Device Apple Silicon Inference — Footage Never Leaves Your Mac";
+"dashboard_batch_progress" = "Batch Progress: Video %d of %d";
+"dashboard_rim_locked" = "AI Vision: Rim Locked";
+"dashboard_rim_calibrating" = "AI Vision: Locating Rim...";
+"dashboard_live_clips_title" = "Captured Highlights (%d — click to preview)";
+
+// Completion Summary
+"summary_done_title" = "Analysis Complete!";
+"summary_stopped_title" = "Analysis Stopped Early";
+"summary_subtitle" = "Processed %d video(s) and extracted %d highlight clip(s)";
+"summary_stat_time" = "ELAPSED";
+"summary_stat_avg_fps" = "AVG FPS";
+"summary_zero_goals_hint" = "No goals detected: check if the video was upside down (use Rotate 180°), make sure the hoop & full net are visible, or try High Recall mode in Settings.";
+"summary_btn_review" = "Screen Clips in Library";
+"summary_btn_new" = "Import New Game";
+
+// Library Screening & Merge
+"results_all_sessions" = "All Sessions (%d)";
+"results_select_all" = "Select All";
+"results_deselect_all" = "Clear";
+"results_merge_all" = "Merge All (%d)";
+"results_merge_selected" = "Merge Selected (%d)";
+"results_open_external" = "Open in External Player";
+"results_prev_clip" = "Previous Clip (←)";
+"results_next_clip" = "Next Clip (→)";
+"results_keep_clip" = "Select";
+"results_kept" = "Selected";
+"results_delete_clip" = "Trash Clip";
+"results_screening_hint" = "Tip: Click any card to play inline. Use ← / → arrows to step through shots and Trash to drop misses instantly.";
+"results_select_to_preview" = "Select a clip on the right to preview";
+
+// Merge Sheet
+"merge_title" = "Merge Highlight Reel";
+"merge_clips_summary" = "%d clips selected · total ~%.1fs";
+"merge_aspect_label" = "Output Aspect Ratio";
+"merge_aspect_original" = "Original Landscape";
+"merge_aspect_vertical" = "9:16 Vertical Center Crop";
+"merge_aspect_original_desc" = "Preserves original resolution and framing, concatenated chronologically.";
+"merge_aspect_vertical_desc" = "Center-crops around the hoop axis to 1080×1920 for Reels, Shorts, and TikTok.";
+"merge_exporting_pct" = "Encoding highlight reel: %d%%";
+"merge_start_btn" = "Export Highlight MP4";
+"merge_done_title" = "Highlight Reel Ready!";
+"merge_play_now" = "Play Reel";
+"merge_reveal_finder" = "Reveal in Finder";
+
+// Camera Guide
+"guide_open_btn" = "Camera Angle Guide";
+"guide_title" = "Best Camera Angles for AI Detection";
+"guide_subtitle" = "Quick setup tips for HighlightMoment";
+"guide_got_it" = "Got It, Let's Go";
+
+// Chaptered Video Merge & Lossless Retrim
+"import_same_game_toggle" = "Merge as Same Game Session";
+"import_same_game_desc" = "Share one session folder, inherit locked rim coordinates across chapters, and keep continuous clip numbering.";
+"import_chapter_detected" = "Chaptered Series";
+"retrim_title" = "Lossless Retrim";
+"retrim_source_time" = "Source %@";
+"retrim_lead" = "Lead %.1fs";
+"retrim_trail" = "Trail %.1fs";
+"retrim_apply_btn" = "Retrim";
+"retrim_applying" = "Trimming…";
+"retrim_done_toast" = "Updated";
+"merge_smart_rim_badge" = "AI Rim Anchor Active: 9:16 crop automatically centers horizontally on the locked hoop.";
+"merge_overlap_dedup_hint" = "Overlapping back-to-back highlights from the same video are seamlessly deduplicated.";

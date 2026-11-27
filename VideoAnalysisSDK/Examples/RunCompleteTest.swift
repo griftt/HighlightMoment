@@ -24,6 +24,7 @@ class CompleteTestRunner {
         outputDir: String? = nil,
         customConfig: VideoAnalysisConfig? = nil
     ) throws {
+        setbuf(stdout, nil)
         print("\n" + String(repeating: "=", count: 80))
         print("🎯 VideoAnalysisSDK 完整测试")
         print("   使用系统默认配置（支持外部自定义）")
@@ -218,14 +219,16 @@ class CompleteTestRunner {
         // 在后台线程等待信号量，避免阻塞主线程
         DispatchQueue.global().async {
             semaphore.wait()
-            // 完成后停止 RunLoop
+            // 等待异步剪辑回调输出完成后干净退出
+            Thread.sleep(forTimeInterval: 1.5)
+            print("\n🎉 程序执行完毕，即将退出...\n")
+            fflush(stdout)
             CFRunLoopStop(CFRunLoopGetMain())
+            exit(0)
         }
         
         // 运行 RunLoop 以处理回调
         RunLoop.main.run()
-        
-        print("\n🎉 程序执行完毕，即将退出...\n")
     }
 }
 
@@ -262,8 +265,8 @@ struct CompleteTestMain {
             // 时间参数 - 极长
             config.eventWindow = 2.0                // 2秒窗口 ⭐
             config.eventCooldown = 2              // 1秒冷却 ⭐
-            config.startTime = 2                     // 从2秒开始 ⭐
-            config.endTime = 337                     // 只处理到7秒 ⭐
+            config.startTime = nil                   // 从头开始
+            config.endTime = nil                     // 到视频结束
             
             // 性能参数
             config.frameSkip = 3                    // 不跳帧 ⭐
