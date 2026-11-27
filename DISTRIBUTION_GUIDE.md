@@ -35,7 +35,29 @@ xcrun notarytool store-credentials "AC_PASSWORD" \
 
 ## 2. 使用打包脚本
 
-打开 `package_installer.sh` 文件，找到顶部的配置区域，填入你的信息：
+### 2.1 推荐：一键签名 + 公证（`scripts/release-notarize.sh`）
+
+拿到证书并配置好公证凭证后，直接运行：
+
+```bash
+./scripts/release-notarize.sh
+```
+
+脚本会自动完成：查找 `Developer ID Application` 证书 → Archive（启用硬化运行时 + 时间戳）→ Export → 打包 DMG → 签名 DMG → 公证 → Staple → Gatekeeper 验证，最后输出 SHA-256。
+
+如果凭证 profile 不叫 `HM_NOTARY`，用环境变量指定：
+
+```bash
+NOTARY_PROFILE=你的Profile名 ./scripts/release-notarize.sh
+```
+
+脚本会在缺少证书或凭证时给出明确提示并退出，不会产出半成品。
+
+> 注意：公证要求 **硬化运行时（Hardened Runtime）**。工程里已在 Debug/Release 都设了 `ENABLE_HARDENED_RUNTIME = YES`，`HighlightMoment.entitlements` 里的 `allow-jit` / `allow-unsigned-executable-memory` 就是为此保留的 CoreML 例外，别删。
+
+### 2.2 手动配置 `package_installer.sh`
+
+如果你想自己控制每一步，也可以打开 `package_installer.sh`，找到顶部的配置区域，填入你的信息：
 
 ```bash
 # --- Code Signing & Notarization Config ---
