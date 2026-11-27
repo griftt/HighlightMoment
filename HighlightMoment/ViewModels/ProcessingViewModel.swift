@@ -22,6 +22,8 @@ struct VideoTaskItem: Identifiable, Equatable {
     let rotate180: Bool
     let duration: TimeInterval
     let sharedSessionName: String?
+    /// 用户手动圈出的篮筐（归一化坐标），非空时跳过自动锁筐
+    let manualRimBox: CGRect?
 
     init(
         url: URL,
@@ -29,7 +31,8 @@ struct VideoTaskItem: Identifiable, Equatable {
         endTime: TimeInterval?,
         rotate180: Bool,
         duration: TimeInterval,
-        sharedSessionName: String? = nil
+        sharedSessionName: String? = nil,
+        manualRimBox: CGRect? = nil
     ) {
         self.url = url
         self.startTime = startTime
@@ -37,6 +40,7 @@ struct VideoTaskItem: Identifiable, Equatable {
         self.rotate180 = rotate180
         self.duration = duration
         self.sharedSessionName = sharedSessionName
+        self.manualRimBox = manualRimBox
     }
     
     var fileName: String { url.lastPathComponent }
@@ -152,14 +156,20 @@ class ProcessingViewModel: ObservableObject {
         let item = taskQueue[index]
         let isSameGameContinuation = (index > 0 && item.sharedSessionName != nil)
         let inheritedRimBox = isSameGameContinuation ? self.sharedLockedRimBox : nil
+        let manualRimBox = item.manualRimBox
+        let effectiveRimBox = manualRimBox ?? inheritedRimBox
+        // 手动标注的筐作为本场次基准，后续分片直接继承
+        if let manualRimBox {
+            self.sharedLockedRimBox = manualRimBox
+        }
         let startingIndexOffset = (item.sharedSessionName != nil) ? self.cumulativeSameGameGoals : 0
 
         DispatchQueue.main.async {
             self.currentTaskIndex = index
             if !isSameGameContinuation {
-                self.calibratedRimBox = nil
+                self.calibratedRimBox = manualRimBox
             }
-            self.currentStageKey = (inheritedRimBox != nil) ? "dashboard_status_analyz" : "dashboard_status_init"
+            self.currentStageKey = (effectiveRimBox != nil) ? "dashboard_status_analyz" : "dashboard_status_init"
             self.currentItemStartTime = Date()
             let rangeStart = item.startTime ?? 0
             let rangeEnd = item.endTime ?? item.duration
@@ -185,7 +195,8 @@ class ProcessingViewModel: ObservableObject {
                 let sdkConfig = self.convertToSDKConfig(
                     self.config,
                     rotate180: item.rotate180,
-                    initialCalibratedBox: inheritedRimBox,
+                    initialCalibratedBox: effectiveRimBox,
+                    isManualRim: manualRimBox != nil,
                     startingEventIndex: startingIndexOffset
                 )
                 let sessionName: String?
@@ -309,6 +320,7 @@ class ProcessingViewModel: ObservableObject {
         _ config: DetectorConfig,
         rotate180: Bool,
         initialCalibratedBox: CGRect? = nil,
+        isManualRim: Bool = false,
         startingEventIndex: Int = 0
     ) -> VideoAnalysisConfig {
         let inferenceConfig = InferenceConfig(
@@ -330,6 +342,8 @@ class ProcessingViewModel: ObservableObject {
             debugMode: config.debugMode,
             maxLogCount: config.maxLogCount,
             sensitivity: DetectionSensitivity(rawValue: settings.detectionSensitivity) ?? .balanced,
+            // 手动标注时关闭周期性重校准，避免斜角下误检把框挪走
+            periodicRecalibrationInterval: isManualRim ? nil : 60.0,
             rotate180: rotate180,
             initialCalibratedBox: initialCalibratedBox,
             startingEventIndex: startingEventIndex

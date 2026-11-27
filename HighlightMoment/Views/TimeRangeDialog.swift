@@ -28,6 +28,11 @@ struct TimeRangeDialog: View {
     @State private var durationsByURL: [URL: Double] = [:]
     @State private var previewTask: Task<Void, Never>?
     @State private var cachedGenerator: AVAssetImageGenerator?
+
+    // 手动标注篮筐（其他机位自动识别不到时使用）
+    @State private var manualRimBox: RimMarkBox?
+    @State private var rimDragStart: CGPoint?
+    @State private var rimDragCurrent: CGPoint?
     
     private var isBatch: Bool { videoURLs.count > 1 }
     private var primaryURL: URL? { videoURLs.first }
@@ -114,6 +119,10 @@ struct TimeRangeDialog: View {
                 Button(action: {
                     withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
                         rotate180.toggle()
+                        // 画面翻转后，已标注的筐跟着转，始终套在篮筐上
+                        if let box = manualRimBox {
+                            manualRimBox = box.rotated180()
+                        }
                     }
                 }) {
                     HStack(spacing: 6) {
@@ -173,7 +182,28 @@ struct TimeRangeDialog: View {
                 }
             }
             .frame(maxHeight: 210)
-            
+            .overlay { rimMarkOverlay }
+
+            HStack(spacing: 8) {
+                Image(systemName: manualRimBox == nil ? "rectangle.dashed" : "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(manualRimBox == nil ? .secondary : .neonGreen)
+                Text(manualRimBox == nil
+                     ? localization.t("import_rim_mark_hint")
+                     : localization.t("import_rim_mark_done"))
+                    .font(.caption)
+                    .foregroundColor(manualRimBox == nil ? .secondary : .neonGreen)
+                Spacer()
+                if manualRimBox != nil {
+                    Button(action: { manualRimBox = nil }) {
+                        Text(localization.t("import_rim_mark_clear"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.brandOrange)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
             Text(localization.t("import_rotate_hint"))
                 .font(.caption)
                 .foregroundColor(.secondary)
@@ -421,8 +451,85 @@ struct TimeRangeDialog: View {
         .background(Color.black.opacity(0.25))
     }
     
+    // MARK: - 手动标注篮筐
+
+    /// 覆盖在预览帧上的拖框层
+    private var rimMarkOverlay: some View {
+        GeometryReader { geo in
+            let frame = fittedImageFrame(in: geo.size)
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(rimDragGesture(imageFrame: frame))
+
+                if let box = manualRimBox {
+                    let r = box.viewRect(in: frame)
+                    Rectangle()
+                        .fill(Color.neonGreen.opacity(0.12))
+                        .overlay(Rectangle().stroke(Color.neonGreen, lineWidth: 2))
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
+                        .allowsHitTesting(false)
+                }
+
+                if let start = rimDragStart, let current = rimDragCurrent {
+                    let r = dragRect(start, current)
+                    Rectangle()
+                        .stroke(Color.brandOrange, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .allowsHitTesting(previewImage != nil)
+    }
+
+    private func rimDragGesture(imageFrame: CGRect) -> some Gesture {
+        DragGesture(minimumDistance: 3)
+            .onChanged { value in
+                if rimDragStart == nil { rimDragStart = value.startLocation }
+                rimDragCurrent = value.location
+            }
+            .onEnded { value in
+                defer {
+                    rimDragStart = nil
+                    rimDragCurrent = nil
+                }
+                let rect = dragRect(value.startLocation, value.location)
+                if let box = RimMarkBox.fromViewRect(rect, imageFrame: imageFrame) {
+                    manualRimBox = box
+                }
+            }
+    }
+
+    private func dragRect(_ a: CGPoint, _ b: CGPoint) -> CGRect {
+        CGRect(
+            x: min(a.x, b.x),
+            y: min(a.y, b.y),
+            width: abs(a.x - b.x),
+            height: abs(a.y - b.y)
+        )
+    }
+
+    /// 预览图在容器内 aspect-fit 后的实际显示区域
+    private func fittedImageFrame(in container: CGSize) -> CGRect {
+        guard let img = previewImage, img.size.width > 0, img.size.height > 0 else {
+            return CGRect(origin: .zero, size: container)
+        }
+        let imageAspect = img.size.width / img.size.height
+        let containerAspect = container.width / max(container.height, 1)
+        if imageAspect > containerAspect {
+            let h = container.width / imageAspect
+            return CGRect(x: 0, y: (container.height - h) / 2, width: container.width, height: h)
+        } else {
+            let w = container.height * imageAspect
+            return CGRect(x: (container.width - w) / 2, y: 0, width: w, height: container.height)
+        }
+    }
+
     // MARK: - Helpers
-    
+
     private func handleConfirm() {
         let sharedSession: String? = (isBatch && mergeAsSameGame)
             ? Self.deriveSharedSessionName(from: videoURLs)
@@ -438,7 +545,8 @@ struct TimeRangeDialog: View {
                     endTime: endSeconds < videoDuration - 0.5 ? endSeconds : nil,
                     rotate180: rotate180,
                     duration: safeDur,
-                    sharedSessionName: nil
+                    sharedSessionName: nil,
+                    manualRimBox: manualRimBox?.rect
                 )
             } else {
                 return VideoTaskItem(
@@ -447,7 +555,8 @@ struct TimeRangeDialog: View {
                     endTime: nil,
                     rotate180: rotate180,
                     duration: safeDur,
-                    sharedSessionName: sharedSession
+                    sharedSessionName: sharedSession,
+                    manualRimBox: manualRimBox?.rect
                 )
             }
         }
