@@ -307,7 +307,7 @@ struct SettingsView: View {
                             Text(localization.t("settings_app_title"))
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(.white)
-                            Text(localization.t("settings_version"))
+                            Text(localization.t("settings_version", UpdateChecker.shared.currentVersion))
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                                 .padding(.horizontal, 6)

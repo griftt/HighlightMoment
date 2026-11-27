@@ -108,7 +108,7 @@
 // 设置 - 关于与操作
 "settings_reset" = "恢复默认设置";
 "settings_app_title" = "HighlightMoment AI";
-"settings_version" = "版本 1.0.0";
+"settings_version" = "版本 %@";
 "settings_app_desc" = "基于 AI 的篮球进球自动检测与高光集锦剪辑工作台。";
 "settings_output_dir" = "自定义导出目录";
 "settings_output_dir_choose" = "选择文件夹";
@@ -253,3 +253,13 @@
 "import_ready_subtitle" = "共 %d 个视频 · 按设定范围分析";
 "import_ready_subtitle_merged" = "共 %d 个视频 · 同场归并";
 "import_rim_none_warning" = "还没标注篮筐，将回退到自动识别";
+
+// 侧边栏版本号与更新
+"update_pill_downloaded" = "已下载";
+"update_tip_available" = "发现新版本 %@，点击下载";
+"update_tip_downloading" = "正在下载新版本…";
+"update_tip_downloading_pct" = "正在下载新版本 %d%%";
+"update_tip_downloaded" = "安装包已保存到「下载」文件夹，点击打开";
+"update_tip_checking" = "正在检查更新…";
+"update_tip_failed" = "检查更新失败，点击重试";
+"update_tip_up_to_date" = "当前已是最新版本 v%@，点击重新检查";
