@@ -182,19 +182,20 @@ tell application "Finder"
         set current view of container window to icon view
         set toolbar visible of container window to false
         set statusbar visible of container window to false
-        set bounds of container window to {100, 100, 700, 420}
+        -- 背景图 660x420，加上标题栏约 28pt → 窗口 660x448
+        set bounds of container window to {100, 100, 760, 520}
         delay 1
         set theViewOptions to the icon view options of container window
         set arrangement of theViewOptions to not arranged
         set icon size of theViewOptions to 128
         set background picture of theViewOptions to file ".background:background.png"
         delay 1
-        -- 设置图标位置
-        set position of item "$APP_NAME.app" to {160, 180}
-        set position of item "Applications" to {440, 180}
+        -- 图标位置与背景箭头对齐
+        set position of item "$APP_NAME.app" to {170, 200}
+        set position of item "Applications" to {490, 200}
         -- 隐藏 manual_install.sh（移到窗口外不可见区域）
         try
-            set position of item "manual_install.sh" to {160, 500}
+            set position of item "manual_install.sh" to {170, 560}
         end try
         delay 1
         update without registering applications

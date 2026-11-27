@@ -159,15 +159,15 @@ tell application "Finder"
         set current view of container window to icon view
         set toolbar visible of container window to false
         set statusbar visible of container window to false
-        set bounds of container window to {100, 100, 700, 420}
+        set bounds of container window to {100, 100, 760, 520}
         delay 1
         set o to the icon view options of container window
         set arrangement of o to not arranged
         set icon size of o to 128
         set background picture of o to file ".background:background.png"
         delay 1
-        set position of item "$APP_NAME.app" to {160, 180}
-        set position of item "Applications" to {440, 180}
+        set position of item "$APP_NAME.app" to {170, 200}
+        set position of item "Applications" to {490, 200}
         delay 1
         update without registering applications
         delay 1
