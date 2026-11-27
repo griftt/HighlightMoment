@@ -1,10 +1,19 @@
 name: CI
 
 on:
+  # develop 是集成/测试分支，所有功能合入这里时验证
+  # master 只在通过 PR 合入时验证（见 pull_request），直接 push 不再重复跑
   push:
-    branches: [master, develop]
+    branches: [develop]
+    paths-ignore:
+      - '**.md'
   pull_request:
   workflow_dispatch:
+
+# 同一分支连续推送时，取消上一次还没跑完的，省时间
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-app:
@@ -22,7 +31,8 @@ jobs:
             -project HighlightMoment.xcodeproj \
             -scheme HighlightMoment \
             -destination 'platform=macOS' \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO \
+            -quiet
 
   test-sdk:
     name: Build & test VideoAnalysisSDK
@@ -32,6 +42,16 @@ jobs:
 
       - name: Show Swift version
         run: swift --version
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: |
+            VideoAnalysisSDK/.build
+            ~/.swiftpm
+          key: ${{ runner.os }}-swift-v1-${{ hashFiles('VideoAnalysisSDK/Package.swift', 'VideoAnalysisSDK/Package.resolved') }}
+          restore-keys: |
+            ${{ runner.os }}-swift-v1-
 
       - name: Test
         working-directory: VideoAnalysisSDK
