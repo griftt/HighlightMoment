@@ -94,17 +94,27 @@ ARCHIVE="$BUILD_DIR/$APP_NAME-release.xcarchive"
 rm -rf "$ARCHIVE"
 mkdir -p "$BUILD_DIR"
 
-xcodebuild archive \
-  -project "$PROJECT" \
-  -scheme "$SCHEME" \
-  -configuration Release \
-  -archivePath "$ARCHIVE" \
-  -destination "generic/platform=macOS" \
-  CODE_SIGN_IDENTITY="$IDENTITY" \
-  CODE_SIGN_STYLE=Automatic \
-  ENABLE_HARDENED_RUNTIME=YES \
-  COREML_CODEGEN_LANGUAGE=Swift \
+# 工程是「自动签名 + Apple Development」，显式传证书全名会被判定为
+# 手动指定身份，与自动签名冲突（还会连累 SwiftPM 的 CompleteTest 要求开发者团队）。
+# 所以本机只有 Apple Development 时沿用工程设置；Developer ID 才覆盖，
+# 且只传不带证书名的通用身份，交给 Xcode 自己选证书。
+ARCHIVE_CMD=(
+  xcodebuild archive
+  -project "$PROJECT"
+  -scheme "$SCHEME"
+  -configuration Release
+  -archivePath "$ARCHIVE"
+  -destination "generic/platform=macOS"
+)
+if [[ "$IDENTITY" == "Developer ID Application"* ]]; then
+  ARCHIVE_CMD+=(CODE_SIGN_IDENTITY="Developer ID Application")
+fi
+ARCHIVE_CMD+=(
+  ENABLE_HARDENED_RUNTIME=YES
+  COREML_CODEGEN_LANGUAGE=Swift
   -quiet
+)
+"${ARCHIVE_CMD[@]}"
 
 APP="$ARCHIVE/Products/Applications/$APP_NAME.app"
 [ -d "$APP" ] || { red "❌ 找不到归档产物 $APP"; exit 1; }
