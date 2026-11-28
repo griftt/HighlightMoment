@@ -14,15 +14,27 @@ import Combine
 // MARK: - 配置
 
 enum UpdateConfig {
+    static let repositorySlug = "griftt/HighlightMoment"
+
     /// 版本清单地址，支持两种格式：
     /// 1) GitHub Releases API（`.../releases/latest`，优先取 `.dmg` 资产）
     /// 2) 自定义 JSON：`{ "version": "1.0.0", "downloadURL": "https://...", "notes": "..." }`
-    static let defaultManifestURL = URL(string: "https://api.github.com/repos/griftt/HighlightMoment/releases/latest")!
+    static let defaultManifestURL = URL(string: "https://api.github.com/repos/\(repositorySlug)/releases/latest")!
+
+    /// API 兜底：GitHub 的 Atom feed 不受 60 次/小时匿名配额限制
+    static let defaultReleaseFeedURL = URL(string: "https://github.com/\(repositorySlug)/releases.atom")!
+
+    /// 发布脚本固定产物名：HighlightMoment-<version>.dmg
+    static let assetNamePrefix = "HighlightMoment"
 
     /// 本地调试 / 内测时可以覆盖清单地址（正式使用不会写入该 key）
     static let manifestURLOverrideKey = "update.manifestURL"
 
-    static let requestTimeout: TimeInterval = 10
+    static let requestTimeout: TimeInterval = 6
+    static let fallbackRequestTimeout: TimeInterval = 6
+    static let headRequestTimeout: TimeInterval = 4
+    /// 整条链路（API → Atom → HEAD 探测）的总预算
+    static let totalTimeout: TimeInterval = requestTimeout + fallbackRequestTimeout + headRequestTimeout + 2
     static let userAgent = "HighlightMoment"
 }
 
@@ -104,6 +116,42 @@ struct UpdateManifest: Equatable, Sendable {
         )
     }
 
+    /// Atom feed 兜底入口：资产名可推导且 HEAD 探测通过才直连下载，否则退回发布页
+    static func fromFeed(
+        entry: ReleaseFeedEntry,
+        repository: String,
+        directDownloadAvailable: Bool
+    ) -> UpdateManifest {
+        if directDownloadAvailable,
+           let direct = directDownloadURL(tag: entry.tag, repository: repository) {
+            return UpdateManifest(
+                version: entry.tag,
+                downloadURL: direct,
+                notes: nil,
+                isDirectDownload: true
+            )
+        }
+        return UpdateManifest(
+            version: entry.tag,
+            downloadURL: entry.htmlURL,
+            notes: nil,
+            isDirectDownload: false
+        )
+    }
+
+    /// 按发布脚本的命名规则推导 DMG 地址
+    static func directDownloadURL(tag: String, repository: String) -> URL? {
+        var version = tag
+        if version.first == "v" || version.first == "V" {
+            version.removeFirst()
+        }
+        guard !version.isEmpty, VersionNumber(version) != nil else { return nil }
+
+        let raw = "https://github.com/\(repository)/releases/download/\(tag)/\(UpdateConfig.assetNamePrefix)-\(version).dmg"
+        guard let url = URL(string: raw), url.scheme == "https" else { return nil }
+        return url
+    }
+
     private struct ManifestDTO: Decodable {
         let version: String?
         let downloadURL: String?
@@ -131,6 +179,68 @@ struct UpdateManifest: Equatable, Sendable {
             case assets
             case tagName = "tag_name"
             case htmlURL = "html_url"
+        }
+    }
+}
+
+// MARK: - Atom feed
+
+/// GitHub Releases Atom feed 中的一条发布记录
+struct ReleaseFeedEntry: Equatable {
+    let tag: String
+    let htmlURL: URL
+}
+
+enum ReleaseFeedParser {
+    /// 只取 feed 里的第一条 entry（最新发布）
+    static func latestEntry(from data: Data) -> ReleaseFeedEntry? {
+        let delegate = Delegate()
+        let parser = XMLParser(data: data)
+        parser.delegate = delegate
+        guard parser.parse() else { return nil }
+        return delegate.entry
+    }
+
+    private final class Delegate: NSObject, XMLParserDelegate {
+        private(set) var entry: ReleaseFeedEntry?
+        private var isInsideFirstEntry = false
+        private var alternateLink: String?
+
+        func parser(
+            _ parser: XMLParser,
+            didStartElement elementName: String,
+            namespaceURI: String?,
+            qualifiedName qName: String?,
+            attributes attributeDict: [String: String] = [:]
+        ) {
+            guard entry == nil else { return }
+
+            if elementName == "entry" {
+                isInsideFirstEntry = true
+            } else if elementName == "link",
+                      isInsideFirstEntry,
+                      attributeDict["rel"] == "alternate" {
+                alternateLink = attributeDict["href"]
+            }
+        }
+
+        func parser(
+            _ parser: XMLParser,
+            didEndElement elementName: String,
+            namespaceURI: String?,
+            qualifiedName qName: String?
+        ) {
+            guard elementName == "entry", isInsideFirstEntry, entry == nil else { return }
+            isInsideFirstEntry = false
+
+            guard let alternateLink,
+                  let url = URL(string: alternateLink),
+                  url.scheme == "https" else { return }
+
+            // https://github.com/<owner>/<repo>/releases/tag/v0.2.1
+            let tag = url.lastPathComponent
+            guard !tag.isEmpty else { return }
+            entry = ReleaseFeedEntry(tag: tag, htmlURL: url)
         }
     }
 }
@@ -246,13 +356,14 @@ final class UpdateChecker: ObservableObject {
 
     /// 兜底超时：DNS/连接卡住时 URLSession 自身的 timeout 不一定能及时生效，
     /// 这里用任务组和 sleep 竞速，保证界面不会一直停在「检查中」。
+    /// 总预算覆盖「API → Atom → HEAD 探测」整条链路。
     private static func loadManifest(from url: URL, userAgentVersion: String) async -> UpdateManifest? {
         await withTaskGroup(of: UpdateManifest?.self) { group in
             group.addTask {
                 await fetchManifest(from: url, userAgentVersion: userAgentVersion)
             }
             group.addTask {
-                try? await Task.sleep(nanoseconds: UInt64(UpdateConfig.requestTimeout * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(UpdateConfig.totalTimeout * 1_000_000_000))
                 return nil
             }
             let manifest = await group.next() ?? nil
@@ -261,17 +372,70 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
+    /// 先走 GitHub API；限流（403）、无网络或响应异常时退回 Atom feed。
+    /// 匿名 API 只有 60 次/小时，多个客户端共用一个出口 IP 时很容易被限流。
     private static func fetchManifest(from url: URL, userAgentVersion: String) async -> UpdateManifest? {
+        if let manifest = await fetchAPIManifest(from: url, userAgentVersion: userAgentVersion) {
+            return manifest
+        }
+        // 自定义清单（本地调试/内测）失败时不回退，避免拿到官方版本干扰验收
+        guard url == UpdateConfig.defaultManifestURL else { return nil }
+        return await fetchFeedManifest(userAgentVersion: userAgentVersion)
+    }
+
+    private static func fetchAPIManifest(from url: URL, userAgentVersion: String) async -> UpdateManifest? {
+        guard let data = await fetchData(
+            from: url,
+            accept: "application/vnd.github+json",
+            timeout: UpdateConfig.requestTimeout,
+            userAgentVersion: userAgentVersion
+        ) else {
+            return nil
+        }
+        return UpdateManifest.decode(from: data)
+    }
+
+    private static func fetchFeedManifest(userAgentVersion: String) async -> UpdateManifest? {
+        guard let data = await fetchData(
+            from: UpdateConfig.defaultReleaseFeedURL,
+            accept: "application/atom+xml",
+            timeout: UpdateConfig.fallbackRequestTimeout,
+            userAgentVersion: userAgentVersion
+        ), let entry = ReleaseFeedParser.latestEntry(from: data) else {
+            return nil
+        }
+
+        var directAvailable = false
+        if let direct = UpdateManifest.directDownloadURL(
+            tag: entry.tag,
+            repository: UpdateConfig.repositorySlug
+        ) {
+            directAvailable = await canDownload(direct, userAgentVersion: userAgentVersion)
+        }
+
+        return UpdateManifest.fromFeed(
+            entry: entry,
+            repository: UpdateConfig.repositorySlug,
+            directDownloadAvailable: directAvailable
+        )
+    }
+
+    private static func fetchData(
+        from url: URL,
+        accept: String,
+        timeout: TimeInterval,
+        userAgentVersion: String
+    ) async -> Data? {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = UpdateConfig.requestTimeout
-        configuration.timeoutIntervalForResource = UpdateConfig.requestTimeout + 2
+        configuration.timeoutIntervalForRequest = timeout
+        configuration.timeoutIntervalForResource = timeout + 2
         configuration.waitsForConnectivity = false
         let session = URLSession(configuration: configuration)
 
         var request = URLRequest(url: url)
-        request.timeoutInterval = UpdateConfig.requestTimeout
+        request.timeoutInterval = timeout
         request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         request.setValue("\(UpdateConfig.userAgent)/\(userAgentVersion)", forHTTPHeaderField: "User-Agent")
 
         defer { session.invalidateAndCancel() }
@@ -281,7 +445,30 @@ final class UpdateChecker: ObservableObject {
               (200..<300).contains(http.statusCode) else {
             return nil
         }
-        return UpdateManifest.decode(from: data)
+        return data
+    }
+
+    /// 确认兜底推导出的 DMG 地址真实存在，避免把用户送到 404
+    private static func canDownload(_ url: URL, userAgentVersion: String) async -> Bool {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = UpdateConfig.headRequestTimeout
+        configuration.timeoutIntervalForResource = UpdateConfig.headRequestTimeout + 1
+        configuration.waitsForConnectivity = false
+        let session = URLSession(configuration: configuration)
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "HEAD"
+        request.timeoutInterval = UpdateConfig.headRequestTimeout
+        request.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        request.setValue("\(UpdateConfig.userAgent)/\(userAgentVersion)", forHTTPHeaderField: "User-Agent")
+
+        defer { session.invalidateAndCancel() }
+
+        guard let (_, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse else {
+            return false
+        }
+        return (200..<300).contains(http.statusCode)
     }
 
     // MARK: 下载
