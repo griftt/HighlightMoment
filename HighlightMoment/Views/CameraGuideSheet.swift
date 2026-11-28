@@ -23,9 +23,12 @@ struct CameraGuideSheet: View {
                 .background(Color.white.opacity(0.08))
 
             Group {
-                if selectedPage == 0 {
+                switch selectedPage {
+                case 0:
                     cameraSetupPage
-                } else {
+                case 1:
+                    freeAnglePage
+                default:
                     detectionLogicPage
                 }
             }
@@ -86,11 +89,12 @@ struct CameraGuideSheet: View {
 
             Picker("", selection: $selectedPage) {
                 Text(isCN ? "最佳机位" : "Camera Setup").tag(0)
-                Text(isCN ? "识别原理" : "Detection Logic").tag(1)
+                Text(isCN ? "自由机位" : "Free Angle").tag(1)
+                Text(isCN ? "识别原理" : "Detection Logic").tag(2)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 220)
+            .frame(width: 320)
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark.circle.fill")
@@ -190,7 +194,13 @@ struct CameraGuideSheet: View {
         }
     }
 
-    // MARK: - Tab 2: 识别原理
+    // MARK: - Tab 2: 自由机位
+
+    private var freeAnglePage: some View {
+        FreeAngleGuidePage(isCN: isCN)
+    }
+
+    // MARK: - Tab 3: 识别原理
 
     private var detectionLogicPage: some View {
         VStack(spacing: 16) {
