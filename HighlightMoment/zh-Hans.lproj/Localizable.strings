@@ -156,6 +156,11 @@
 "results_keep_clip" = "勾选保留";
 "results_kept" = "已勾选";
 "results_delete_clip" = "删掉废片";
+"results_delete_selected" = "删除所选 (%d)";
+"results_delete_selected_help" = "删除所有已勾选的切片（⌘⌫）";
+"results_delete_selected_title" = "删除所选 %d 个切片？";
+"results_delete_selected_message" = "将永久删除这 %d 个切片文件及其元数据，此操作不可撤销。";
+"results_delete_selected_confirm" = "永久删除";
 "results_screening_hint" = "提示：点击右侧卡片即刻播放，用 ← / → 键快速切球，遇到不满意的球点「删掉废片」自动跳到下一球。";
 "results_select_to_preview" = "点击右侧任意片段开始预览";
 
@@ -263,3 +268,14 @@
 "update_tip_checking" = "正在检查更新…";
 "update_tip_failed" = "检查更新失败，点击重试";
 "update_tip_up_to_date" = "当前已是最新版本 v%@，点击重新检查";
+
+// 后台分析灵动岛
+"island_analyzing" = "分析中";
+"island_paused" = "已暂停";
+"island_goals" = "%d 球";
+"island_completed" = "完成 · %d 球";
+"island_failed" = "分析已中断";
+"island_pause" = "暂停";
+"island_resume" = "继续";
+"island_stop" = "终止";
+"island_back_to_app" = "回到应用";

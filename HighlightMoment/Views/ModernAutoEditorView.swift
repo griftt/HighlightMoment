@@ -11,7 +11,6 @@ import AppKit
 #endif
 
 struct ModernAutoEditorView: View {
-    @EnvironmentObject var localization: LocalizationManager
     @State private var selectedTab: String = "dashboard"
     @State private var isProcessing = false
     @State private var progress: Double = 0.0
@@ -24,6 +23,9 @@ struct ModernAutoEditorView: View {
     
     // 将 ViewModel 提升到父视图，确保切换页面时不会被销毁 类似单例Bean模式
     @StateObject private var viewModel = ProcessingViewModel()
+
+    // App 退到后台时的分析灵动岛
+    @StateObject private var islandPresenter = ProcessingIslandPresenter()
     
     // 定时器引用，用于在父视图中管理日志同步
     @State private var syncTimer: Timer?
@@ -95,18 +97,6 @@ struct ModernAutoEditorView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    // 仅在后台分析且切换到非工作台页面时，右上角浮现迷你进度控制胶囊
-                    if isProcessing && selectedTab != "dashboard" {
-                        GlobalProcessingControls(
-                            viewModel: viewModel,
-                            isProcessing: $isProcessing,
-                            progress: progress,
-                            goalsCount: viewModel.generatedClips.count
-                        )
-                        .padding(.top, 12)
-                        .padding(.trailing, 18)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
                 }
                 .navigationTitle("")
                 #if os(macOS)
@@ -136,6 +126,8 @@ struct ModernAutoEditorView: View {
         .preferredColorScheme(.dark) // 强制深色模式
         .frame(minWidth: 960, minHeight: 640)
         .onAppear {
+            islandPresenter.attach(to: viewModel)
+
             // 首次启动：开屏淡出后自动弹出拍摄机位指南，点「知道了」后不再提示
             let hasSeenGuide = UserDefaults.standard.bool(forKey: Self.onboardingKey)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.15) {
@@ -167,7 +159,10 @@ struct ModernAutoEditorView: View {
             }
         }
         .onDisappear {
-            // 视图销毁时清理定时器
+            // 只停日志同步计时器。
+            // 不要在这里 detach 灵动岛：最小化窗口时 SwiftUI 也会走 onDisappear，
+            // 一旦拆掉 presenter 就再也收不到状态更新，最小化后灵动岛永远不出现。
+            // presenter 随视图释放时由 deinit 统一摘掉通知。
             stopSyncTimer()
         }
     }
@@ -238,127 +233,3 @@ struct ModernAutoEditorView: View {
     }
 }
 
-
-// MARK: - 全局处理控制栏
-struct GlobalProcessingControls: View {
-    @EnvironmentObject var localization: LocalizationManager
-    @ObservedObject var viewModel: ProcessingViewModel
-    @Binding var isProcessing: Bool
-    let progress: Double
-    let goalsCount: Int
-    
-    @State private var isPauseHovering = false
-    @State private var isStopHovering = false
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            // 进度指示器
-            HStack(spacing: 8) {
-                ProgressView(value: progress)
-                    .progressViewStyle(.linear)
-                    .frame(width: 80)
-                    .tint(.brandOrange)
-                
-                Text("\(Int(progress * 100))%")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.8))
-                    .frame(width: 40, alignment: .trailing)
-            }
-            
-            // 进球数
-            HStack(spacing: 4) {
-                Image(systemName: "basketball.fill")
-                    .font(.system(size: 10))
-                    .foregroundColor(.brandOrange)
-                Text("\(goalsCount)")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white)
-                    .fixedSize()
-            }
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(
-                LinearGradient(
-                    colors: [Color.brandOrange.opacity(0.35), Color.brandRed.opacity(0.2)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .cornerRadius(5)
-            
-            // 暂停/继续按钮
-            Button(action: {
-                if viewModel.isPaused {
-                    viewModel.resume()
-                } else {
-                    viewModel.pause()
-                }
-            }) {
-                Image(systemName: viewModel.isPaused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(isPauseHovering ? .neonGreen : .neonBlue)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        Circle()
-                            .fill(isPauseHovering ? Color.neonGreen.opacity(0.25) : Color.neonBlue.opacity(0.18))
-                    )
-                    .overlay(
-                        Circle()
-                            .stroke(isPauseHovering ? Color.neonGreen.opacity(0.7) : Color.neonBlue.opacity(0.4), lineWidth: 1)
-                    )
-                    .scaleEffect(isPauseHovering ? 1.1 : 1.0)
-                    .animation(.easeInOut(duration: 0.2), value: isPauseHovering)
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering in
-                isPauseHovering = hovering
-            }
-            .help(viewModel.isPaused ? localization.t("dashboard_resume") : localization.t("dashboard_pause"))
-            
-            // 终止按钮
-            Button(action: {
-                viewModel.stop()
-                withAnimation {
-                    isProcessing = false
-                }
-            }) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(isStopHovering ? .white : .brandRed)
-                    .frame(width: 28, height: 28)
-                    .background(
-                        Circle()
-                            .fill(isStopHovering ? Color.brandRed.opacity(0.35) : Color.brandRed.opacity(0.18))
-                    )
-                    .overlay(
-                        Circle()
-                            .stroke(isStopHovering ? Color.brandRed.opacity(0.85) : Color.brandRed.opacity(0.4), lineWidth: 1)
-                    )
-                    .scaleEffect(isStopHovering ? 1.1 : 1.0)
-                    .animation(.easeInOut(duration: 0.2), value: isStopHovering)
-            }
-            .buttonStyle(.plain)
-            .onHover { hovering in
-                isStopHovering = hovering
-            }
-            .help(localization.t("dashboard_terminate"))
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(
-                    LinearGradient(
-                        colors: [Color.panelBg.opacity(0.85), Color.panelBg.opacity(0.55)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(Color.uiStroke, lineWidth: 1)
-                )
-        )
-        .shadow(color: Color.neonBlue.opacity(0.15), radius: 16, x: 0, y: 8)
-    }
-}

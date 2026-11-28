@@ -156,6 +156,11 @@
 "results_keep_clip" = "Select";
 "results_kept" = "Selected";
 "results_delete_clip" = "Trash Clip";
+"results_delete_selected" = "Delete Selected (%d)";
+"results_delete_selected_help" = "Delete all selected clips (⌘⌫)";
+"results_delete_selected_title" = "Delete %d selected clips?";
+"results_delete_selected_message" = "This permanently deletes %d clip files and their metadata. This cannot be undone.";
+"results_delete_selected_confirm" = "Delete Permanently";
 "results_screening_hint" = "Tip: Click any card to play inline. Use ← / → arrows to step through shots and Trash to drop misses instantly.";
 "results_select_to_preview" = "Select a clip on the right to preview";
 
@@ -263,3 +268,14 @@
 "update_tip_checking" = "Checking for updates…";
 "update_tip_failed" = "Update check failed — click to retry";
 "update_tip_up_to_date" = "You're on the latest version (v%@) — click to check again";
+
+// Background analysis island
+"island_analyzing" = "Analyzing";
+"island_paused" = "Paused";
+"island_goals" = "%d goals";
+"island_completed" = "Done · %d goals";
+"island_failed" = "Analysis stopped";
+"island_pause" = "Pause";
+"island_resume" = "Resume";
+"island_stop" = "Stop";
+"island_back_to_app" = "Back to App";
