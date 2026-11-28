@@ -494,21 +494,28 @@ class ProcessingViewModel: ObservableObject {
     
     private func handleClipCreated(_ clipResult: ClipResult) {
         let finalURL = clipResult.url
-        Task {
-            await MainActor.run {
-                self.generatedClips.append(finalURL)
-                self.clipManager.addClip(
-                    videoURL: finalURL,
-                    goalsCount: 1,
-                    sourceVideoURL: clipResult.sourceVideoURL,
-                    goalTimestamp: clipResult.timestamp,
-                    leadTime: clipResult.leadTime,
-                    trailTime: clipResult.trailTime,
-                    rimBox: clipResult.rimBox,
-                    rotate180: clipResult.rotate180
-                )
-                self.logs.append("🎬 生成剪辑: \(finalURL.lastPathComponent)")
-            }
+        let apply = { [weak self] in
+            guard let self else { return }
+            // 必须在 finishBatch 读取 generatedClips.count 之前完成追加，
+            // 否则会少算/漏算进球，误报「本次未检测到进球」
+            self.generatedClips.append(finalURL)
+            self.clipManager.addClip(
+                videoURL: finalURL,
+                goalsCount: 1,
+                sourceVideoURL: clipResult.sourceVideoURL,
+                goalTimestamp: clipResult.timestamp,
+                leadTime: clipResult.leadTime,
+                trailTime: clipResult.trailTime,
+                rimBox: clipResult.rimBox,
+                rotate180: clipResult.rotate180
+            )
+            self.logs.append("🎬 生成剪辑: \(finalURL.lastPathComponent)")
+        }
+
+        if Thread.isMainThread {
+            apply()
+        } else {
+            DispatchQueue.main.async(execute: apply)
         }
     }
     

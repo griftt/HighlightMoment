@@ -77,9 +77,8 @@ struct ImportWizardView: View {
                 .transition(.stepSlide(stepDirection))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
-        }
-        // 底部操作栏用 safeAreaInset 固定：无论窗口多小都不会被内容顶出可视区
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // 底栏直接作为 VStack 的固定高度子项：
+            // 内容先拿剩余空间，窗口再小底栏也不会被顶出可视区
             footer
         }
         .background(

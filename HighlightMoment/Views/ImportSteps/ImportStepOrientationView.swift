@@ -14,7 +14,22 @@ struct ImportStepOrientationView: View {
     @EnvironmentObject var localization: LocalizationManager
     @ObservedObject var session: ImportSession
 
+    /// 除预览外，内边距、标题、提示和开关至少需要的高度
+    private static let minimumBodyHeight: CGFloat = 380
+
     var body: some View {
+        GeometryReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                stepContent
+                    // 高度锁到当前可用空间：预览弹性伸缩；
+                    // 窗口过矮时页面内部滚动，而不是把底部操作栏顶出窗口
+                    .frame(height: max(proxy.size.height, Self.minimumBodyHeight))
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var stepContent: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text(localization.t("import_orientation_title"))
@@ -33,6 +48,7 @@ struct ImportStepOrientationView: View {
             manualRimToggle
         }
         .padding(26)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var manualRimToggle: some View {

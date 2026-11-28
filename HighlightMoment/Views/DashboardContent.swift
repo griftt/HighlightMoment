@@ -320,7 +320,6 @@ struct DashboardContent: View {
                         }
                         .aspectRatio(16/9, contentMode: .fit)
                         .frame(maxWidth: 780)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                         .overlay(
                             RoundedRectangle(cornerRadius: 14)
@@ -337,7 +336,8 @@ struct DashboardContent: View {
                         }
                         .foregroundColor(.secondary)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // 预览和说明文字同宽，整组（进度环 + 视频）在内容区居中
+                    .frame(maxWidth: 780)
                 }
                 .frame(maxWidth: .infinity)
                 
