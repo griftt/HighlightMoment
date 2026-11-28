@@ -20,6 +20,7 @@ struct ModernResultsView: View {
     @State private var selectedClipIDs: Set<UUID> = []
     @State private var player: AVPlayer = AVPlayer()
     @State private var showMergeSheet: Bool = false
+    @State private var showBatchDeleteConfirm: Bool = false
     @State private var isWideLayout: Bool = true
     @State private var playerPaneWidth: CGFloat = 400
     @State private var retrimLeadSeconds: Double = 4.0
@@ -47,6 +48,11 @@ struct ModernResultsView: View {
     
     private var selectedClipsForMerge: [HighlightClip] {
         filteredClips.filter { selectedClipIDs.contains($0.id) }
+    }
+
+    /// 批量删除作用于「所有已勾选切片」，不受当前场次筛选限制
+    private var selectedClipsForDeletion: [HighlightClip] {
+        viewModel.clips.filter { selectedClipIDs.contains($0.id) }
     }
     
     var body: some View {
@@ -103,6 +109,17 @@ struct ModernResultsView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: showMergeSheet)
+        .alert(
+            localization.t("results_delete_selected_title", selectedClipIDs.count),
+            isPresented: $showBatchDeleteConfirm
+        ) {
+            Button(localization.t("cancel"), role: .cancel) {}
+            Button(localization.t("results_delete_selected_confirm"), role: .destructive) {
+                deleteSelectedClips()
+            }
+        } message: {
+            Text(localization.t("results_delete_selected_message", selectedClipIDs.count))
+        }
         .onAppear {
             viewModel.loadClips()
             selectInitialClipIfNeeded()
@@ -150,7 +167,30 @@ struct ModernResultsView: View {
                         .cornerRadius(7)
                 }
                 .buttonStyle(.plain)
-                
+
+                // 批量删除所选
+                if !selectedClipIDs.isEmpty {
+                    Button(action: { showBatchDeleteConfirm = true }) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "trash.fill")
+                            Text(localization.t("results_delete_selected", selectedClipIDs.count))
+                        }
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.brandRed)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.brandRed.opacity(0.18))
+                        .cornerRadius(7)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7)
+                                .stroke(Color.brandRed.opacity(0.45), lineWidth: 1)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.delete, modifiers: [.command])
+                    .help(localization.t("results_delete_selected_help"))
+                }
+
                 // 一键合并集锦按钮
                 Button(action: {
                     player.pause()
@@ -631,6 +671,44 @@ struct ModernResultsView: View {
             selectAndPlay(next, autoPlay: true)
         } else {
             activeClip = nil
+        }
+    }
+
+    /// 批量删除已勾选的切片（含文件与元数据），并在当前切片被删时顺延到邻近切片
+    private func deleteSelectedClips() {
+        let targets = selectedClipsForDeletion
+        guard !targets.isEmpty else { return }
+
+        let targetIDs = Set(targets.map { $0.id })
+        let deletesActiveClip = activeClip.map { targetIDs.contains($0.id) } ?? false
+
+        // 删除前按当前可见顺序挑一个不在删除列表里的邻近切片
+        var nextClip: HighlightClip? = nil
+        if let current = activeClip,
+           let idx = filteredClips.firstIndex(where: { $0.id == current.id }) {
+            nextClip = filteredClips[(idx + 1)...].first { !targetIDs.contains($0.id) }
+                ?? filteredClips[..<idx].last { !targetIDs.contains($0.id) }
+        }
+        if nextClip == nil {
+            nextClip = filteredClips.first { !targetIDs.contains($0.id) }
+        }
+
+        if deletesActiveClip {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+        }
+
+        for clip in targets {
+            ClipManager.shared.removeClip(clip)
+        }
+        selectedClipIDs.removeAll()
+
+        if deletesActiveClip {
+            if let next = nextClip {
+                selectAndPlay(next, autoPlay: true)
+            } else {
+                activeClip = nil
+            }
         }
     }
 }
