@@ -19,22 +19,22 @@ struct FreeAngleGuidePage: View {
                     number: "1",
                     title: isCN ? "固定机位" : "Fixed Mount",
                     detail: isCN
-                        ? "三脚架或立杆，任意位置都可以；不要手持跟拍"
-                        : "Tripod or pole at any spot; no handheld panning"
+                        ? "三脚架或立杆，任意位置；不要手持跟拍"
+                        : "Tripod or pole anywhere; no handheld panning"
                 )
                 stepCard(
                     number: "2",
                     title: isCN ? "开启手动标注" : "Manual Rim Mark",
                     detail: isCN
-                        ? "导入向导 →「画面」→ 打开「手动标注篮筐」"
-                        : "Import wizard → Framing → “Mark the hoop manually”"
+                        ? "导入向导 →「画面」→ 开启手动标注"
+                        : "Import wizard → Framing → enable manual marking"
                 )
                 stepCard(
                     number: "3",
                     title: isCN ? "框住篮筐" : "Box the Rim",
                     detail: isCN
-                        ? "在至少 3 帧画面只框篮筐，不用框篮网，再开始分析"
-                        : "Box only the rim (not the net) on at least 3 frames, then start"
+                        ? "至少 3 帧只框篮筐，再开始分析"
+                        : "Box the rim on 3+ frames, then start"
                 )
             }
 
@@ -73,17 +73,9 @@ struct FreeAngleGuidePage: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(isCN
-                     ? "三脚架或立杆固定在任意角度，导入时手动框选篮筐即可识别"
-                     : "Mount anywhere on a tripod or pole, then box the rim manually when importing")
-                    .font(.system(size: 12))
-                    .foregroundColor(.white.opacity(0.65))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text(isCN
                      ? "条件允许时，仍优先篮下立柱机位"
                      : "When possible, still prefer the hoop pole mount")
-                    .font(.system(size: 10.5))
+                    .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }
         }
@@ -140,8 +132,8 @@ struct FreeAngleGuidePage: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(isCN
-                     ? "取景时篮筐和篮网完整入画 · 整场保持机位不动 · 篮筐被遮挡会漏检"
-                     : "Frame full rim + net · Never move the camera · Occlusion causes misses")
+                     ? "整场保持机位不动 · 只框篮筐，不用框网 · 篮筐被遮挡时可能漏检"
+                     : "Keep the camera fixed · Box rim only, not the net · Occluded rim may miss")
                     .font(.system(size: 11.5))
                     .foregroundColor(.white.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)

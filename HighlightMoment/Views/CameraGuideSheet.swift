@@ -113,16 +113,6 @@ struct CameraGuideSheet: View {
 
     private var footerBar: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 6) {
-                Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 12))
-                    .foregroundColor(.neonGreen)
-                Text(localization.t("dashboard_local_privacy"))
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
-
             Spacer()
 
             Button(action: onDismiss) {
@@ -156,7 +146,7 @@ struct CameraGuideSheet: View {
                 diagramCard(
                     step: "01",
                     title: isCN ? "篮下立柱机位" : "Hoop Pole Mount",
-                    subtitle: isCN ? "固定在篮下立柱中轴，朝向半场并让广角上沿拍到篮筐" : "Mount centered on hoop pole, facing court with rim in upper view"
+                    subtitle: isCN ? "固定在篮下立柱中轴，朝向半场" : "Centered on the hoop pole, facing the court"
                 ) {
                     IsometricMountDiagram(isCN: isCN)
                 }
@@ -164,7 +154,7 @@ struct CameraGuideSheet: View {
                 diagramCard(
                     step: "02",
                     title: isCN ? "理想取景画面" : "Ideal Framing",
-                    subtitle: isCN ? "篮筐完整位于画面顶部居中，半场投篮区清晰入画" : "Rim fully visible at top-center with full half-court in frame"
+                    subtitle: isCN ? "篮筐完整居中偏上，半场清晰入画" : "Full rim top-center, clear half-court view"
                 ) {
                     ViewfinderFramingDiagram(isCN: isCN)
                 }
@@ -175,20 +165,20 @@ struct CameraGuideSheet: View {
             HStack(spacing: 12) {
                 doDontCard(
                     title: isCN ? "拍全篮筐" : "Full Rim in View",
-                    good: isCN ? "调整仰角让篮筐完整居中偏上" : "Tilt slightly up so full rim sits top-center",
-                    bad: isCN ? "镜头偏低切掉篮筐，或仅拍到篮网" : "Too low, cutting off rim or net only"
+                    good: isCN ? "篮筐完整居中偏上" : "Full rim top-center",
+                    bad: isCN ? "切掉篮筐或只拍到网" : "Rim cut off or net only"
                 )
 
                 doDontCard(
                     title: isCN ? "立柱固定" : "Pole Stability",
-                    good: isCN ? "磁吸或绑带稳固固定在篮下立柱" : "Magnet or strap firmly on hoop pole",
-                    bad: isCN ? "手持跟拍、松动晃动或偏离中轴" : "Handheld panning, loose mount, or off-center"
+                    good: isCN ? "磁吸或绑带稳固固定" : "Magnet or strap firmly mounted",
+                    bad: isCN ? "手持跟拍或松动晃动" : "Handheld or shaky mount"
                 )
 
                 doDontCard(
                     title: isCN ? "视野与光线" : "Clarity & Light",
-                    good: isCN ? "超广角兼顾篮筐与半场，光线均匀" : "Wide FOV covers rim + half-court evenly",
-                    bad: isCN ? "焦段过窄拍不全、或顶灯严重过曝" : "Narrow FOV or harsh overhead glare"
+                    good: isCN ? "超广角兼顾篮筐与半场" : "Wide FOV covers rim + court",
+                    bad: isCN ? "焦段过窄或顶灯过曝" : "Narrow FOV or overhead glare"
                 )
             }
         }

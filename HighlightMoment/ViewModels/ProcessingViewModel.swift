@@ -182,6 +182,7 @@ class ProcessingViewModel: ObservableObject {
             do {
                 self.config.confThresRim = Float(self.settings.confRim)
                 self.config.confThresBall = Float(self.settings.confBall)
+                self.config.shotCooldown = self.settings.goalCooldown
                 self.config.debugMode = self.settings.debugMode
                 self.config.startTime = item.startTime
                 self.config.endTime = item.endTime
@@ -339,7 +340,7 @@ class ProcessingViewModel: ObservableObject {
             minInteractionInterval: config.minInteractionInterval,
             debugMode: config.debugMode,
             maxLogCount: config.maxLogCount,
-            sensitivity: DetectionSensitivity(rawValue: settings.detectionSensitivity) ?? .balanced,
+            sensitivity: DetectionSensitivity(rawValue: settings.detectionSensitivity) ?? .highRecall,
             // 手动标注时关闭周期性重校准，避免斜角下误检把框挪走
             periodicRecalibrationInterval: isManualRim ? nil : 60.0,
             rotate180: rotate180,

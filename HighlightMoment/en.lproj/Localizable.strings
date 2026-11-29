@@ -90,6 +90,8 @@
 "settings_conf_rim" = "Rim Confidence";
 "settings_conf_ball" = "Ball Confidence";
 "settings_conf_hint" = "Lower values detect more candidates; higher values reduce false positives";
+"settings_goal_cooldown" = "Goal Detection Cooldown";
+"settings_goal_cooldown_desc" = "Minimum gap between two goal events. Lower to 0.8–1.5s for fast breaks or highlight reels with back-to-back shots; keep the default for slower half-court games.";
 "settings_debug_mode" = "Debug Logs";
 "settings_debug_mode_desc" = "Show detailed ball coordinates and decision logs";
 
@@ -225,9 +227,16 @@
 "import_manual_rim_toggle" = "Mark the hoop manually";
 "import_manual_rim_desc" = "Turn on when auto-detection can't find the hoop (side/oblique angles).";
 "import_rim_title" = "Mark the Hoop";
-"import_rim_confirm" = "Confirm";
+"import_rim_confirm" = "Confirm & Next";
 "import_rim_discard" = "Clear";
 "import_rim_pick_frame" = "Pick a frame to mark";
+"import_rim_free_hint" = "Pick any frames, skip unclear ones — 3 marks are enough";
+"import_rim_zoom_hint" = "Scroll to zoom · Drag to box · ⌥pan · double-click reset";
+"import_rim_zoom_in_tip" = "Scroll or double-click to zoom";
+"import_rim_keys_hint" = "←/→ frames · ↵ confirm · ⌫ clear · ⌘Z undo";
+"import_rim_prev_frame" = "Previous frame (←)";
+"import_rim_next_frame" = "Next frame (→)";
+"import_rim_undo" = "Undo mark (⌘Z)";
 "import_rim_frame_total" = "%d frames";
 "import_rim_frames_loading" = "Loading %d/%d";
 "import_rim_tier_none" = "Not marked";

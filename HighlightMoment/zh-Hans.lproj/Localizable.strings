@@ -90,6 +90,8 @@
 "settings_conf_rim" = "篮筐置信度阈值";
 "settings_conf_ball" = "篮球置信度阈值";
 "settings_conf_hint" = "阈值越低越不易漏检，越高误报越少";
+"settings_goal_cooldown" = "进球判定冷却";
+"settings_goal_cooldown_desc" = "两次进球之间的最短间隔。连续快攻或集锦进球间隔短，可调到 0.8–1.5 秒减少漏球；慢节奏半场可保持默认。";
 "settings_debug_mode" = "调试日志";
 "settings_debug_mode_desc" = "在日志面板显示逐帧篮球坐标与判定过程";
 
@@ -225,9 +227,16 @@
 "import_manual_rim_toggle" = "手动标注篮筐";
 "import_manual_rim_desc" = "侧面 / 斜角等识别不到篮筐时开启";
 "import_rim_title" = "标注篮筐";
-"import_rim_confirm" = "确定";
+"import_rim_confirm" = "确定，下一张";
 "import_rim_discard" = "清除";
 "import_rim_pick_frame" = "选择要标注的帧";
+"import_rim_free_hint" = "可任意点选，跳过篮筐不清晰的帧，标满 3 张即可";
+"import_rim_zoom_hint" = "滚轮缩放 · 拖动框选 · ⌥平移 · 双击还原";
+"import_rim_zoom_in_tip" = "滚轮或双击放大";
+"import_rim_keys_hint" = "←/→ 切帧 · ↵ 确定 · ⌫ 清除 · ⌘Z 撤销";
+"import_rim_prev_frame" = "上一帧 (←)";
+"import_rim_next_frame" = "下一帧 (→)";
+"import_rim_undo" = "撤销标注 (⌘Z)";
 "import_rim_frame_total" = "共 %d 张";
 "import_rim_frames_loading" = "加载中 %d/%d";
 "import_rim_tier_none" = "未标注";

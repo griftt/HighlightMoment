@@ -11,9 +11,11 @@ class SettingsService: ObservableObject {
     static let shared = SettingsService()
     
     // MARK: - Detection Settings
-    @AppStorage("detection.sensitivity") var detectionSensitivity: String = "balanced"
+    @AppStorage("detection.sensitivity") var detectionSensitivity: String = "highRecall"
     @AppStorage("confRim") var confRim: Double = 0.15
     @AppStorage("confBall") var confBall: Double = 0.15
+    /// 两次进球判定的最短间隔；连续快攻/集锦可调低，避免漏球
+    @AppStorage("detection.goalCooldownSeconds") var goalCooldown: Double = 2.5
     @AppStorage("debugMode") var debugMode: Bool = false
     
     // MARK: - Clipping Settings
@@ -35,9 +37,10 @@ class SettingsService: ObservableObject {
     
     /// 重置所有设置为默认值
     func resetToDefaults() {
-        detectionSensitivity = "balanced"
+        detectionSensitivity = "highRecall"
         confRim = 0.15
         confBall = 0.15
+        goalCooldown = 2.5
         debugMode = false
         clipLeadSeconds = 4.0
         clipTrailSeconds = 2.0

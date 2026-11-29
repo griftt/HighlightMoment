@@ -80,10 +80,32 @@ struct SettingsView: View {
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
-                        
+
                         Divider()
                             .background(Color.white.opacity(0.08))
-                        
+
+                        // 进球判定冷却：连续进球间隔短时调低，避免后一球被吞
+                        VStack(alignment: .leading, spacing: 5) {
+                            sliderRow(
+                                icon: "timer",
+                                iconColor: .brandOrange,
+                                title: localization.t("settings_goal_cooldown"),
+                                valueText: String(format: "%.1fs", settings.goalCooldown),
+                                value: $settings.goalCooldown,
+                                range: 0.3...5.0,
+                                step: 0.1,
+                                tint: .brandOrange,
+                                minLabel: "0.3s",
+                                maxLabel: "5.0s"
+                            )
+                            Text(localization.t("settings_goal_cooldown_desc"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+
+                        Divider()
+                            .background(Color.white.opacity(0.08))
+
                         // 剪辑前后时长
                         sliderRow(
                             icon: "backward.fill",

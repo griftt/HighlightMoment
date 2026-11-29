@@ -21,6 +21,34 @@ struct ImportStepRimMarkView: View {
     /// 拖框演示只在进入页面后播放一小段，用户一动手或超时即消失
     @State private var showDragDemo = true
 
+    // MARK: 放大查看（仅查看，不影响框选；GPU 合成，零额外解码）
+    /// 1 = 原图；>1 为放大倍率
+    @State private var zoomScale: CGFloat = 1
+    /// 放大后的平移偏移（view 坐标）
+    @State private var zoomOffset: CGSize = .zero
+    /// 拖拽过程中的临时偏移
+    @State private var panDelta: CGSize = .zero
+    /// 当前这次拖拽是在框选还是在平移
+    @State private var dragMode: DragMode?
+
+    // MARK: 自由缩放（滚轮 / 触控板捏合）
+    @State private var isHoveringCanvas = false
+    @State private var hoverLocation: CGPoint = .zero
+    @State private var canvasSize: CGSize = .zero
+    @State private var scrollMonitor: Any?
+    @State private var magnifyBaseScale: CGFloat = 1
+    @State private var isMagnifying = false
+
+    /// 放大上限
+    private static let maxZoom: CGFloat = 6
+
+    private var isZoomed: Bool { zoomScale > 1 }
+
+    private enum DragMode {
+        case box
+        case pan
+    }
+
     // MARK: 进度反馈
     /// 上一刻的等级，用于判断是升级还是降级
     @State private var lastTier: RimMarkSet.Tier = .none
@@ -29,6 +57,8 @@ struct ImportStepRimMarkView: View {
     @State private var tierUpToken = 0
     /// 计数 +1 时轻微放大
     @State private var countPulse = false
+    /// 已落盘标注的撤销栈（最多保留 20 步）
+    @State private var undoStack: [RimMarkSet] = []
 
     /// 成就阶梯的展示顺序
     private static let ladder: [RimMarkSet.Tier] = [.usable, .standard, .excellent, .perfect]
@@ -66,7 +96,11 @@ struct ImportStepRimMarkView: View {
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.4)) { showDragDemo = false }
         }
-        .onAppear { lastTier = session.rimMarks.tier }
+        .onAppear {
+            lastTier = session.rimMarks.tier
+            installScrollMonitor()
+        }
+        .onDisappear { removeScrollMonitor() }
         .onChange(of: session.rimMarks.tier) { _, newTier in
             let previous = lastTier
             lastTier = newTier
@@ -79,6 +113,19 @@ struct ImportStepRimMarkView: View {
             Task {
                 try? await Task.sleep(nanoseconds: 180_000_000)
                 withAnimation(.easeOut(duration: 0.25)) { countPulse = false }
+            }
+        }
+        .onChange(of: session.currentTime) { _, _ in
+            // 切帧后回到 1x，避免下一张还停在上一个放大位置
+            guard isZoomed else { return }
+            resetZoom()
+        }
+        .onExitCommand {
+            // Esc：先退出放大，再取消还没落盘的框；不动已保存的标注
+            if isZoomed {
+                resetZoom()
+            } else if pendingBox != nil {
+                withAnimation(.easeOut(duration: 0.15)) { pendingBox = nil }
             }
         }
     }
@@ -135,88 +182,84 @@ struct ImportStepRimMarkView: View {
                 RoundedRectangle(cornerRadius: 14)
                     .fill(Color.black.opacity(0.6))
 
-                if let image = session.previewImage {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .rotationEffect(.degrees(session.rotate180 ? 180 : 0))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                } else if session.isLoadingPreview {
+                // 图片 + 标注层：整体做缩放/平移（GPU 合成，不重新解码）
+                zoomableContent(imageFrame: imageFrame, container: geo.size)
+                    .scaleEffect(zoomScale)
+                    .offset(x: zoomOffset.width + panDelta.width,
+                            y: zoomOffset.height + panDelta.height)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    // 光标 + 指针位置：滚轮以鼠标位置为中心缩放
+                    .onContinuousHover(coordinateSpace: .local) { phase in
+                        switch phase {
+                        case .active(let point):
+                            hoverLocation = point
+                            isHoveringCanvas = true
+                            if session.previewImage != nil { NSCursor.crosshair.set() }
+                        case .ended:
+                            isHoveringCanvas = false
+                            NSCursor.arrow.set()
+                        }
+                    }
+
+                if session.isLoadingPreview && session.previewImage == nil {
                     ProgressView().scaleEffect(0.9)
-                } else {
+                } else if session.previewImage == nil {
                     Image(systemName: "video.slash")
                         .font(.title)
                         .foregroundColor(.secondary)
                 }
 
-                ZStack(alignment: .topLeading) {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.001))
-                        .frame(width: geo.size.width, height: geo.size.height)
-
-                    if let time = currentFrameTime,
-                       let box = session.rimMarks.box(at: time),
-                       pendingBox == nil {
-                        let r = box.viewRect(in: imageFrame)
-                        Rectangle()
-                            .fill(Color.neonGreen.opacity(0.12))
-                            .overlay(Rectangle().stroke(Color.neonGreen, lineWidth: 2))
-                            .frame(width: r.width, height: r.height)
-                            .offset(x: r.minX, y: r.minY)
-                            .allowsHitTesting(false)
-                    }
-
-                    if let start = dragStart, let current = dragCurrent {
-                        let r = dragRect(start, current)
-                        Rectangle()
-                            .stroke(Color.brandOrange, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                            .frame(width: r.width, height: r.height)
-                            .offset(x: r.minX, y: r.minY)
-                            .allowsHitTesting(false)
-                    }
-
-                    // 已拖好、等确认的框
-                    if let pending = pendingBox, dragStart == nil {
-                        let r = pending.viewRect(in: imageFrame)
-                        Rectangle()
-                            .fill(Color.brandOrange.opacity(0.12))
-                            .overlay(
-                                Rectangle().stroke(
-                                    Color.brandOrange,
-                                    style: StrokeStyle(lineWidth: 2, dash: [6, 4])
-                                )
-                            )
-                            .frame(width: r.width, height: r.height)
-                            .offset(x: r.minX, y: r.minY)
-                            .allowsHitTesting(false)
-                    }
-
-                    // 只在刚进页面、还没动手时演示一小段
-                    if showDragDemo, session.rimMarks.count == 0, dragStart == nil, pendingBox == nil {
-                        dragDemo(size: geo.size)
-                    }
-                }
-                .contentShape(Rectangle())
-                .highPriorityGesture(dragGesture(imageFrame: imageFrame))
-                .allowsHitTesting(session.previewImage != nil)
-
-                if showDragDemo, session.rimMarks.count == 0, session.previewImage != nil, pendingBox == nil {
+                // 拖框提示：一直显示到用户标出第一张，避免演示结束后不知道怎么操作
+                if !isZoomed, session.rimMarks.count == 0, session.previewImage != nil, pendingBox == nil {
                     VStack {
                         Spacer()
-                        Text(localization.t("import_rim_demo_hint"))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.black.opacity(0.55))
-                            .clipShape(Capsule())
-                            .padding(.bottom, 12)
+                        HStack(spacing: 5) {
+                            Image(systemName: "cursorarrow.motionlines")
+                                .font(.system(size: 10, weight: .semibold))
+                            Text(localization.t("import_rim_demo_hint"))
+                                .font(.system(size: 11.5, weight: .semibold))
+                        }
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Color.black.opacity(0.62))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                        .padding(.bottom, 12)
                     }
                     .allowsHitTesting(false)
                 }
 
-                // 拖完框后浮出「确定 / 清除」，确定即跳下一张未标注的帧
-                if pendingBox != nil || currentFrameTime.flatMap { session.rimMarks.box(at: $0) } != nil {
+                // 缩放提示：1x 时告诉用户怎么放大，放大后提示平移/还原
+                if session.previewImage != nil {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            // 提示本身也是按钮：不想双击的用户可以直接点它放大 / 还原
+                            Button(action: { toggleZoom(container: geo.size) }) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: isZoomed ? "arrow.down.right.and.arrow.up.left" : "magnifyingglass")
+                                        .font(.system(size: 9, weight: .semibold))
+                                    Text(localization.t(isZoomed ? "import_rim_zoom_hint" : "import_rim_zoom_in_tip"))
+                                        .font(.system(size: 10, weight: .medium))
+                                }
+                                .foregroundColor(.white.opacity(0.85))
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Color.black.opacity(0.55))
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .help(localization.t("import_rim_zoom_in_tip"))
+                            .padding(10)
+                        }
+                        Spacer()
+                    }
+                }
+
+                // 放大后也能直接框选并确认，不再强制先还原
+                if canConfirm {
                     VStack {
                         Spacer()
                         HStack {
@@ -228,6 +271,194 @@ struct ImportStepRimMarkView: View {
                     .transition(.opacity)
                 }
             }
+            .onAppear { canvasSize = geo.size }
+            .onChange(of: geo.size) { _, newValue in canvasSize = newValue }
+        }
+    }
+
+    /// 图片 + 标注层（不含手势/确认条），整体可被缩放平移
+    private func zoomableContent(imageFrame: CGRect, container: CGSize) -> some View {
+        ZStack {
+            if let image = session.previewImage {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .rotationEffect(.degrees(session.rotate180 ? 180 : 0))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+
+            ZStack(alignment: .topLeading) {
+                // 未放大时才接收拖框/平移手势的命中区域
+                Rectangle()
+                    .fill(Color.white.opacity(0.001))
+                    .frame(width: container.width, height: container.height)
+
+                if let time = currentFrameTime,
+                   let box = session.rimMarks.box(at: time),
+                   pendingBox == nil {
+                    let r = box.viewRect(in: imageFrame)
+                    Rectangle()
+                        .fill(Color.neonGreen.opacity(0.12))
+                        .overlay(Rectangle().stroke(Color.neonGreen, lineWidth: 2))
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
+                        .allowsHitTesting(false)
+                }
+
+                if let start = dragStart, let current = dragCurrent {
+                    let r = dragRect(start, current)
+                    Rectangle()
+                        .stroke(Color.brandOrange, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
+                        .allowsHitTesting(false)
+                }
+
+                if let pending = pendingBox, dragStart == nil {
+                    let r = pending.viewRect(in: imageFrame)
+                    Rectangle()
+                        .fill(Color.brandOrange.opacity(0.12))
+                        .overlay(
+                            Rectangle().stroke(
+                                Color.brandOrange,
+                                style: StrokeStyle(lineWidth: 2, dash: [6, 4])
+                            )
+                        )
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
+                        .allowsHitTesting(false)
+                }
+
+                if !isZoomed, showDragDemo, session.rimMarks.count == 0, dragStart == nil, pendingBox == nil {
+                    dragDemo(size: container)
+                }
+            }
+            .contentShape(Rectangle())
+            // 拖拽与双击必须同时可识别：highPriority + minimumDistance 0 会吞掉双击
+            .simultaneousGesture(dragGesture(imageFrame: imageFrame, container: container))
+            .simultaneousGesture(
+                TapGesture(count: 2).onEnded {
+                    toggleZoom(container: container)
+                }
+            )
+            // 触控板双指捏合：连续自由缩放
+            .simultaneousGesture(
+                MagnifyGesture()
+                    .onChanged { value in
+                        if !isMagnifying {
+                            isMagnifying = true
+                            magnifyBaseScale = zoomScale
+                        }
+                        let target = min(max(magnifyBaseScale * value.magnification, 1), Self.maxZoom)
+                        guard target > 0, zoomScale > 0 else { return }
+                        zoom(
+                            factor: target / zoomScale,
+                            anchor: CGPoint(x: container.width / 2, y: container.height / 2),
+                            container: container
+                        )
+                    }
+                    .onEnded { _ in
+                        isMagnifying = false
+                        if zoomScale <= 1.01 { resetZoom() }
+                    }
+            )
+            .allowsHitTesting(session.previewImage != nil)
+        }
+        .contentShape(Rectangle())
+    }
+
+    /// 双击在 1x ↔ 2x 间切换；回到 1x 时清空平移
+    private func toggleZoom(container: CGSize) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            if isZoomed {
+                zoomScale = 1
+                zoomOffset = .zero
+                panDelta = .zero
+            } else {
+                zoomScale = 2
+                zoomOffset = .zero
+                panDelta = .zero
+            }
+        }
+    }
+
+    /// 以 anchor（画布坐标）为不动点，自由缩放到当前倍数的 factor 倍
+    private func zoom(factor: CGFloat, anchor: CGPoint, container: CGSize) {
+        guard container.width > 0, container.height > 0, factor > 0 else { return }
+        let old = zoomScale
+        let new = min(max(old * factor, 1), Self.maxZoom)
+        guard abs(new - old) > 0.0005 else { return }
+
+        let center = CGPoint(x: container.width / 2, y: container.height / 2)
+        let ratio = new / old
+        // 保持 anchor 下的画面点不动：offset 按比例反向补偿
+        let proposed = CGSize(
+            width: zoomOffset.width * ratio + (anchor.x - center.x) * (1 - ratio),
+            height: zoomOffset.height * ratio + (anchor.y - center.y) * (1 - ratio)
+        )
+        let maxX = max(0, container.width * (new - 1) / 2)
+        let maxY = max(0, container.height * (new - 1) / 2)
+
+        zoomScale = new
+        zoomOffset = CGSize(
+            width: min(maxX, max(-maxX, proposed.width)),
+            height: min(maxY, max(-maxY, proposed.height))
+        )
+        panDelta = .zero
+    }
+
+    /// 滚轮 / 触控板滚动缩放：只在指针位于画布上时拦截，以鼠标位置为中心
+    private func installScrollMonitor() {
+        guard scrollMonitor == nil else { return }
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            guard isHoveringCanvas, session.previewImage != nil, canvasSize.width > 0 else {
+                return event
+            }
+            let raw = event.hasPreciseScrollingDeltas
+                ? event.scrollingDeltaY
+                : event.scrollingDeltaY * 6
+            guard abs(raw) > 0.001 else { return event }
+            zoom(
+                factor: exp(raw * 0.012),
+                anchor: hoverLocation,
+                container: canvasSize
+            )
+            return nil
+        }
+    }
+
+    private func removeScrollMonitor() {
+        if let monitor = scrollMonitor {
+            NSEvent.removeMonitor(monitor)
+            scrollMonitor = nil
+        }
+    }
+
+    /// 提交一次平移：手势坐标在未缩放的局部空间里，需乘回缩放倍数才能跟手
+    private func commitPan(translation: CGSize, container: CGSize) {
+        let scaled = CGSize(
+            width: translation.width * zoomScale,
+            height: translation.height * zoomScale
+        )
+        let maxX = max(0, container.width * (zoomScale - 1) / 2)
+        let maxY = max(0, container.height * (zoomScale - 1) / 2)
+        let newX = zoomOffset.width + scaled.width
+        let newY = zoomOffset.height + scaled.height
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            zoomOffset = CGSize(
+                width: min(maxX, max(-maxX, newX)),
+                height: min(maxY, max(-maxY, newY))
+            )
+            panDelta = .zero
+        }
+    }
+
+    /// 回到 1x
+    private func resetZoom() {
+        withAnimation(.easeOut(duration: 0.18)) {
+            zoomScale = 1
+            zoomOffset = .zero
+            panDelta = .zero
         }
     }
 
@@ -247,7 +478,7 @@ struct ImportStepRimMarkView: View {
                 .background(Capsule().fill(Color.white.opacity(0.12)))
             }
             .buttonStyle(PressablePlainButtonStyle())
-            .keyboardShortcut(.cancelAction)
+            .keyboardShortcut(.delete, modifiers: [])
 
             Button(action: confirmMark) {
                 HStack(spacing: 4) {
@@ -271,8 +502,8 @@ struct ImportStepRimMarkView: View {
                 .shadow(color: Color.neonGreen.opacity(0.45), radius: 8)
             }
             .buttonStyle(PressablePlainButtonStyle())
-            .disabled(pendingBox == nil)
-            .opacity(pendingBox == nil ? 0.4 : 1)
+            .disabled(!canConfirm)
+            .opacity(canConfirm ? 1 : 0.4)
             .keyboardShortcut(.defaultAction)
         }
         .padding(6)
@@ -304,13 +535,22 @@ struct ImportStepRimMarkView: View {
         return session.candidateFrames[index].time
     }
 
-    /// 确定：落盘当前框，然后自动跳到下一张未标注的帧
+    /// 当前帧有未确认的框，或已经标注过，才允许点「确定」
+    private var canConfirm: Bool {
+        if pendingBox != nil { return true }
+        guard let time = currentFrameTime else { return false }
+        return session.rimMarks.box(at: time) != nil
+    }
+
+    /// 确定：有未确认的框就落盘，然后自动跳到下一张未标注的帧
     private func confirmMark() {
-        guard let box = pendingBox else { return }
-        var marks = session.rimMarks
-        marks.set(box, at: currentFrameTime ?? session.currentTime)
-        session.rimMarks = marks
-        withAnimation(.easeOut(duration: 0.15)) { pendingBox = nil }
+        if let box = pendingBox {
+            pushUndo()
+            var marks = session.rimMarks
+            marks.set(box, at: currentFrameTime ?? session.currentTime)
+            session.rimMarks = marks
+            withAnimation(.easeOut(duration: 0.15)) { pendingBox = nil }
+        }
         advanceToNextUnmarked()
     }
 
@@ -320,9 +560,45 @@ struct ImportStepRimMarkView: View {
             withAnimation(.easeOut(duration: 0.15)) { pendingBox = nil }
             return
         }
+        pushUndo()
         var marks = session.rimMarks
         marks.remove(at: currentFrameTime ?? session.currentTime)
         session.rimMarks = marks
+    }
+
+    private func pushUndo() {
+        undoStack.append(session.rimMarks)
+        if undoStack.count > 20 {
+            undoStack.removeFirst()
+        }
+    }
+
+    /// ⌘Z：撤销上一次落盘或清除
+    private func undoLastMark() {
+        guard let previous = undoStack.popLast() else { return }
+        pendingBox = nil
+        withAnimation(.easeOut(duration: 0.15)) { session.rimMarks = previous }
+    }
+
+    /// ← / →：切到上一帧 / 下一帧，不跨越两端
+    private func stepFrame(_ offset: Int) {
+        let frames = session.candidateFrames
+        guard !frames.isEmpty else { return }
+        let current = currentFrameIndex ?? 0
+        let next = min(max(current + offset, 0), frames.count - 1)
+        guard next != current else { return }
+        pendingBox = nil
+        session.selectFrame(frames[next].id)
+    }
+
+    private var canStepBack: Bool {
+        guard let current = currentFrameIndex else { return false }
+        return current > 0
+    }
+
+    private var canStepForward: Bool {
+        guard let current = currentFrameIndex else { return false }
+        return current < session.candidateFrames.count - 1
     }
 
     /// 环形查找下一张还没标注的帧；全部标完就停在当前帧
@@ -375,23 +651,47 @@ struct ImportStepRimMarkView: View {
         return CGFloat(raw * raw * (3 - 2 * raw))
     }
 
-    private func dragGesture(imageFrame: CGRect) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+    private func dragGesture(imageFrame: CGRect, container: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .local)
             .onChanged { value in
-                if dragStart == nil {
-                    dragStart = value.startLocation
-                    // 用户一动手就收起演示
-                    if showDragDemo {
-                        withAnimation(.easeOut(duration: 0.2)) { showDragDemo = false }
+                if dragMode == nil {
+                    // 放大后默认仍然是框选；按住 ⌥ 才切换成平移
+                    let wantsPan = isZoomed && NSEvent.modifierFlags.contains(.option)
+                    dragMode = wantsPan ? .pan : .box
+                    if !wantsPan {
+                        dragStart = value.startLocation
+                        // 用户一动手就收起演示
+                        if showDragDemo {
+                            withAnimation(.easeOut(duration: 0.2)) { showDragDemo = false }
+                        }
                     }
                 }
-                dragCurrent = value.location
+
+                switch dragMode {
+                case .some(.pan):
+                    panDelta = CGSize(
+                        width: value.translation.width * zoomScale,
+                        height: value.translation.height * zoomScale
+                    )
+                case .some(.box):
+                    dragCurrent = value.location
+                case .none:
+                    break
+                }
             }
             .onEnded { value in
+                let mode = dragMode
+                dragMode = nil
                 defer {
                     dragStart = nil
                     dragCurrent = nil
                 }
+
+                if mode == .pan {
+                    commitPan(translation: value.translation, container: container)
+                    return
+                }
+
                 let rect = dragRect(value.startLocation, value.location)
                 if let box = RimMarkBox.fromViewRect(rect, imageFrame: imageFrame) {
                     // 先挂起，等用户点「确定」再落盘
@@ -422,6 +722,63 @@ struct ImportStepRimMarkView: View {
                         .foregroundColor(.secondary.opacity(0.7))
                 }
                 Spacer()
+
+                HStack(spacing: 5) {
+                    Button(action: undoLastMark) {
+                        Image(systemName: "arrow.uturn.backward")
+                            .font(.system(size: 10, weight: .semibold))
+                            .frame(width: 22, height: 22)
+                            .background(Color.white.opacity(undoStack.isEmpty ? 0.04 : 0.09))
+                            .foregroundColor(undoStack.isEmpty ? .secondary.opacity(0.4) : .white.opacity(0.85))
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(undoStack.isEmpty)
+                    .keyboardShortcut("z", modifiers: .command)
+                    .help(localization.t("import_rim_undo"))
+
+                    Button(action: { stepFrame(-1) }) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(width: 22, height: 22)
+                            .background(Color.white.opacity(canStepBack ? 0.09 : 0.04))
+                            .foregroundColor(canStepBack ? .white.opacity(0.85) : .secondary.opacity(0.4))
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canStepBack)
+                    .keyboardShortcut(.leftArrow, modifiers: [])
+                    .help(localization.t("import_rim_prev_frame"))
+
+                    Text("\((currentFrameIndex ?? 0) + 1) / \(session.candidateFrames.count)")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.secondary.opacity(0.85))
+                        .frame(minWidth: 42)
+
+                    Button(action: { stepFrame(1) }) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                            .frame(width: 22, height: 22)
+                            .background(Color.white.opacity(canStepForward ? 0.09 : 0.04))
+                            .foregroundColor(canStepForward ? .white.opacity(0.85) : .secondary.opacity(0.4))
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canStepForward)
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+                    .help(localization.t("import_rim_next_frame"))
+                }
+            }
+
+            // 自由标注说明：可任意点选、跳过，标满 3 张即可
+            HStack(spacing: 8) {
+                Text(localization.t("import_rim_free_hint"))
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary.opacity(0.85))
+                Spacer()
+                Text(localization.t("import_rim_keys_hint"))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundColor(.secondary.opacity(0.55))
             }
 
             // 16 帧固定两行铺开，标一张亮一格，收尾时整版发绿
@@ -490,6 +847,8 @@ struct ImportStepRimMarkView: View {
                 )
                 .shadow(color: isMarked ? Color.neonGreen.opacity(0.22) : .clear, radius: 4)
                 .scaleEffect(isCurrent ? 0.97 : 1)
+                // Color.clear 底 + overlay 的按钮命中区不可靠，显式声明整块缩略图可点
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressablePlainButtonStyle())
         .animation(.spring(response: 0.3, dampingFraction: 0.75), value: isMarked)
