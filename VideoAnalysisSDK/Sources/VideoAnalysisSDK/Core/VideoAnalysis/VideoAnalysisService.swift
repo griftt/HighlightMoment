@@ -25,6 +25,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     private let pauseLock = NSLock()
     
     private var eventCount = 0
+    private var detectedEvents: [AnalysisEvent] = []
     private var totalFrames = 0
     private var startTime: Date?
     private let exportGroup = DispatchGroup()
@@ -71,6 +72,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         setRunningState(true)
         self.callbacks = callbacks
         self.eventCount = 0
+        self.detectedEvents = []
         self.totalFrames = 0
         self.startTime = Date()
         
@@ -92,7 +94,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         notifyLog("     - 事件窗口: \(config.eventWindow)s")
         notifyLog("     - 事件冷却: \(config.eventCooldown)s")
         notifyLog("     - 目标区域高度: \(config.targetZoneHeight)")
-        notifyLog("     - 交互距离阈值: \(config.interactionDistanceThreshold)")
+        notifyLog("     - 灵敏度模式: \(config.sensitivity.rawValue)")
         notifyLog("   • 调试模式: \(config.debugMode ? "开启" : "关闭")")
         notifyLog(String(repeating: "=", count: 60) + "\n")
         
@@ -305,7 +307,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
 
         let duration = Date().timeIntervalSince(self.startTime ?? Date())
         let result = AnalysisResult(
-            events: [],
+            events: detectedEvents,
             totalFrames: totalFrames,
             duration: duration
         )
@@ -359,7 +361,9 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             let globalIndex = config.startingEventIndex + eventCount
             var enrichedMetadata = metadata ?? [:]
             enrichedMetadata["index"] = globalIndex
-            notifyEvent(.eventDetected(timestamp: timestamp, metadata: enrichedMetadata))
+            let enrichedEvent = AnalysisEvent.eventDetected(timestamp: timestamp, metadata: enrichedMetadata)
+            detectedEvents.append(enrichedEvent)
+            notifyEvent(enrichedEvent)
             let minutes = Int(timestamp) / 60
             let seconds = Int(timestamp) % 60
             let currentRimBox = logicService.lockedRimBox

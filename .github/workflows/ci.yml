@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build-app:
-    name: Build macOS app
+    name: Build & test macOS app
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -25,12 +25,13 @@ jobs:
       - name: Show Xcode version
         run: xcodebuild -version
 
-      - name: Build
+      - name: Build & test
         run: |
-          xcodebuild build \
+          xcodebuild test \
             -project HighlightMoment.xcodeproj \
             -scheme HighlightMoment \
             -destination 'platform=macOS' \
+            -only-testing:HighlightMomentTests \
             CODE_SIGNING_ALLOWED=NO \
             -quiet
 
