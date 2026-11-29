@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>收起态变体对比</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 1512px; background: #0e1013; color: #fff;
+         font-family: -apple-system, "PingFang SC", sans-serif; }
+  .panel { position: relative; width: 1512px; height: 120px; overflow: hidden; margin-bottom: 18px; }
+  .wall { position: absolute; inset: 0;
+    background: linear-gradient(180deg, #a9c1d2 0%, #cfe0ea 45%, #e3edf3 100%); }
+  .menubar { position: absolute; left: 0; top: 0; width: 1512px; height: 38px;
+    background: rgba(228,234,240,.5); backdrop-filter: blur(20px);
+    display: flex; align-items: center; font-size: 12.5px; color: #1d1f22; }
+  .menubar .left { display: flex; gap: 16px; padding-left: 16px; }
+  .menubar .app { font-weight: 700; }
+  .menubar .right { margin-left: auto; padding-right: 14px; display: flex; gap: 14px; align-items: center; }
+  .notch { position: absolute; top: 0; left: 663.5px; width: 185px; height: 32px;
+    background: #000; border-bottom-left-radius: 11px; border-bottom-right-radius: 11px; }
+  .island { position: absolute; background: #050505; }
+  .row { position: absolute; left: 0; right: 0; display: flex; align-items: center;
+         font-size: 11px; font-weight: 600; }
+  .pct { flex: 1; text-align: right; padding-right: 6px; font-family: ui-monospace, monospace; color: rgba(255,255,255,.88); }
+  .gap { width: 185px; flex: none; }
+  .goals { flex: 1; padding-left: 6px; display: flex; align-items: center; gap: 4px;
+           font-family: ui-monospace, monospace; color: rgba(255,255,255,.88); }
+  .ball { width: 9px; height: 9px; border-radius: 50%; background: #f28a1e; }
+  .caption { position: absolute; left: 18px; bottom: 10px; font-size: 13px;
+    background: rgba(0,0,0,.55); padding: 5px 10px; border-radius: 8px; }
+  .caption b { color: #ffb25e; }
+  .caption span { color: rgba(255,255,255,.6); }
+</style>
+</head>
+<body>
+<script>
+const SCREEN_W = 1512, W = 260, NOTCH = 185;
+
+function chrome() {
+  return `
+    <div class="wall"></div>
+    <div class="menubar">
+      <div class="left"><span class="app">HighlightMoment</span><span>文件</span><span>编辑</span><span>显示</span><span>窗口</span><span>帮助</span></div>
+      <div class="right"><span>100%</span><span>14:22</span></div>
+    </div>
+    <div class="notch"></div>`;
+}
+
+function bar(totalHeight) {
+  return `<div class="row" style="top:0;height:${totalHeight}px">
+      <span class="pct">42%</span><span class="gap"></span>
+      <span class="goals"><span class="ball"></span>3</span>
+    </div>`;
+}
+
+// 顶部圆角用 clip-path 模拟：上圆角 rTop / 下圆角 rBottom
+function shapeStyle(h, rTop, rBottom) {
+  return `left:${(SCREEN_W-W)/2}px;top:0;width:${W}px;height:${h}px;
+    border-radius:${rTop}px ${rTop}px ${rBottom}px ${rBottom}px;`;
+}
+
+const variants = [
+  { key: "1", h: 38, rTop: 0,  rBottom: 12, title: "现状", desc: "高 38，顶部直角，底部圆角 12" },
+  { key: "2", h: 38, rTop: 12, rBottom: 12, title: "四角都圆", desc: "高 38，上下圆角统一 12（不再贴死屏幕顶）" },
+  { key: "3", h: 38, rTop: 6,  rBottom: 12, title: "顶部微圆", desc: "高 38，顶部 6、底部 12，缓和直角" },
+  { key: "4", h: 32, rTop: 0,  rBottom: 12, title: "只到刘海底部", desc: "高 32（和刘海/辅助区一致），下面 6pt 留白" },
+  { key: "5", h: 44, rTop: 0,  rBottom: 14, title: "加高一点", desc: "高 44，往下多长 6pt，文字上下留白更均匀" }
+];
+
+document.write(variants.map(v => `
+  <div class="panel">
+    ${chrome()}
+    <div class="island" style="${shapeStyle(v.h, v.rTop, v.rBottom)}">
+      ${bar(v.h)}
+    </div>
+    <div class="caption"><b>${v.key}</b> · ${v.title} <span>— ${v.desc}</span></div>
+  </div>
+`).join(""));
+</script>
+</body>
+</html>

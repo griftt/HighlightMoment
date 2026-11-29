@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1024, initial-scale=1.0" />
+<title>HighlightMoment Logo — Dir 3 · 点阵硬件 × 赛博霓虹灯管</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1024px;
+    height: 1024px;
+    overflow: hidden;
+    background: #06070B;
+  }
+  svg {
+    display: block;
+    width: 1024px;
+    height: 1024px;
+  }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Smoked translucent hardware shell background -->
+    <radialGradient id="smokeBg" cx="50%" cy="50%" r="72%">
+      <stop offset="0%" stop-color="#131524" />
+      <stop offset="65%" stop-color="#090A12" />
+      <stop offset="100%" stop-color="#05060A" />
+    </radialGradient>
+
+    <!-- Dot-matrix pattern (Nothing / Teenage Engineering hardware precision) -->
+    <pattern id="dotMatrix" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="14" cy="14" r="2.2" fill="#9BB3FF" fill-opacity="0.22" />
+    </pattern>
+
+    <!-- Radial fade mask for dot matrix so it breathes around the center -->
+    <radialGradient id="dotFade" cx="50%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
+      <stop offset="65%" stop-color="#FFFFFF" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06" />
+    </radialGradient>
+    <mask id="dotMask">
+      <rect width="1024" height="1024" fill="url(#dotFade)" />
+    </mask>
+
+    <!-- Neon Tube Gradients -->
+    <linearGradient id="neonOrangeTube" x1="15%" y1="15%" x2="85%" y2="85%">
+      <stop offset="0%" stop-color="#FFC44D" />
+      <stop offset="48%" stop-color="#FF6B1A" />
+      <stop offset="100%" stop-color="#FF206E" />
+    </linearGradient>
+
+    <linearGradient id="neonCyanPurple" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00F5FF" />
+      <stop offset="100%" stop-color="#9D4EDD" />
+    </linearGradient>
+
+    <!-- Smooth radial neon wall-wash gradients -->
+    <radialGradient id="washCenter" cx="50%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#FF5E1A" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#FF206E" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="washTL" cx="24%" cy="24%" r="38%">
+      <stop offset="0%" stop-color="#00F5FF" stop-opacity="0.26" />
+      <stop offset="55%" stop-color="#0077FF" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="washBR" cx="76%" cy="76%" r="38%">
+      <stop offset="0%" stop-color="#B538FF" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#6A1BB2" stop-opacity="0.09" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Real dual-stage neon tube bloom -->
+    <filter id="neonTubeOrange" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="24" result="outer" />
+      <feGaussianBlur stdDeviation="8" result="mid" />
+      <feMerge>
+        <feMergeNode in="outer" />
+        <feMergeNode in="mid" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="neonTubeCyan" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18" result="outer" />
+      <feGaussianBlur stdDeviation="6" result="mid" />
+      <feMerge>
+        <feMergeNode in="outer" />
+        <feMergeNode in="mid" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <clipPath id="tubeBallClip">
+      <circle cx="512" cy="512" r="222" />
+    </clipPath>
+  </defs>
+
+  <!-- 1. Smoked dark hardware base -->
+  <rect width="1024" height="1024" fill="url(#smokeBg)" />
+
+  <!-- 2. Ambient neon wall-wash glow on the dark dot-matrix board -->
+  <rect width="1024" height="1024" fill="url(#washCenter)" />
+  <rect width="1024" height="1024" fill="url(#washTL)" />
+  <rect width="1024" height="1024" fill="url(#washBR)" />
+
+  <!-- 3. Precision Dot-Matrix Board -->
+  <rect width="1024" height="1024" fill="url(#dotMatrix)" mask="url(#dotMask)" />
+
+  <!-- 4. Recessed Smoked Glass Inner Disc Behind Neon Basketball -->
+  <circle cx="512" cy="512" r="236" fill="#0A0C16" fill-opacity="0.78" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2" />
+
+  <!-- 5. Real Bent Neon Glass Tube Basketball -->
+  <!-- Clipped internal neon basketball seams -->
+  <g clip-path="url(#tubeBallClip)" fill="none" stroke-linecap="round">
+    <!-- Outer glow + orange-magenta tube -->
+    <g stroke="url(#neonOrangeTube)" stroke-width="18" filter="url(#neonTubeOrange)">
+      <line x1="286" y1="512" x2="738" y2="512" />
+      <line x1="512" y1="286" x2="512" y2="738" />
+      <path d="M 360 314 C 446 410, 446 614, 360 710" />
+      <path d="M 664 314 C 578 410, 578 614, 664 710" />
+    </g>
+    <!-- White-hot inner neon filament -->
+    <g stroke="#FFF6E5" stroke-width="5" opacity="0.90">
+      <line x1="286" y1="512" x2="738" y2="512" />
+      <line x1="512" y1="286" x2="512" y2="738" />
+      <path d="M 360 314 C 446 410, 446 614, 360 710" />
+      <path d="M 664 314 C 578 410, 578 614, 664 710" />
+    </g>
+  </g>
+
+  <!-- Outer neon glass ring of basketball -->
+  <circle cx="512" cy="512" r="222" fill="none" stroke="url(#neonOrangeTube)" stroke-width="22" filter="url(#neonTubeOrange)" />
+  <circle cx="512" cy="512" r="222" fill="none" stroke="#FFF7E8" stroke-width="6.5" opacity="0.94" />
+
+  <!-- 6. Center Dark Shield + Crisp Electric Cyan-White Neon Play Tube -->
+  <!-- Dark smoked shield behind play button so neon lines don't clash -->
+  <path d="M 454 408 L 614 512 L 454 616 Z"
+        fill="#080A14"
+        stroke="#080A14"
+        stroke-width="34"
+        stroke-linejoin="round" />
+
+  <!-- Glowing Electric Cyan Neon Play Triangle -->
+  <path d="M 464 422 L 602 512 L 464 602 Z"
+        fill="#00F5FF"
+        fill-opacity="0.16"
+        stroke="#00F5FF"
+        stroke-width="18"
+        stroke-linejoin="round"
+        filter="url(#neonTubeCyan)" />
+  <path d="M 464 422 L 602 512 L 464 602 Z"
+        fill="none"
+        stroke="#F0FFFF"
+        stroke-width="5.5"
+        stroke-linejoin="round" />
+
+  <!-- 7. Four Hardware Neon Tube Viewfinder Brackets (safe ~14% margin = 144px) -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Top-Left Cyan Tube -->
+    <path d="M 144 276 L 144 176 Q 144 144 176 144 L 276 144" stroke="#00F5FF" stroke-width="14" filter="url(#neonTubeCyan)" />
+    <path d="M 144 276 L 144 176 Q 144 144 176 144 L 276 144" stroke="#E8FFFF" stroke-width="4" />
+
+    <!-- Top-Right Neon Purple/Magenta Tube -->
+    <path d="M 748 144 L 848 144 Q 880 144 880 176 L 880 276" stroke="#C74BFF" stroke-width="14" filter="url(#neonTubeCyan)" />
+    <path d="M 748 144 L 848 144 Q 880 144 880 176 L 880 276" stroke="#FAE8FF" stroke-width="4" />
+
+    <!-- Bottom-Left Neon Purple/Magenta Tube -->
+    <path d="M 276 880 L 176 880 Q 144 880 144 848 L 144 748" stroke="#C74BFF" stroke-width="14" filter="url(#neonTubeCyan)" />
+    <path d="M 276 880 L 176 880 Q 144 880 144 848 L 144 748" stroke="#FAE8FF" stroke-width="4" />
+
+    <!-- Bottom-Right Cyan Tube -->
+    <path d="M 880 748 L 880 848 Q 880 880 848 880 L 748 880" stroke="#00F5FF" stroke-width="14" filter="url(#neonTubeCyan)" />
+    <path d="M 880 748 L 880 848 Q 880 880 848 880 L 748 880" stroke="#E8FFFF" stroke-width="4" />
+  </g>
+
+  <!-- 8. Hardware Dot-Matrix Accent Nodes (Active AI Lock LEDs) -->
+  <g>
+    <circle cx="826" cy="198" r="7" fill="#FF206E" filter="url(#neonTubeOrange)" />
+    <circle cx="826" cy="198" r="3" fill="#FFFFFF" />
+    <circle cx="198" cy="826" r="7" fill="#00F5FF" filter="url(#neonTubeCyan)" />
+    <circle cx="198" cy="826" r="3" fill="#FFFFFF" />
+  </g>
+</svg>
+</body>
+</html>

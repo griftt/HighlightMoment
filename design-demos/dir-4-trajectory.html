@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1024, initial-scale=1.0" />
+<title>HighlightMoment Logo — 原版抛物线靶心 · 赛博朋克重制</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1024px;
+    height: 1024px;
+    overflow: hidden;
+    background: #060710;
+  }
+  svg {
+    display: block;
+    width: 1024px;
+    height: 1024px;
+  }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Deep cyberpunk night-court gradient -->
+    <radialGradient id="cyberBg" cx="68%" cy="32%" r="78%">
+      <stop offset="0%" stop-color="#171936" />
+      <stop offset="48%" stop-color="#0B0D1D" />
+      <stop offset="100%" stop-color="#04050B" />
+    </radialGradient>
+
+    <!-- Dual cyberpunk atmospheric blooms -->
+    <radialGradient id="topRightBloom" cx="76%" cy="28%" r="44%">
+      <stop offset="0%" stop-color="#FF5E1A" stop-opacity="0.34" />
+      <stop offset="42%" stop-color="#FF1E70" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="bottomLeftBloom" cx="22%" cy="76%" r="46%">
+      <stop offset="0%" stop-color="#00F0FF" stop-opacity="0.28" />
+      <stop offset="52%" stop-color="#4D2BFF" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Subtle cyber coordinate grid (evolving original faint grid into holographic telemetry) -->
+    <pattern id="cyberGrid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#00F0FF" stroke-opacity="0.065" stroke-width="1" />
+    </pattern>
+
+    <!-- Arc trajectory neon energy gradient (electric cyan tail -> molten orange -> hot magenta-gold lock) -->
+    <linearGradient id="arcGrad" x1="20%" y1="78%" x2="78%" y2="24%">
+      <stop offset="0%" stop-color="#00F0FF" stop-opacity="0.18" />
+      <stop offset="28%" stop-color="#00F0FF" stop-opacity="0.88" />
+      <stop offset="62%" stop-color="#FF7B1A" stop-opacity="1" />
+      <stop offset="100%" stop-color="#FF2A85" stop-opacity="1" />
+    </linearGradient>
+
+    <!-- Glowing basketball 3D sphere gradient inside target reticle -->
+    <radialGradient id="ballSphere" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#FFE082" />
+      <stop offset="32%" stop-color="#FF8A1F" />
+      <stop offset="72%" stop-color="#E63917" />
+      <stop offset="100%" stop-color="#6B0F3A" />
+    </radialGradient>
+
+    <!-- Target reticle dark obsidian glass fill -->
+    <radialGradient id="reticleGlass" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1A2246" stop-opacity="0.92" />
+      <stop offset="75%" stop-color="#0C1024" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#070914" stop-opacity="0.98" />
+    </radialGradient>
+
+    <!-- Glow filters -->
+    <filter id="glowArc" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="16" result="b1" />
+      <feGaussianBlur stdDeviation="5" result="b2" />
+      <feMerge>
+        <feMergeNode in="b1" />
+        <feMergeNode in="b2" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="glowCyan" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="12" result="b1" />
+      <feMerge>
+        <feMergeNode in="b1" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="glowHot" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="18" result="b1" />
+      <feGaussianBlur stdDeviation="6" result="b2" />
+      <feMerge>
+        <feMergeNode in="b1" />
+        <feMergeNode in="b2" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <clipPath id="ballClip">
+      <circle cx="728" cy="316" r="88" />
+    </clipPath>
+
+    <pattern id="scanlines" width="4" height="6" patternUnits="userSpaceOnUse">
+      <rect width="4" height="2" fill="#000000" fill-opacity="0.14" />
+    </pattern>
+  </defs>
+
+  <!-- 1. Background + Cyber Grid + Dual Neon Blooms -->
+  <rect width="1024" height="1024" fill="url(#cyberBg)" />
+  <rect width="1024" height="1024" fill="url(#cyberGrid)" />
+  <rect width="1024" height="1024" fill="url(#topRightBloom)" />
+  <rect width="1024" height="1024" fill="url(#bottomLeftBloom)" />
+
+  <!-- Subtle court-arc geometry echoes (elevating the faint circles from the original logo) -->
+  <g fill="none" stroke-opacity="0.10">
+    <circle cx="820" cy="820" r="460" stroke="#00F0FF" stroke-width="2" />
+    <circle cx="240" cy="240" r="390" stroke="#FF2A85" stroke-width="1.5" stroke-dasharray="10 18" />
+  </g>
+
+  <!-- 2. Minimalist Cyberpunk Corner Frame Ticks (safe ~13% inset) -->
+  <g fill="none" stroke-width="6" stroke-linecap="round" opacity="0.72">
+    <path d="M 136 216 L 136 146 Q 136 136 146 136 L 216 136" stroke="#00F0FF" filter="url(#glowCyan)" />
+    <path d="M 808 136 L 878 136 Q 888 136 888 146 L 888 216" stroke="#FF2A85" filter="url(#glowHot)" />
+    <path d="M 216 888 L 146 888 Q 136 888 136 878 L 136 808" stroke="#FF2A85" filter="url(#glowHot)" />
+    <path d="M 888 808 L 888 878 Q 888 888 878 888 L 808 888" stroke="#00F0FF" filter="url(#glowCyan)" />
+  </g>
+
+  <!-- 3. Signature Shot Trajectory Parabolic Arc (Direct Evolution of Original Logo!) -->
+  <!-- Chromatic echo arc (subtle cyber glitch trail) -->
+  <path d="M 218 776 C 308 424, 488 156, 728 316"
+        fill="none" stroke="#00F0FF" stroke-opacity="0.28" stroke-width="26" stroke-linecap="round"
+        transform="translate(-8, 6)" filter="url(#glowCyan)" />
+
+  <!-- Main luminous energy trajectory -->
+  <path d="M 218 776 C 308 424, 488 156, 728 316"
+        fill="none" stroke="url(#arcGrad)" stroke-width="26" stroke-linecap="round" filter="url(#glowArc)" />
+
+  <!-- White-hot inner laser core along trajectory -->
+  <path d="M 218 776 C 308 424, 488 156, 728 316"
+        fill="none" stroke="#FFF6E5" stroke-opacity="0.78" stroke-width="6" stroke-linecap="round" />
+
+  <!-- 4. AI Telemetry Keyframe Tracking Nodes along the Arc (from original logo's 3 nodes) -->
+  <!-- Launch node (bottom-left) -->
+  <g transform="translate(218, 776)">
+    <circle r="30" fill="#00F0FF" fill-opacity="0.16" filter="url(#glowCyan)" />
+    <circle r="17" fill="#080C1C" stroke="#00F0FF" stroke-width="6" filter="url(#glowCyan)" />
+    <circle r="6" fill="#E8FFFF" />
+  </g>
+
+  <!-- Mid-flight apex node 1 -->
+  <g transform="translate(382, 412)">
+    <circle r="30" fill="#00F0FF" fill-opacity="0.22" filter="url(#glowCyan)" />
+    <circle r="19" fill="#0A0E22" stroke="#FFFFFF" stroke-width="5.5" />
+    <circle r="10" fill="#00F0FF" />
+  </g>
+
+  <!-- Pre-lock apex node 2 (clean clearance from target reticle) -->
+  <g transform="translate(524, 266)">
+    <circle r="30" fill="#FF7B1A" fill-opacity="0.24" filter="url(#glowHot)" />
+    <circle r="19" fill="#0A0E22" stroke="#FFFFFF" stroke-width="5.5" />
+    <circle r="10" fill="#FF7B1A" />
+  </g>
+
+  <!-- 5. Hero Cyberpunk AI Target Lock Reticle + Glowing Basketball (top-right) -->
+  <g>
+    <!-- Outer holographic radar ring -->
+    <circle cx="728" cy="316" r="168" fill="none" stroke="#00F0FF" stroke-opacity="0.34" stroke-width="3" stroke-dasharray="28 14 6 14" />
+    <circle cx="728" cy="316" r="144" fill="none" stroke="#FF2A85" stroke-opacity="0.48" stroke-width="3" stroke-dasharray="56 24" />
+
+    <!-- Smoked obsidian target housing -->
+    <circle cx="728" cy="316" r="134" fill="url(#reticleGlass)" stroke="#00F0FF" stroke-width="8" filter="url(#glowCyan)" />
+    <circle cx="728" cy="316" r="134" fill="none" stroke="#E8FFFF" stroke-opacity="0.7" stroke-width="2" />
+
+    <!-- Cardinal crosshair reticle ticks (N/S/E/W) -->
+    <g stroke="#00F0FF" stroke-width="7" stroke-linecap="round" filter="url(#glowCyan)">
+      <line x1="728" y1="166" x2="728" y2="206" />
+      <line x1="728" y1="426" x2="728" y2="466" />
+      <line x1="578" y1="316" x2="618" y2="316" />
+      <line x1="838" y1="316" x2="878" y2="316" />
+    </g>
+
+    <!-- 3D Glowing Basketball Core -->
+    <circle cx="728" cy="316" r="88" fill="url(#ballSphere)" filter="url(#glowHot)" />
+
+    <!-- Basketball Seam Curves inside ball -->
+    <g clip-path="url(#ballClip)" fill="none" stroke="#180A26" stroke-opacity="0.78" stroke-width="7.5" stroke-linecap="round">
+      <path d="M 636 322 Q 728 304 820 322" />
+      <path d="M 724 226 Q 742 316 724 406" />
+      <path d="M 664 246 C 702 292, 702 340, 664 386" />
+      <path d="M 792 246 C 754 292, 754 340, 792 386" />
+    </g>
+
+    <!-- Crisp rim & specular highlight on ball -->
+    <circle cx="728" cy="316" r="88" fill="none" stroke="#FFF0CC" stroke-opacity="0.55" stroke-width="2.5" />
+    <ellipse cx="696" cy="278" rx="28" ry="15" transform="rotate(-28 696 278)" fill="#FFFFFF" fill-opacity="0.34" />
+
+    <!-- Sharp AI Highlight Sparkle on Top-Right of Reticle -->
+    <g transform="translate(824, 214)" filter="url(#glowHot)">
+      <path d="M 0 -36 Q 3 -3 36 0 Q 3 3 0 36 Q -3 3 -36 0 Q -3 -3 0 -36 Z" fill="#FFFFFF" />
+    </g>
+  </g>
+
+  <!-- Subtle scanline texture -->
+  <rect width="1024" height="1024" fill="url(#scanlines)" opacity="0.4" />
+</svg>
+</body>
+</html>

@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向二 · 牛皮手账钢笔水彩四格漫 · 录制视角示意图</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.1.0/style.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@700;900&display=swap" rel="stylesheet">
+<script src="assets/rough.js"></script>
+<style>
+  :root {
+    --paper: #F4ECE0;
+    --card: #FFFBF4;
+    --ink: #251E1A;
+    --muted: #52453E;
+    --orange: #D15127;
+    --pine: #1E6B4D;
+    --stamp: #BA2D28;
+    --dji: #0971CE;
+    --tape: rgba(236, 206, 145, 0.78);
+    font-synthesis: none;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1080px;
+    height: 1440px;
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "LXGW WenKai Screen", "PingFang SC", serif;
+    line-break: strict;
+  }
+  body {
+    position: relative;
+    background-image:
+      linear-gradient(to bottom, rgba(168, 142, 110, 0.08) 1px, transparent 1px),
+      radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.45), transparent 45%),
+      radial-gradient(circle at 82% 78%, rgba(218, 185, 145, 0.25), transparent 42%);
+    background-size: 100% 36px, 100% 100%, 100% 100%;
+  }
+  svg#comic-art {
+    position: absolute;
+    inset: 0;
+    width: 1080px;
+    height: 1440px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .stitch-rail {
+    position: absolute;
+    left: 22px;
+    top: 48px;
+    bottom: 48px;
+    width: 2px;
+    border-left: 3px dashed rgba(94, 73, 56, 0.35);
+    z-index: 1;
+  }
+  .washi-tape {
+    position: absolute;
+    width: 156px;
+    height: 32px;
+    background: var(--tape);
+    border-left: 2px dashed rgba(130, 100, 60, 0.35);
+    border-right: 2px dashed rgba(130, 100, 60, 0.35);
+    z-index: 4;
+  }
+  .tape-l { left: 96px; top: 20px; transform: rotate(-13deg); }
+  .tape-r { right: 96px; top: 22px; transform: rotate(11deg); }
+
+  .top-banner {
+    position: absolute;
+    left: 56px;
+    right: 52px;
+    top: 38px;
+    height: 188px;
+    background: var(--card);
+    padding: 18px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 3;
+    transform: rotate(-0.3deg);
+  }
+  .tb-left { width: 675px; }
+  h1 {
+    margin: 0 0 8px;
+    font-family: "ZCOOL KuaiLe", "Ma Shan Zheng", "Noto Serif SC", serif;
+    font-size: 72px;
+    font-weight: 400;
+    line-height: 1.1;
+    color: var(--ink);
+  }
+  .top-sub {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--muted);
+  }
+  .tb-right {
+    width: 218px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    transform: rotate(2.5deg);
+  }
+  .tb-right img.dji-mark { height: 28px; width: auto; }
+  .tb-right img.cam-pic { width: 154px; height: auto; }
+
+  .grid {
+    position: absolute;
+    left: 56px;
+    right: 52px;
+    top: 254px;
+    height: 1018px;
+    display: grid;
+    grid-template-columns: 472px 472px;
+    grid-template-rows: 494px 494px;
+    gap: 28px;
+    z-index: 3;
+  }
+  .panel {
+    position: relative;
+    padding: 18px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .p-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .p-num {
+    display: inline-block;
+    background: var(--ink);
+    color: #FFFBF4;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 4px 12px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+  .p-title {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 900;
+    line-height: 1.15;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .p-stage {
+    position: relative;
+    height: 214px;
+  }
+  .p-cam-embed {
+    position: absolute;
+    left: 16px;
+    top: 44px;
+    width: 154px;
+    height: auto;
+    transform: rotate(-2deg);
+  }
+  .p-copy {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--ink);
+  }
+  .p-tag {
+    position: absolute;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 2px 10px;
+    border-radius: 8px;
+    z-index: 4;
+    white-space: nowrap;
+  }
+
+  .footer-area {
+    position: absolute;
+    left: 58px;
+    right: 50px;
+    bottom: 26px;
+    height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 4;
+  }
+  .footer-note {
+    width: 585px;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--muted);
+  }
+  .stamp-badge {
+    width: 356px;
+    height: 118px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--stamp);
+    transform: rotate(-2.5deg);
+    text-align: center;
+  }
+  .stamp-badge strong { font-size: 30px; font-weight: 900; line-height: 1.22; }
+  .stamp-badge span { font-size: 28px; font-weight: 700; line-height: 1.22; }
+</style>
+</head>
+<body>
+  <div class="stitch-rail"></div>
+  <div class="washi-tape tape-l"></div>
+  <div class="washi-tape tape-r"></div>
+
+  <header class="top-banner">
+    <div class="tb-left">
+      <h1>黄金录制视角指南</h1>
+      <p class="top-sub">推荐大疆 Action：这样架，AI 抓进球最稳</p>
+    </div>
+    <div class="tb-right">
+      <img class="dji-mark" src="assets/dji-brand/dji-logo.svg" alt="DJI">
+      <img class="cam-pic" src="assets/dji-brand/osmo-action-clean.png" alt="Osmo Action">
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Panel 1 -->
+    <section class="panel">
+      <div class="p-head">
+        <span class="p-num">第 1 格</span>
+        <h2 class="p-title">首推 Action 155°</h2>
+      </div>
+      <div class="p-stage">
+        <img class="p-cam-embed" src="assets/dji-brand/osmo-action-clean.png" alt="Osmo Action">
+      </div>
+      <span class="p-tag" style="left: 228px; top: 96px; color: var(--pine); background: rgba(255,251,244,0.95);">155° 收全半场</span>
+      <span class="p-tag" style="left: 244px; top: 236px; color: var(--orange); background: rgba(255,251,244,0.95);">磁吸防撞</span>
+      <p class="p-copy">超广角收全半场，磁吸夹篮架稳当、不怕球砸。</p>
+    </section>
+
+    <!-- Panel 2 -->
+    <section class="panel">
+      <div class="p-head">
+        <span class="p-num" style="background:var(--orange);">第 2 格</span>
+        <h2 class="p-title">黄金位夹主板下</h2>
+      </div>
+      <div class="p-stage"></div>
+      <span class="p-tag" style="left: 168px; top: 234px; color: var(--pine); background: rgba(255,251,244,0.95);">夹横杆约2.2m</span>
+      <p class="p-copy">夹在篮板下横杆正对罚球线，零人影挡篮筐。</p>
+    </section>
+
+    <!-- Panel 3 -->
+    <section class="panel">
+      <div class="p-head">
+        <span class="p-num" style="background:var(--pine);">第 3 格</span>
+        <h2 class="p-title">画面顶置居中构图</h2>
+      </div>
+      <div class="p-stage"></div>
+      <span class="p-tag" style="left: 264px; top: 102px; color: var(--pine); background: rgba(255,251,244,0.96);">✓ 网底留空</span>
+      <span class="p-tag" style="left: 262px; top: 236px; color: var(--orange); background: rgba(255,251,244,0.96);">三分线全入画</span>
+      <p class="p-copy">篮筐与整条篮网放上沿居中，网底留一球空位。</p>
+    </section>
+
+    <!-- Panel 4 -->
+    <section class="panel">
+      <div class="p-head">
+        <span class="p-num" style="background:var(--stamp);">第 4 格</span>
+        <h2 class="p-title">备选高脚架防坑</h2>
+      </div>
+      <div class="p-stage"></div>
+      <span class="p-tag" style="left: 34px; top: 96px; color: var(--ink); background: rgba(255,251,244,0.94);">≥2米高脚架</span>
+      <span class="p-tag" style="right: 32px; top: 236px; color: var(--stamp); background: rgba(255,251,244,0.96);">✕ 防 180° 倒立</span>
+      <p class="p-copy">夹不住就支2米脚架；倒吸横梁记得看画面正反。</p>
+    </section>
+  </main>
+
+  <footer class="footer-area">
+    <div class="footer-note">固定机位不用跟拍，推荐 1080p 或 4K（30/60fps）。</div>
+    <div class="stamp-badge">
+      <strong>同款视角实测</strong>
+      <span>10投全准 0误判</span>
+    </div>
+  </footer>
+
+  <svg id="comic-art" viewBox="0 0 1080 1440" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="pen-wobble" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.026" numOctaves="2" seed="5" result="n"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="1.5" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+    <g id="ink-layer" filter="url(#pen-wobble)"></g>
+  </svg>
+
+<script>
+(function() {
+  const svg = document.getElementById('comic-art');
+  const g = document.getElementById('ink-layer');
+  const rc = rough.svg(svg);
+
+  g.appendChild(rc.rectangle(56, 38, 972, 188, {
+    stroke: '#251E1A', strokeWidth: 3.4, roughness: 1.6, seed: 10
+  }));
+
+  const panels = [
+    { x: 56, y: 254, bg: 'rgba(220, 235, 242, 0.35)', seed: 20 },
+    { x: 556, y: 254, bg: 'rgba(255, 230, 204, 0.38)', seed: 30 },
+    { x: 56, y: 774, bg: 'rgba(218, 240, 226, 0.38)', seed: 40 },
+    { x: 556, y: 774, bg: 'rgba(252, 224, 218, 0.35)', seed: 50 }
+  ];
+  panels.forEach(p => {
+    g.appendChild(rc.rectangle(p.x, p.y, 472, 494, {
+      stroke: '#251E1A', strokeWidth: 3.4, fill: '#FFFBF4', fillStyle: 'solid', roughness: 1.6, seed: p.seed
+    }));
+    g.appendChild(rc.rectangle(p.x + 20, p.y + 76, 432, 214, {
+      stroke: '#8C7A6B', strokeWidth: 1.8, fill: p.bg, fillStyle: 'solid', roughness: 1.9, seed: p.seed + 1
+    }));
+  });
+
+  // Panel 1
+  const p1x = 56, p1y = 254;
+  g.appendChild(rc.polygon([[p1x + 194, p1y + 184], [p1x + 412, p1y + 106], [p1x + 412, p1y + 266]], {
+    stroke: '#1E6B4D', strokeWidth: 2.8, strokeLineDash: [8, 6], fill: 'rgba(30, 107, 77, 0.16)', fillStyle: 'hachure', hachureGap: 10, seed: 101
+  }));
+  g.appendChild(rc.path(`M ${p1x + 350} ${p1y + 132} A 65 72 0 0 1 ${p1x + 350} ${p1y + 240}`, {
+    stroke: '#D15127', strokeWidth: 2.6, seed: 102
+  }));
+
+  // Panel 2
+  const p2x = 556, p2y = 254;
+  g.appendChild(rc.line(p2x + 36, p2y + 268, p2x + 432, p2y + 268, { stroke: '#52453E', strokeWidth: 2.6, seed: 120 }));
+  g.appendChild(rc.line(p2x + 76, p2y + 268, p2x + 76, p2y + 106, { stroke: '#251E1A', strokeWidth: 5, seed: 121 }));
+  g.appendChild(rc.line(p2x + 76, p2y + 114, p2x + 198, p2y + 114, { stroke: '#251E1A', strokeWidth: 4.5, seed: 122 }));
+  g.appendChild(rc.line(p2x + 76, p2y + 174, p2x + 198, p2y + 174, { stroke: '#52453E', strokeWidth: 3.2, seed: 123 }));
+  g.appendChild(rc.line(p2x + 200, p2y + 92, p2x + 200, p2y + 166, { stroke: '#251E1A', strokeWidth: 4.5, seed: 124 }));
+  g.appendChild(rc.line(p2x + 200, p2y + 148, p2x + 242, p2y + 148, { stroke: '#D15127', strokeWidth: 6, seed: 125 }));
+  g.appendChild(rc.polygon([[p2x + 204, p2y + 150], [p2x + 238, p2y + 150], [p2x + 230, p2y + 186], [p2x + 212, p2y + 186]], {
+    stroke: '#52453E', strokeWidth: 2, seed: 126
+  }));
+  g.appendChild(rc.rectangle(p2x + 146, p2y + 164, 34, 24, { stroke: '#1E6B4D', strokeWidth: 3, fill: '#1E6B4D', fillStyle: 'solid', seed: 127 }));
+  g.appendChild(rc.polygon([[p2x + 180, p2y + 174], [p2x + 308, p2y + 96], [p2x + 426, p2y + 266]], {
+    stroke: '#1E6B4D', strokeWidth: 2.5, strokeLineDash: [8, 6], fill: 'rgba(30, 107, 77, 0.16)', fillStyle: 'solid', seed: 128
+  }));
+  g.appendChild(rc.circle(p2x + 370, p2y + 212, 16, { stroke: '#D15127', strokeWidth: 2.6, seed: 129 }));
+  g.appendChild(rc.line(p2x + 370, p2y + 220, p2x + 370, p2y + 266, { stroke: '#D15127', strokeWidth: 2.6, seed: 130 }));
+
+  // Panel 3
+  const p3x = 56, p3y = 774;
+  g.appendChild(rc.rectangle(p3x + 62, p3y + 92, 310, 182, {
+    stroke: '#251E1A', strokeWidth: 3.4, fill: '#FFF', fillStyle: 'solid', seed: 160
+  }));
+  g.appendChild(rc.polygon([[p3x + 176, p3y + 190], [p3x + 258, p3y + 190], [p3x + 308, p3y + 272], [p3x + 126, p3y + 272]], {
+    stroke: '#8C7A6B', strokeWidth: 2.2, fill: 'rgba(209, 81, 39, 0.12)', fillStyle: 'solid', seed: 161
+  }));
+  g.appendChild(rc.path(`M ${p3x + 76} ${p3y + 264} Q ${p3x + 217} ${p3y + 205} ${p3x + 358} ${p3y + 264}`, {
+    stroke: '#D15127', strokeWidth: 2.5, seed: 162
+  }));
+  g.appendChild(rc.rectangle(p3x + 176, p3y + 98, 82, 40, { stroke: '#251E1A', strokeWidth: 2.6, fill: 'rgba(220,235,242,0.5)', fillStyle: 'solid', seed: 163 }));
+  g.appendChild(rc.line(p3x + 190, p3y + 136, p3x + 244, p3y + 136, { stroke: '#D15127', strokeWidth: 5.5, seed: 164 }));
+  g.appendChild(rc.polygon([[p3x + 194, p3y + 138], [p3x + 240, p3y + 138], [p3x + 230, p3y + 178], [p3x + 204, p3y + 178]], {
+    stroke: '#1E6B4D', strokeWidth: 2, fillStyle: 'cross-hatch', hachureGap: 6, seed: 165
+  }));
+  g.appendChild(rc.rectangle(p3x + 188, p3y + 180, 58, 22, {
+    stroke: '#1E6B4D', strokeWidth: 2.2, strokeLineDash: [5, 4], fill: 'rgba(30, 107, 77, 0.15)', fillStyle: 'solid', seed: 166
+  }));
+
+  // Panel 4
+  const p4x = 556, p4y = 774;
+  g.appendChild(rc.line(p4x + 36, p4y + 268, p4x + 220, p4y + 268, { stroke: '#52453E', strokeWidth: 2.5, seed: 180 }));
+  g.appendChild(rc.line(p4x + 86, p4y + 150, p4x + 62, p4y + 268, { stroke: '#251E1A', strokeWidth: 3.2, seed: 181 }));
+  g.appendChild(rc.line(p4x + 86, p4y + 150, p4x + 110, p4y + 268, { stroke: '#251E1A', strokeWidth: 3.2, seed: 182 }));
+  g.appendChild(rc.rectangle(p4x + 70, p4y + 134, 34, 22, { stroke: '#1E6B4D', strokeWidth: 2.8, fill: '#1E6B4D', fillStyle: 'solid', seed: 183 }));
+  g.appendChild(rc.circle(p4x + 168, p4y + 196, 16, { stroke: '#52453E', strokeWidth: 2.6, seed: 184 }));
+  g.appendChild(rc.line(p4x + 168, p4y + 204, p4x + 168, p4y + 268, { stroke: '#52453E', strokeWidth: 2.6, seed: 185 }));
+  g.appendChild(rc.line(p4x + 226, p4y + 92, p4x + 226, p4y + 272, { stroke: '#8C7A6B', strokeWidth: 2, strokeLineDash: [6, 6], seed: 186 }));
+  g.appendChild(rc.rectangle(p4x + 274, p4y + 110, 126, 86, { stroke: '#BA2D28', strokeWidth: 3, fill: '#FFF', fillStyle: 'solid', seed: 187 }));
+  g.appendChild(rc.line(p4x + 312, p4y + 164, p4x + 362, p4y + 164, { stroke: '#D15127', strokeWidth: 4.5, seed: 188 }));
+  g.appendChild(rc.polygon([[p4x + 316, p4y + 162], [p4x + 358, p4y + 162], [p4x + 348, p4y + 128], [p4x + 326, p4y + 128]], {
+    stroke: '#52453E', strokeWidth: 2, seed: 189
+  }));
+  g.appendChild(rc.line(p4x + 286, p4y + 118, p4x + 388, p4y + 188, { stroke: '#BA2D28', strokeWidth: 4, seed: 190 }));
+  g.appendChild(rc.line(p4x + 388, p4y + 118, p4x + 286, p4y + 188, { stroke: '#BA2D28', strokeWidth: 4, seed: 191 }));
+
+  g.appendChild(rc.path(`M 518 498 L 564 498`, { stroke: '#D15127', strokeWidth: 4.2, seed: 250 }));
+  g.appendChild(rc.path(`M 550 486 L 566 498 L 550 510`, { stroke: '#D15127', strokeWidth: 4.2, seed: 251 }));
+  g.appendChild(rc.path(`M 518 1020 L 564 1020`, { stroke: '#D15127', strokeWidth: 4.2, seed: 252 }));
+  g.appendChild(rc.path(`M 550 1008 L 566 1020 L 550 1032`, { stroke: '#D15127', strokeWidth: 4.2, seed: 253 }));
+
+  // Larger Red rubber stamp (w=360, h=124) so inner text sits completely clear
+  g.appendChild(rc.ellipse(854, 1352, 360, 124, {
+    stroke: '#BA2D28', strokeWidth: 4, roughness: 2.0, seed: 260
+  }));
+  g.appendChild(rc.ellipse(854, 1352, 340, 104, {
+    stroke: '#BA2D28', strokeWidth: 2, strokeLineDash: [6, 5], roughness: 1.8, seed: 261
+  }));
+})();
+</script>
+</body>
+</html>

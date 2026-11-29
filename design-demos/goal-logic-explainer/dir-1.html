@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向一 · 教练战术白板手绘风 · 进球识别逻辑</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.1.0/style.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="assets/rough.js"></script>
+<style>
+  :root {
+    --board: #FAF8F2;
+    --ink: #1D1F21;
+    --muted: #464D54;
+    --orange: #D94E1F;
+    --green: #126E45;
+    --red: #BD282A;
+    --hi: #FFE57F;
+    font-synthesis: none;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1080px;
+    height: 1440px;
+    overflow: hidden;
+    background: var(--board);
+    color: var(--ink);
+    font-family: "LXGW WenKai Screen", "PingFang SC", "Noto Sans SC", sans-serif;
+    line-break: strict;
+  }
+  body {
+    position: relative;
+    background-image:
+      radial-gradient(rgba(29, 31, 33, 0.08) 1.5px, transparent 1.5px),
+      radial-gradient(circle at 88% 12%, rgba(255, 229, 127, 0.28), transparent 28%);
+    background-size: 28px 28px, 100% 100%;
+  }
+  svg#board-art {
+    position: absolute;
+    inset: 0;
+    width: 1080px;
+    height: 1440px;
+    pointer-events: none;
+  }
+  .header {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 38px;
+    z-index: 2;
+  }
+  .kicker-tape {
+    display: inline-block;
+    background: var(--ink);
+    color: #FFFDF7;
+    font-size: 28px;
+    font-weight: 700;
+    padding: 7px 22px;
+    border-radius: 10px;
+    transform: rotate(-1deg);
+  }
+  h1 {
+    margin: 16px 0 10px;
+    font-family: "ZCOOL KuaiLe", "LXGW WenKai Screen", "Noto Sans SC", sans-serif;
+    font-size: 80px;
+    font-weight: 400;
+    line-height: 1.12;
+    color: var(--ink);
+  }
+  .hi-mark {
+    display: inline-block;
+    padding: 2px 14px 4px;
+    background: linear-gradient(180deg, transparent 36%, var(--hi) 36%, var(--hi) 92%, transparent 92%);
+  }
+  .sub {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--muted);
+  }
+
+  .callout {
+    position: absolute;
+    z-index: 3;
+    padding: 16px 18px;
+  }
+  .callout-badge {
+    display: inline-block;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 5px 14px;
+    border-radius: 10px;
+    margin-bottom: 10px;
+    white-space: nowrap;
+  }
+  .callout p {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .c-stage1 {
+    left: 46px;
+    top: 378px;
+    width: 318px;
+    transform: rotate(-0.8deg);
+  }
+  .c-stage1 .callout-badge { background: var(--green); color: #FFFFFF; }
+
+  .c-miss-under {
+    left: 46px;
+    top: 722px;
+    width: 318px;
+    transform: rotate(-0.6deg);
+  }
+  .c-miss-under .callout-badge { background: var(--red); color: #FFFFFF; }
+
+  .c-miss-rim {
+    left: 716px;
+    top: 348px;
+    width: 318px;
+    transform: rotate(1deg);
+  }
+  .c-miss-rim .callout-badge { background: var(--red); color: #FFFFFF; }
+
+  .c-stage2 {
+    left: 708px;
+    top: 688px;
+    width: 326px;
+    transform: rotate(0.7deg);
+  }
+  .c-stage2 .callout-badge { background: var(--green); color: #FFFFFF; }
+
+  .center-pass-pill {
+    position: absolute;
+    left: 344px;
+    top: 944px;
+    width: 392px;
+    text-align: center;
+    background: #126E45;
+    color: #FFFFFF;
+    font-size: 34px;
+    font-weight: 900;
+    padding: 10px 20px;
+    border-radius: 999px;
+    z-index: 4;
+    white-space: nowrap;
+    transform: rotate(-0.8deg);
+  }
+
+  .steps-row {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 1058px;
+    height: 274px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 22px;
+    z-index: 3;
+  }
+  .step-card {
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .step-pill {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 4px 14px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    white-space: nowrap;
+  }
+  .step-card:nth-child(1) { transform: rotate(-0.5deg); }
+  .step-card:nth-child(1) .step-pill { background: var(--ink); color: #FFFDF7; }
+  .step-card:nth-child(2) { transform: rotate(0.4deg); }
+  .step-card:nth-child(2) .step-pill { background: var(--orange); color: #FFFDF7; }
+  .step-card:nth-child(3) { transform: rotate(-0.4deg); }
+  .step-card:nth-child(3) .step-pill { background: var(--green); color: #FFFDF7; }
+  .step-card p {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+  .step-em {
+    background: linear-gradient(180deg, transparent 52%, var(--hi) 52%);
+    padding: 0 4px;
+  }
+  .footer-bar {
+    position: absolute;
+    left: 52px;
+    right: 52px;
+    bottom: 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--muted);
+    z-index: 3;
+  }
+</style>
+</head>
+<body>
+  <svg id="board-art" viewBox="0 0 1080 1440" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="marker-wobble" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="2" seed="7" result="noise"/>
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.8" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+    <g id="rough-layer" filter="url(#marker-wobble)"></g>
+  </svg>
+
+  <header class="header">
+    <div class="kicker-tape">HighlightMoment 场边战术板拆解</div>
+    <h1>AI 怎么在场边看懂<span class="hi-mark">真进球</span>？</h1>
+    <p class="sub">不靠瞎猜：先锁定篮筐，再用「内圈 + 漏斗」两关识破打铁</p>
+  </header>
+
+  <div class="callout c-stage1">
+    <div class="callout-badge">第一关｜筐口核心</div>
+    <p>从<span style="color:var(--green)">上方进内圈</span>，擦外框弹飞直接淘汰</p>
+  </div>
+
+  <div class="callout c-miss-under">
+    <div class="callout-badge">✕ 筐底上顶不算</div>
+    <p>网下往上顶或擦边反弹，进不了第一关</p>
+  </div>
+
+  <div class="callout c-miss-rim">
+    <div class="callout-badge">✕ 砸铁横飞秒拒</div>
+    <p>打铁横飘出漏斗，顺手抢板也不误判</p>
+  </div>
+
+  <div class="callout c-stage2">
+    <div class="callout-badge">第二关｜篮网漏斗</div>
+    <p><span style="color:var(--green)">0.9 秒内</span>穿出网底吹进，颠进也放行</p>
+  </div>
+
+  <div class="center-pass-pill">✓ 双关全过 ＝ 吹真进球</div>
+
+  <section class="steps-row">
+    <article class="step-card">
+      <span class="step-pill">步骤一 锁死篮筐</span>
+      <p>前30帧定篮筐，每 <span class="step-em">60秒</span> 静默微调防歪</p>
+    </article>
+    <article class="step-card">
+      <span class="step-pill">步骤二 近筐紧盯</span>
+      <p>平时3帧巡航省力，近筐切 <span class="step-em">逐帧精检</span></p>
+    </article>
+    <article class="step-card">
+      <span class="step-pill">步骤三 秒切高光</span>
+      <p>前留 <span class="step-em">4秒</span> 看弧线<br>后留 <span class="step-em">2秒</span> 看庆祝</p>
+    </article>
+  </section>
+
+  <footer class="footer-bar">
+    <span>9分钟野球实测：10投全准，0误判</span>
+    <span>处理速度 100+ FPS（原理示意）</span>
+  </footer>
+
+<script>
+(function() {
+  const g = document.getElementById('rough-layer');
+  const rc = rough.svg(document.getElementById('board-art'));
+
+  function drawBall(cx, cy, r, fillCol, strokeCol, seed) {
+    g.appendChild(rc.circle(cx, cy, r * 2, {
+      fill: fillCol, fillStyle: 'hachure', fillWeight: 2.8, hachureGap: 6, hachureAngle: 42,
+      stroke: strokeCol, strokeWidth: 3.4, roughness: 1.5, seed
+    }));
+    g.appendChild(rc.path(`M ${cx - r + 4} ${cy - 4} Q ${cx} ${cy + r * 0.45} ${cx + r - 4} ${cy - 4}`, {
+      stroke: strokeCol, strokeWidth: 2.5, roughness: 1.2, seed: seed + 1
+    }));
+    g.appendChild(rc.path(`M ${cx - 4} ${cy - r + 4} Q ${cx + r * 0.4} ${cy} ${cx - 4} ${cy + r - 4}`, {
+      stroke: strokeCol, strokeWidth: 2.5, roughness: 1.2, seed: seed + 2
+    }));
+  }
+
+  function addArrowHead(x, y, angleDeg, color, seed) {
+    const rad = angleDeg * Math.PI / 180;
+    const len = 22, spread = 0.48;
+    const x1 = x - len * Math.cos(rad - spread), y1 = y - len * Math.sin(rad - spread);
+    const x2 = x - len * Math.cos(rad + spread), y2 = y - len * Math.sin(rad + spread);
+    g.appendChild(rc.path(`M ${x1} ${y1} L ${x} ${y} L ${x2} ${y2}`, {
+      stroke: color, strokeWidth: 4.5, roughness: 1.3, seed
+    }));
+  }
+
+  g.appendChild(rc.rectangle(22, 20, 1036, 1396, {
+    stroke: '#25292E', strokeWidth: 3.6, roughness: 1.8, bowing: 1.4, seed: 11
+  }));
+  g.appendChild(rc.line(48, 1024, 1032, 1024, {
+    stroke: '#8D959C', strokeWidth: 2.5, strokeLineDash: [12, 10], roughness: 1.6, seed: 12
+  }));
+
+  // Correctly sized boxes matching wrapped copy
+  const boxSpecs = [
+    { x: 46, y: 378, w: 318, h: 214, stroke: '#126E45', fill: 'rgba(18, 110, 69, 0.06)', seed: 21 },
+    { x: 46, y: 722, w: 318, h: 208, stroke: '#BD282A', fill: 'rgba(189, 40, 42, 0.05)', seed: 24 },
+    { x: 716, y: 348, w: 318, h: 208, stroke: '#BD282A', fill: 'rgba(189, 40, 42, 0.05)', seed: 23 },
+    { x: 708, y: 688, w: 326, h: 216, stroke: '#126E45', fill: 'rgba(18, 110, 69, 0.06)', seed: 22 },
+    { x: 48, y: 1058, w: 312, h: 274, stroke: '#1D1F21', fill: 'rgba(255, 255, 255, 0.72)', seed: 25 },
+    { x: 382, y: 1058, w: 312, h: 274, stroke: '#D94E1F', fill: 'rgba(255, 232, 214, 0.45)', seed: 26 },
+    { x: 716, y: 1058, w: 316, h: 274, stroke: '#126E45', fill: 'rgba(218, 245, 230, 0.45)', seed: 27 }
+  ];
+  boxSpecs.forEach(b => {
+    g.appendChild(rc.rectangle(b.x, b.y, b.w, b.h, {
+      stroke: b.stroke, strokeWidth: 3.2, fill: b.fill, fillStyle: 'solid', roughness: 1.7, bowing: 1.5, seed: b.seed
+    }));
+  });
+
+  // Central hoop cx=540, rimY=538 (well clear of subtitle y=268)
+  const cx = 540, rimY = 538, rimL = 428, rimR = 652;
+  g.appendChild(rc.rectangle(390, 318, 300, 208, {
+    stroke: '#1D1F21', strokeWidth: 4.5, fill: 'rgba(220, 235, 245, 0.35)', fillStyle: 'solid', roughness: 1.6, seed: 31
+  }));
+  g.appendChild(rc.rectangle(472, 398, 136, 108, {
+    stroke: '#D94E1F', strokeWidth: 3.5, roughness: 1.5, seed: 32
+  }));
+
+  // Stage 1 core oval
+  g.appendChild(rc.ellipse(cx, rimY - 12, 178, 56, {
+    stroke: '#126E45', strokeWidth: 3.2, strokeLineDash: [9, 7],
+    fill: 'rgba(27, 138, 90, 0.22)', fillStyle: 'hachure', hachureGap: 7, fillWeight: 2, roughness: 1.5, seed: 33
+  }));
+
+  // Stage 2 net funnel zone
+  g.appendChild(rc.polygon([
+    [rimL + 12, rimY + 6],
+    [rimR - 12, rimY + 6],
+    [cx + 66, rimY + 210],
+    [cx - 66, rimY + 210]
+  ], {
+    stroke: '#126E45', strokeWidth: 2.8, strokeLineDash: [10, 8],
+    fill: 'rgba(255, 229, 127, 0.36)', fillStyle: 'hachure', hachureGap: 9, hachureAngle: -35, fillWeight: 2.2, roughness: 1.6, seed: 34
+  }));
+
+  // Net mesh
+  const netRows = [0, 50, 100, 150, 202];
+  for (let r = 0; r < netRows.length - 1; r++) {
+    const y1 = rimY + 6 + netRows[r], y2 = rimY + 6 + netRows[r + 1];
+    const hw1 = 108 - r * 11, hw2 = 108 - (r + 1) * 11;
+    const cols = 5;
+    for (let c = 0; c < cols; c++) {
+      const x1a = (cx - hw1) + (2 * hw1) * (c / cols);
+      const x1b = (cx - hw1) + (2 * hw1) * ((c + 1) / cols);
+      const xm = (cx - hw2) + (2 * hw2) * ((c + 0.5) / cols);
+      g.appendChild(rc.line(x1a, y1, xm, y2, { stroke: '#3D444A', strokeWidth: 2.2, roughness: 1.4, seed: 40 + r * 10 + c }));
+      g.appendChild(rc.line(x1b, y1, xm, y2, { stroke: '#3D444A', strokeWidth: 2.2, roughness: 1.4, seed: 90 + r * 10 + c }));
+    }
+  }
+
+  g.appendChild(rc.line(rimL, rimY, rimR, rimY, { stroke: '#D94E1F', strokeWidth: 9.5, roughness: 1.2, seed: 150 }));
+  g.appendChild(rc.ellipse(cx, rimY, rimR - rimL, 18, { stroke: '#D94E1F', strokeWidth: 4.5, roughness: 1.3, seed: 151 }));
+
+  // TRUE GOAL Trajectory — starts safely below subtitle (y=292)
+  g.appendChild(rc.path(`M 262 292 Q 438 258 536 525 L 542 878`, {
+    stroke: '#126E45', strokeWidth: 6.5, roughness: 1.4, bowing: 1.2, seed: 160
+  }));
+  addArrowHead(542, 884, 88, '#126E45', 161);
+  // Secondary tip-in roll inside rim
+  g.appendChild(rc.path(`M 412 374 Q 445 474 468 538 Q 505 600 524 720`, {
+    stroke: '#1B8A5A', strokeWidth: 3.4, strokeLineDash: [8, 7], roughness: 1.3, seed: 162
+  }));
+  drawBall(542, 824, 34, '#F27D3B', '#1D1F21', 170);
+
+  // FALSE 1: Iron Bounce — cleanly stays inside gap x=650..702, y=282..648
+  g.appendChild(rc.path(`M 728 296 Q 684 378 652 516 Q 674 565 676 644`, {
+    stroke: '#BD282A', strokeWidth: 5, strokeLineDash: [12, 8], roughness: 1.4, seed: 180
+  }));
+  addArrowHead(676, 650, 88, '#BD282A', 181);
+  g.appendChild(rc.path(`M 656 490 L 672 470 M 666 510 L 688 502 M 662 528 L 682 540`, {
+    stroke: '#BD282A', strokeWidth: 3.5, roughness: 1.2, seed: 182
+  }));
+  drawBall(674, 622, 26, '#FCE0DE', '#BD282A', 185);
+
+  // FALSE 2: Underside Up-Hit (Left-Bottom, clear of box x=46..364)
+  g.appendChild(rc.path(`M 340 944 Q 416 792 454 596 Q 422 706 382 812`, {
+    stroke: '#BD282A', strokeWidth: 5, strokeLineDash: [12, 8], roughness: 1.4, seed: 190
+  }));
+  addArrowHead(378, 818, 120, '#BD282A', 191);
+  drawBall(452, 614, 26, '#FCE0DE', '#BD282A', 195);
+
+  // Clean Pointer Arrows (never touching box borders awkwardly)
+  g.appendChild(rc.path(`M 366 494 Q 402 496 446 514`, { stroke: '#126E45', strokeWidth: 3.5, roughness: 1.4, seed: 201 }));
+  addArrowHead(450, 516, 16, '#126E45', 202);
+  g.appendChild(rc.path(`M 706 756 Q 664 720 618 686`, { stroke: '#126E45', strokeWidth: 3.5, roughness: 1.4, seed: 203 }));
+  addArrowHead(614, 684, -150, '#126E45', 204);
+  g.appendChild(rc.path(`M 714 458 L 668 498`, { stroke: '#BD282A', strokeWidth: 3.5, roughness: 1.4, seed: 205 }));
+  g.appendChild(rc.path(`M 366 786 Q 404 714 432 642`, { stroke: '#BD282A', strokeWidth: 3.5, roughness: 1.4, seed: 206 }));
+})();
+</script>
+</body>
+</html>

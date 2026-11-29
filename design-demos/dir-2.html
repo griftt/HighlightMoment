@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1024, initial-scale=1.0" />
+<title>HighlightMoment Logo — Dir 2 · 2077 机能芯片切面 (tDR)</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1024px;
+    height: 1024px;
+    overflow: hidden;
+    background: #09090D;
+  }
+  svg {
+    display: block;
+    width: 1024px;
+    height: 1024px;
+  }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Matte ceramic carbon substrate -->
+    <linearGradient id="carbonBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14151D" />
+      <stop offset="50%" stop-color="#0C0D12" />
+      <stop offset="100%" stop-color="#07080C" />
+    </linearGradient>
+
+    <!-- Acid-Cyber basketball matte ceramic gradient (Hot Amber -> Brand Orange -> Cyber Magenta) -->
+    <linearGradient id="cyberBallGrad" x1="12%" y1="8%" x2="88%" y2="92%">
+      <stop offset="0%" stop-color="#FFD23F" />
+      <stop offset="35%" stop-color="#FF7B1A" />
+      <stop offset="72%" stop-color="#FF2A6D" />
+      <stop offset="100%" stop-color="#B5179E" />
+    </linearGradient>
+
+    <!-- Smooth radial glows (no hard circle boundaries) -->
+    <radialGradient id="topRightGlow" cx="76%" cy="24%" r="48%">
+      <stop offset="0%" stop-color="#FF2A6D" stop-opacity="0.30" />
+      <stop offset="50%" stop-color="#9B1560" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="bottomLeftGlow" cx="24%" cy="76%" r="48%">
+      <stop offset="0%" stop-color="#00F0FF" stop-opacity="0.26" />
+      <stop offset="50%" stop-color="#0066AA" stop-opacity="0.09" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Matte dark titanium inner chamfer plate -->
+    <linearGradient id="plateGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1B1D28" />
+      <stop offset="100%" stop-color="#0E1017" />
+    </linearGradient>
+
+    <!-- Electric Cyan glow -->
+    <filter id="cyanBloom" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="10" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="magentaBloom" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="14" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <!-- Subtle matte noise texture -->
+    <filter id="matteGrain">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" result="noise" />
+      <feColorMatrix type="saturate" values="0" in="noise" result="mono" />
+      <feComponentTransfer in="mono" result="faint">
+        <feFuncA type="linear" slope="0.045" />
+      </feComponentTransfer>
+      <feBlend in="SourceGraphic" in2="faint" mode="overlay" />
+    </filter>
+
+    <!-- Clip for geometric basketball with negative-space seams & sliced play triangle -->
+    <mask id="slicedBallMask">
+      <rect width="1024" height="1024" fill="black" />
+      <!-- Outer circle -->
+      <circle cx="512" cy="512" r="236" fill="white" />
+      <!-- Cut crisp basketball seams -->
+      <g stroke="black" stroke-width="20" fill="none">
+        <line x1="260" y1="512" x2="764" y2="512" />
+        <line x1="512" y1="260" x2="512" y2="764" />
+        <path d="M 352 296 C 446 404, 446 620, 352 728" />
+        <path d="M 672 296 C 578 404, 578 620, 672 728" />
+      </g>
+      <!-- Cut bold central play triangle cutout -->
+      <polygon points="444,394 636,512 444,630" fill="black" stroke="black" stroke-width="24" stroke-linejoin="miter" />
+    </mask>
+
+    <!-- Hazard micro-stripes pattern for industrial accent -->
+    <pattern id="hazardStripes" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="16" fill="#00F0FF" fill-opacity="0.75" />
+    </pattern>
+  </defs>
+
+  <!-- 1. Matte carbon base -->
+  <rect width="1024" height="1024" fill="url(#carbonBg)" />
+
+  <!-- Subtle diagonal industrial ambient glow -->
+  <rect width="1024" height="1024" fill="url(#topRightGlow)" />
+  <rect width="1024" height="1024" fill="url(#bottomLeftGlow)" />
+
+  <!-- 2. 45-Degree Chamfered Octagonal Hardware Frame (safe ~13.5% margin) -->
+  <polygon points="184,138 840,138 886,184 886,840 840,886 184,886 138,840 138,184"
+           fill="url(#plateGrad)"
+           stroke="#2B2F42"
+           stroke-width="3" />
+
+  <!-- Inner precision bevel hairline -->
+  <polygon points="196,154 828,154 870,196 870,828 828,870 196,870 154,828 154,196"
+           fill="none"
+           stroke="#FFFFFF"
+           stroke-opacity="0.06"
+           stroke-width="1.5" />
+
+  <!-- 3. Industrial 45-Degree Chamfered Corner Brackets -->
+  <g fill="none" stroke-width="12" stroke-linecap="square" stroke-linejoin="miter">
+    <!-- Top-Left Cyan Chamfer Bracket -->
+    <polyline points="138,298 138,184 184,138 298,138" stroke="#00F0FF" filter="url(#cyanBloom)" />
+    <!-- Bottom-Right Cyan Chamfer Bracket -->
+    <polyline points="886,726 886,840 840,886 726,886" stroke="#00F0FF" filter="url(#cyanBloom)" />
+    <!-- Top-Right Magenta Chamfer Bracket -->
+    <polyline points="726,138 840,138 886,184 886,298" stroke="#FF2A6D" filter="url(#magentaBloom)" />
+    <!-- Bottom-Left Magenta Chamfer Bracket -->
+    <polyline points="298,886 184,886 138,840 138,726" stroke="#FF2A6D" filter="url(#magentaBloom)" />
+  </g>
+
+  <!-- 4. Minimalist tDR Industrial Telemetry Accents (Zero readable tiny text, pure iconic geometry) -->
+  <!-- Top-left micro hazard bar -->
+  <rect x="206" y="180" width="96" height="10" rx="2" fill="url(#hazardStripes)" opacity="0.85" />
+  <!-- Top-right glowing REC indicator dot + bar -->
+  <circle cx="808" cy="185" r="10" fill="#FF2A6D" filter="url(#magentaBloom)" />
+  <rect x="742" y="181" width="46" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.22" />
+  <!-- Bottom-left precision scale bars -->
+  <g fill="#00F0FF" fill-opacity="0.55">
+    <rect x="206" y="832" width="32" height="8" rx="2" />
+    <rect x="248" y="832" width="16" height="8" rx="2" fill-opacity="0.35" />
+    <rect x="274" y="832" width="8" height="8" rx="2" fill-opacity="0.25" />
+  </g>
+  <!-- Bottom-right micro notch -->
+  <rect x="742" y="832" width="76" height="8" rx="2" fill="#FF2A6D" fill-opacity="0.45" />
+
+  <!-- 5. Central Sliced Cyber Basketball with Controlled RGB Glitch Echo -->
+  <!-- Cyan glitch offset echo (left) -->
+  <rect x="260" y="260" width="504" height="504" fill="#00F0FF" opacity="0.45"
+        mask="url(#slicedBallMask)" transform="translate(-10, -4)" />
+  <!-- Magenta glitch offset echo (right) -->
+  <rect x="260" y="260" width="504" height="504" fill="#FF2A6D" opacity="0.45"
+        mask="url(#slicedBallMask)" transform="translate(10, 4)" />
+
+  <!-- Primary razor-sharp matte-ceramic cyber basketball -->
+  <rect x="260" y="260" width="504" height="504" fill="url(#cyberBallGrad)" mask="url(#slicedBallMask)" />
+
+  <!-- Crisp top-edge rim highlight on the basketball (subtle anodized edge, zero plastic gloss) -->
+  <circle cx="512" cy="512" r="235" fill="none" stroke="#FFF2C2" stroke-opacity="0.28" stroke-width="3"
+          mask="url(#slicedBallMask)" />
+
+  <!-- 6. Razor-Sharp Electric White-Cyan Play Triangle Slice -->
+  <polygon points="468,426 604,512 468,598"
+           fill="#0A0C14"
+           stroke="#00F0FF"
+           stroke-width="8"
+           stroke-linejoin="miter"
+           filter="url(#cyanBloom)" />
+  <polygon points="478,444 584,512 478,580"
+           fill="#FFFFFF"
+           opacity="0.96" />
+
+  <!-- Subtle matte tactile grain overlay -->
+  <rect width="1024" height="1024" fill="#FFFFFF" fill-opacity="0.01" filter="url(#matteGrain)" />
+</svg>
+</body>
+</html>

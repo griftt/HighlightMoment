@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>机位指南 · 侧面 + 正面 + 俯视三视图</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.1.0/style.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="assets/rough.js"></script>
+<style>
+  :root {
+    --slate: #1B2622;
+    --slate-card: #22302B;
+    --chalk: #F4F1E8;
+    --chalk-dim: #CEDAD3;
+    --mint: #7CF0BD;
+    --orange: #FFA366;
+    --coral: #FF8585;
+    --yellow: #FDE047;
+    font-synthesis: none;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1080px;
+    height: 1440px;
+    overflow: hidden;
+    background: var(--slate);
+    color: var(--chalk);
+    font-family: "LXGW WenKai Screen", "PingFang SC", "Noto Sans SC", sans-serif;
+    line-break: strict;
+  }
+  body {
+    position: relative;
+    background-image:
+      radial-gradient(ellipse at 25% 18%, rgba(255, 255, 255, 0.05), transparent 55%),
+      radial-gradient(ellipse at 78% 72%, rgba(255, 255, 255, 0.04), transparent 50%),
+      radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 18px 18px;
+  }
+  svg#chalk-art {
+    position: absolute;
+    inset: 0;
+    width: 1080px;
+    height: 1440px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .top-row {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 36px;
+    height: 196px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    z-index: 3;
+  }
+  .title-block { width: 676px; }
+  .chalk-kicker {
+    display: inline-block;
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--yellow);
+    border-bottom: 4px solid var(--yellow);
+    padding-bottom: 4px;
+    margin-bottom: 10px;
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-family: "ZCOOL KuaiLe", "Ma Shan Zheng", "Noto Sans SC", sans-serif;
+    font-size: 74px;
+    font-weight: 400;
+    line-height: 1.08;
+    color: var(--chalk);
+    white-space: nowrap;
+  }
+  .sub {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--chalk-dim);
+  }
+  .gear-sticker {
+    width: 282px;
+    height: 188px;
+    background: #F4F1E8;
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    transform: rotate(-1.5deg);
+    color: #1B2622;
+  }
+  .gs-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px;
+  }
+  .gs-top img { height: 24px; width: auto; }
+  .gs-top span { font-size: 28px; font-weight: 900; color: #0971CE; white-space: nowrap; }
+  .gs-cam { height: 84px; width: auto; }
+  .gs-foot { font-size: 24px; font-weight: 900; color: #126E45; white-space: nowrap; }
+
+  /* Top 2 Views: Side View + Front View */
+  .dual-views {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 254px;
+    height: 472px;
+    display: grid;
+    grid-template-columns: 476px 476px;
+    gap: 32px;
+    z-index: 3;
+  }
+  .view-card {
+    padding: 18px 22px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .view-badge {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 5px 16px;
+    border-radius: 9px;
+    color: var(--slate);
+    white-space: nowrap;
+  }
+  .view-desc {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--chalk);
+  }
+
+  /* Lower Full-Width Top-Down View */
+  .topdown-card {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 750px;
+    height: 484px;
+    padding: 18px 24px;
+    z-index: 3;
+  }
+  .td-notes {
+    position: absolute;
+    right: 26px;
+    top: 90px;
+    width: 332px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .td-note strong {
+    display: block;
+    font-size: 30px;
+    font-weight: 900;
+    margin-bottom: 6px;
+  }
+  .td-note p {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--chalk);
+  }
+
+  .sketch-lbl {
+    position: absolute;
+    font-size: 28px;
+    font-weight: 900;
+    z-index: 4;
+    white-space: nowrap;
+    background: rgba(25, 36, 32, 0.92);
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+
+  .check-bar {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 1258px;
+    height: 136px;
+    padding: 16px 26px;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .check-head {
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--yellow);
+  }
+  .check-items {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 12px;
+    font-size: 34px;
+    font-weight: 900;
+    color: var(--chalk);
+  }
+  .check-items span { white-space: nowrap; }
+</style>
+</head>
+<body>
+  <svg id="chalk-art" viewBox="0 0 1080 1440" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="chalk-rough" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" seed="11" result="c"/>
+        <feDisplacementMap in="SourceGraphic" in2="c" scale="1.9" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+    <g id="chalk-layer" filter="url(#chalk-rough)"></g>
+  </svg>
+
+  <header class="top-row">
+    <div class="title-block">
+      <div class="chalk-kicker">HighlightMoment 拍摄机位三视图</div>
+      <h1>大疆 Action 磁吸机位</h1>
+      <p class="sub">直接吸附在篮球柱上，完整拍到篮筐与半场</p>
+    </div>
+    <div class="gear-sticker">
+      <div class="gs-top">
+        <img src="assets/dji-brand/dji-logo.svg" alt="DJI">
+        <span>推荐搭配</span>
+      </div>
+      <img class="gs-cam" src="assets/dji-brand/osmo-action-clean.png" alt="Osmo Action">
+      <div class="gs-foot">155° 对角线超广角</div>
+    </div>
+  </header>
+
+  <!-- 1. 侧面图 & 2. 正面图 -->
+  <section class="dual-views">
+    <article class="view-card">
+      <span class="view-badge" style="background:var(--mint);">① 侧面图｜吸附在篮球柱上</span>
+      <p class="view-desc">磁吸在篮球柱朝球场一侧，镜头能完整拍到上方篮筐</p>
+    </article>
+
+    <article class="view-card">
+      <span class="view-badge" style="background:var(--orange);">② 正面图｜居中正对半场</span>
+      <p class="view-desc">吸附在篮球柱正中，画面左右对称、篮筐挂顶不偏斜</p>
+    </article>
+  </section>
+
+  <!-- 图内清晰手绘标签 -->
+  <div class="sketch-lbl" style="left: 90px; top: 530px; color: var(--mint);">✓ 吸附在篮球柱</div>
+  <div class="sketch-lbl" style="left: 296px; top: 382px; color: var(--orange); font-size: 24px;">拍到完整篮筐</div>
+  <div class="sketch-lbl" style="left: 690px; top: 552px; color: var(--mint);">✓ 篮球柱正中吸附</div>
+
+  <!-- 3. 俯视图 -->
+  <section class="topdown-card">
+    <span class="view-badge" style="background:var(--yellow);">③ 俯视图｜超广角一镜覆盖半场</span>
+
+    <div class="td-notes">
+      <div class="td-note">
+        <strong style="color:var(--mint);">★ 三分线一镜全收</strong>
+        <p>固定不用跟拍，底角与弧顶全入画</p>
+      </div>
+      <div class="td-note">
+        <strong style="color:var(--orange);">★ 篮筐大、零遮挡</strong>
+        <p>篮筐挂顶居中，抢板人影挡不住</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="sketch-lbl" style="left: 274px; top: 1094px; color: var(--mint);">超广角覆盖半场</div>
+
+  <footer class="check-bar">
+    <div class="check-head">开拍前 3 秒快速确认</div>
+    <div class="check-items">
+      <span>① 吸附在篮球柱上</span>
+      <span style="text-align:center;">② 能看到完整篮筐</span>
+      <span style="text-align:right;">③ 倒吸查正反</span>
+    </div>
+  </footer>
+
+<script>
+(function() {
+  const svg = document.getElementById('chalk-art');
+  const g = document.getElementById('chalk-layer');
+  const rc = rough.svg(svg);
+
+  // Outer chalkboard border
+  g.appendChild(rc.rectangle(20, 20, 1040, 1400, {
+    stroke: '#8EA198', strokeWidth: 3.5, roughness: 2.0, seed: 1
+  }));
+  // Top-right gear sticker border
+  g.appendChild(rc.rectangle(750, 36, 282, 188, {
+    stroke: '#FDE047', strokeWidth: 3, roughness: 1.6, seed: 5
+  }));
+
+  // Top 2 cards: Side View & Front View
+  g.appendChild(rc.rectangle(48, 254, 476, 472, {
+    stroke: '#7CF0BD', strokeWidth: 3.4, fill: '#22302B', fillStyle: 'solid', roughness: 1.8, seed: 10
+  }));
+  g.appendChild(rc.rectangle(556, 254, 476, 472, {
+    stroke: '#FFA366', strokeWidth: 3.4, fill: '#22302B', fillStyle: 'solid', roughness: 1.8, seed: 11
+  }));
+  // Inner sketch frames for Side & Front
+  g.appendChild(rc.rectangle(70, 326, 432, 274, {
+    stroke: '#4E635B', strokeWidth: 2, strokeLineDash: [6, 6], fill: '#192420', fillStyle: 'solid', roughness: 1.5, seed: 12
+  }));
+  g.appendChild(rc.rectangle(578, 326, 432, 274, {
+    stroke: '#4E635B', strokeWidth: 2, strokeLineDash: [6, 6], fill: '#192420', fillStyle: 'solid', roughness: 1.5, seed: 13
+  }));
+
+  // Lower Top-Down card
+  g.appendChild(rc.rectangle(48, 750, 984, 484, {
+    stroke: '#FDE047', strokeWidth: 3.4, fill: '#22302B', fillStyle: 'solid', roughness: 1.8, seed: 14
+  }));
+  g.appendChild(rc.rectangle(74, 826, 562, 382, {
+    stroke: '#4E635B', strokeWidth: 2, strokeLineDash: [6, 6], fill: '#192420', fillStyle: 'solid', roughness: 1.5, seed: 15
+  }));
+
+  // Bottom checklist bar
+  g.appendChild(rc.rectangle(48, 1258, 984, 136, {
+    stroke: '#F4F1E8', strokeWidth: 3.2, fill: '#22302B', fillStyle: 'solid', roughness: 1.8, seed: 16
+  }));
+
+  // ====== 1. SIDE VIEW (x: 70..502, y: 326..600) ======
+  // Floor
+  g.appendChild(rc.line(88, 578, 484, 578, { stroke: '#6E8279', strokeWidth: 2.6, seed: 20 }));
+  // Sturdy vertical basketball stanchion post + upper gooseneck arm
+  g.appendChild(rc.rectangle(108, 366, 22, 212, {
+    stroke: '#CEDAD3', strokeWidth: 3.4, fill: 'rgba(206, 218, 211, 0.16)', fillStyle: 'solid', seed: 21
+  }));
+  g.appendChild(rc.line(130, 378, 240, 378, { stroke: '#CEDAD3', strokeWidth: 4.8, seed: 22 }));
+  g.appendChild(rc.line(130, 412, 240, 412, { stroke: '#8EA198', strokeWidth: 3.2, seed: 23 }));
+  // Backboard side + rim + net
+  g.appendChild(rc.line(242, 344, 242, 446, { stroke: '#F4F1E8', strokeWidth: 5, seed: 24 }));
+  g.appendChild(rc.line(242, 424, 294, 424, { stroke: '#FFA366', strokeWidth: 6.5, seed: 25 }));
+  g.appendChild(rc.polygon([[246, 426], [290, 426], [280, 474], [256, 474]], {
+    stroke: '#CEDAD3', strokeWidth: 2, fillStyle: 'cross-hatch', hachureGap: 7, seed: 26
+  }));
+  // Camera magnetically mounted directly on the front of the vertical basketball post!
+  g.appendChild(rc.rectangle(131, 468, 32, 26, {
+    stroke: '#7CF0BD', strokeWidth: 3.2, fill: '#7CF0BD', fillStyle: 'solid', seed: 27
+  }));
+  g.appendChild(rc.circle(147, 481, 56, {
+    stroke: '#7CF0BD', strokeWidth: 2.4, strokeLineDash: [6, 5], seed: 28
+  }));
+  // Wide FOV cone from the post sweeping UP over the rim & backboard AND out to the half-court
+  g.appendChild(rc.polygon([[163, 481], [344, 336], [478, 576]], {
+    stroke: '#7CF0BD', strokeWidth: 2.6, strokeLineDash: [8, 6],
+    fill: 'rgba(124, 240, 189, 0.14)', fillStyle: 'solid', seed: 29
+  }));
+  // Shooter silhouette
+  g.appendChild(rc.circle(424, 504, 18, { stroke: '#FFA366', strokeWidth: 2.6, seed: 30 }));
+  g.appendChild(rc.line(424, 514, 424, 550, { stroke: '#FFA366', strokeWidth: 2.6, seed: 31 }));
+  g.appendChild(rc.line(424, 550, 412, 576, { stroke: '#FFA366', strokeWidth: 2.6, seed: 32 }));
+  g.appendChild(rc.line(424, 550, 436, 576, { stroke: '#FFA366', strokeWidth: 2.6, seed: 33 }));
+
+  // ====== 2. FRONT VIEW (x: 578..1010, y: 326..600) ======
+  const fcx = 794;
+  // Center vertical alignment dashed axis
+  g.appendChild(rc.line(fcx, 336, fcx, 546, { stroke: '#7CF0BD', strokeWidth: 2, strokeLineDash: [6, 6], seed: 40 }));
+  // Stanchion post behind/below backboard
+  g.appendChild(rc.rectangle(fcx - 18, 456, 36, 134, {
+    stroke: '#8EA198', strokeWidth: 3.2, fill: 'rgba(142, 161, 152, 0.14)', fillStyle: 'solid', seed: 41
+  }));
+  // Front glass backboard
+  g.appendChild(rc.rectangle(fcx - 116, 344, 232, 126, {
+    stroke: '#F4F1E8', strokeWidth: 3.6, fill: 'rgba(244, 241, 232, 0.06)', fillStyle: 'solid', seed: 42
+  }));
+  // Inner shooter square
+  g.appendChild(rc.rectangle(fcx - 42, 392, 84, 62, { stroke: '#FFA366', strokeWidth: 2.6, seed: 43 }));
+  // Orange rim + net hanging from front of backboard
+  g.appendChild(rc.line(fcx - 46, 448, fcx + 46, 448, { stroke: '#FFA366', strokeWidth: 6.5, seed: 44 }));
+  g.appendChild(rc.polygon([[fcx - 42, 450], [fcx + 42, 450], [fcx + 26, 502], [fcx - 26, 502]], {
+    stroke: '#CEDAD3', strokeWidth: 2, fillStyle: 'cross-hatch', hachureGap: 7, seed: 45
+  }));
+  // Camera mounted squarely underneath center!
+  g.appendChild(rc.rectangle(fcx - 22, 508, 44, 28, {
+    stroke: '#7CF0BD', strokeWidth: 3.2, fill: '#7CF0BD', fillStyle: 'solid', seed: 46
+  }));
+  g.appendChild(rc.circle(fcx, 522, 62, {
+    stroke: '#7CF0BD', strokeWidth: 2.4, strokeLineDash: [6, 5], seed: 47
+  }));
+  // Symmetric horizontal balance arrows pointing left/right
+  g.appendChild(rc.line(fcx - 116, 522, fcx - 46, 522, { stroke: '#FFA366', strokeWidth: 2.2, strokeLineDash: [5, 5], seed: 48 }));
+  g.appendChild(rc.line(fcx + 46, 522, fcx + 116, 522, { stroke: '#FFA366', strokeWidth: 2.2, strokeLineDash: [5, 5], seed: 49 }));
+
+  // ====== 3. TOP-DOWN VIEW (x: 74..636, y: 826..1208) ======
+  const tcx = 355;
+  // Half court rectangle
+  g.appendChild(rc.rectangle(106, 850, 498, 332, {
+    stroke: '#CEDAD3', strokeWidth: 3, fill: 'rgba(255, 255, 255, 0.03)', fillStyle: 'solid', seed: 60
+  }));
+  // Paint lane
+  g.appendChild(rc.rectangle(tcx - 74, 850, 148, 174, {
+    stroke: '#FFA366', strokeWidth: 2.6, fill: 'rgba(255, 163, 102, 0.08)', fillStyle: 'solid', seed: 61
+  }));
+  // Free-throw circle
+  g.appendChild(rc.circle(tcx, 1024, 112, { stroke: '#FFA366', strokeWidth: 2.2, strokeLineDash: [6, 5], seed: 62 }));
+  // 3-point arc + corners
+  g.appendChild(rc.path(`M 142 850 L 142 936 A 213 206 0 0 0 568 936 L 568 850`, {
+    stroke: '#FFA366', strokeWidth: 3.2, roughness: 1.4, seed: 63
+  }));
+  // Wide green FOV sector from basketball post behind backboard (clockwise vertex order!)
+  g.appendChild(rc.polygon([[tcx, 854], [616, 1088], [tcx, 1180], [94, 1088]], {
+    stroke: '#7CF0BD', strokeWidth: 3, strokeLineDash: [9, 6],
+    fill: 'rgba(124, 240, 189, 0.16)', fillStyle: 'hachure', hachureGap: 11, seed: 64
+  }));
+  // Basketball post + backboard line + orange rim + green camera on post
+  g.appendChild(rc.rectangle(tcx - 10, 844, 20, 14, { stroke: '#CEDAD3', strokeWidth: 2.6, fill: '#CEDAD3', fillStyle: 'solid', seed: 68 }));
+  g.appendChild(rc.line(tcx - 38, 870, tcx + 38, 870, { stroke: '#F4F1E8', strokeWidth: 4.5, seed: 65 }));
+  g.appendChild(rc.circle(tcx, 892, 22, { stroke: '#FFA366', strokeWidth: 3.8, seed: 66 }));
+  g.appendChild(rc.circle(tcx, 858, 15, { stroke: '#7CF0BD', strokeWidth: 3, fill: '#7CF0BD', fillStyle: 'solid', seed: 67 }));
+})();
+</script>
+</body>
+</html>

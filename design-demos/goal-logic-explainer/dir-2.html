@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向二 · 牛皮手账钢笔水彩四格漫 · 进球识别逻辑</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.1.0/style.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@700;900&display=swap" rel="stylesheet">
+<script src="assets/rough.js"></script>
+<style>
+  :root {
+    --paper: #F4ECE0;
+    --card: #FFFBF4;
+    --ink: #251E1A;
+    --muted: #52453E;
+    --orange: #D15127;
+    --pine: #1E6B4D;
+    --stamp: #BA2D28;
+    --tape: rgba(236, 206, 145, 0.78);
+    font-synthesis: none;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1080px;
+    height: 1440px;
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "LXGW WenKai Screen", "PingFang SC", serif;
+    line-break: strict;
+  }
+  body {
+    position: relative;
+    background-image:
+      linear-gradient(to bottom, rgba(168, 142, 110, 0.08) 1px, transparent 1px),
+      radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.45), transparent 45%),
+      radial-gradient(circle at 82% 78%, rgba(218, 185, 145, 0.25), transparent 42%);
+    background-size: 100% 36px, 100% 100%, 100% 100%;
+  }
+  svg#comic-art {
+    position: absolute;
+    inset: 0;
+    width: 1080px;
+    height: 1440px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .stitch-rail {
+    position: absolute;
+    left: 22px;
+    top: 48px;
+    bottom: 48px;
+    width: 2px;
+    border-left: 3px dashed rgba(94, 73, 56, 0.35);
+    z-index: 1;
+  }
+
+  .top-banner {
+    position: absolute;
+    left: 56px;
+    right: 52px;
+    top: 38px;
+    height: 186px;
+    background: var(--card);
+    padding: 20px 34px;
+    z-index: 3;
+    transform: rotate(-0.35deg);
+  }
+  .washi-tape {
+    position: absolute;
+    width: 158px;
+    height: 32px;
+    background: var(--tape);
+    border-left: 2px dashed rgba(130, 100, 60, 0.35);
+    border-right: 2px dashed rgba(130, 100, 60, 0.35);
+    z-index: 4;
+  }
+  .tape-l { left: 96px; top: 20px; transform: rotate(-13deg); }
+  .tape-r { right: 96px; top: 22px; transform: rotate(11deg); }
+
+  h1 {
+    margin: 0 0 8px;
+    font-family: "ZCOOL KuaiLe", "Ma Shan Zheng", "Noto Serif SC", serif;
+    font-size: 74px;
+    font-weight: 400;
+    line-height: 1.12;
+    color: var(--ink);
+  }
+  .top-sub {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.32;
+    color: var(--muted);
+  }
+
+  .grid {
+    position: absolute;
+    left: 56px;
+    right: 52px;
+    top: 252px;
+    height: 1018px;
+    display: grid;
+    grid-template-columns: 472px 472px;
+    grid-template-rows: 494px 494px;
+    gap: 28px;
+    z-index: 3;
+  }
+  .panel {
+    position: relative;
+    padding: 18px 22px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .p-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .p-num {
+    display: inline-block;
+    background: var(--ink);
+    color: #FFFBF4;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 4px 12px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+  .p-title {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 900;
+    line-height: 1.15;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .p-stage {
+    height: 214px;
+  }
+  .p-copy {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+  .p-tag {
+    position: absolute;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 2px 10px;
+    border-radius: 8px;
+    z-index: 4;
+    white-space: nowrap;
+  }
+
+  .footer-area {
+    position: absolute;
+    left: 58px;
+    right: 50px;
+    bottom: 32px;
+    height: 112px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 4;
+  }
+  .footer-note {
+    width: 590px;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--muted);
+  }
+  .stamp-badge {
+    width: 344px;
+    height: 112px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--stamp);
+    transform: rotate(-2.5deg);
+    text-align: center;
+  }
+  .stamp-badge strong {
+    font-size: 30px;
+    font-weight: 900;
+    line-height: 1.22;
+  }
+  .stamp-badge span {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.22;
+  }
+</style>
+</head>
+<body>
+  <div class="stitch-rail"></div>
+  <div class="washi-tape tape-l"></div>
+  <div class="washi-tape tape-r"></div>
+
+  <header class="top-banner">
+    <h1>一颗球的「高光诞生记」</h1>
+    <p class="top-sub">四格手账拆解：AI 裁判怎么看懂篮球有没有进</p>
+  </header>
+
+  <main class="grid">
+    <!-- Panel 1 -->
+    <section class="panel">
+      <div class="p-head">
+        <span class="p-num">第 1 格</span>
+        <h2 class="p-title">开局先锁死篮筐</h2>
+      </div>
+      <div class="p-stage"></div>
+      <span class="p-tag" style="left: 252px; top: 86px; color: var(--pine); background: rgba(255,251,244,0.95);">60s 微调</span>
+      <p class="p-copy">前 30 帧锚定篮筐，每分钟悄咪咪校准，算力全留给追球。</p>
+    </section>
+
+    <!-- Panel 2 -->
+    <section class="panel">
+      <div class="p-head">
+        <span class="p-num" style="background:var(--orange);">第 2 格</span>
+        <h2 class="p-title">平时巡航近筐紧盯</h2>
+      </div>
+      <div class="p-stage"></div>
+      <span class="p-tag" style="left: 42px; top: 88px; color: var(--muted); background: rgba(255,251,244,0.94);">每 3 帧</span>
+      <span class="p-tag" style="left: 284px; top: 86px; color: var(--orange); background: rgba(255,251,244,0.96);">逐帧精检</span>
+      <p class="p-copy">远距离跳帧跑出 100+ FPS；球进篮筐圈瞬间切逐帧紧盯。</p>
+    </section>
+
+    <!-- Panel 3 -->
+    <section class="panel">
+      <div class="p-head">
+        <span class="p-num" style="background:var(--pine);">第 3 格</span>
+        <h2 class="p-title">双层漏斗筛掉打铁</h2>
+      </div>
+      <div class="p-stage"></div>
+      <span class="p-tag" style="left: 274px; top: 88px; color: var(--stamp); background: rgba(255,251,244,0.96);">✕ 弹飞淘汰</span>
+      <span class="p-tag" style="left: 222px; top: 242px; color: var(--pine); background: rgba(255,251,244,0.96);">✓ 0.9s 穿网</span>
+      <p class="p-copy">从上进筐核心，0.9 秒穿出篮网才算进；砸铁横飞直接过滤。</p>
+    </section>
+
+    <!-- Panel 4 -->
+    <section class="panel">
+      <div class="p-head">
+        <span class="p-num" style="background:var(--stamp);">第 4 格</span>
+        <h2 class="p-title">自动剪出 6 秒高光</h2>
+      </div>
+      <div class="p-stage"></div>
+      <span class="p-tag" style="left: 48px; top: 238px; color: var(--ink); background: rgba(255,251,244,0.96);">-4s 出手</span>
+      <span class="p-tag" style="left: 294px; top: 238px; color: var(--orange); background: rgba(255,251,244,0.96);">+2s 庆祝</span>
+      <p class="p-copy">入网那刻往前留 4 秒弧线、往后留 2 秒庆祝，直接成片。</p>
+    </section>
+  </main>
+
+  <footer class="footer-area">
+    <div class="footer-note">擦内沿颠进也会认！再也不用熬夜一帧帧拖进度条。</div>
+    <div class="stamp-badge">
+      <strong>9分钟实测通关</strong>
+      <span>10投全准 0误判</span>
+    </div>
+  </footer>
+
+  <svg id="comic-art" viewBox="0 0 1080 1440" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="pen-wobble" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.028" numOctaves="2" seed="3" result="n"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="1.5" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+    <g id="ink-layer" filter="url(#pen-wobble)"></g>
+  </svg>
+
+<script>
+(function() {
+  const svg = document.getElementById('comic-art');
+  const g = document.getElementById('ink-layer');
+  const rc = rough.svg(svg);
+
+  function ball(cx, cy, r, fill, stroke, seed) {
+    g.appendChild(rc.circle(cx, cy, r * 2, {
+      fill, fillStyle: 'hachure', hachureGap: 6, fillWeight: 2.5,
+      stroke, strokeWidth: 2.8, roughness: 1.4, seed
+    }));
+    g.appendChild(rc.path(`M ${cx - r + 3} ${cy} Q ${cx} ${cy + r * 0.4} ${cx + r - 3} ${cy}`, {
+      stroke, strokeWidth: 2.1, roughness: 1.2, seed: seed + 1
+    }));
+    g.appendChild(rc.path(`M ${cx} ${cy - r + 3} Q ${cx + r * 0.36} ${cy} ${cx} ${cy + r - 3}`, {
+      stroke, strokeWidth: 2.1, roughness: 1.2, seed: seed + 2
+    }));
+  }
+
+  g.appendChild(rc.rectangle(56, 38, 972, 186, {
+    stroke: '#251E1A', strokeWidth: 3.4, roughness: 1.6, bowing: 1.4, seed: 10
+  }));
+
+  const panels = [
+    { x: 56, y: 252, bg: 'rgba(220, 235, 242, 0.35)', seed: 20 },
+    { x: 556, y: 252, bg: 'rgba(255, 230, 204, 0.38)', seed: 30 },
+    { x: 56, y: 774, bg: 'rgba(218, 240, 226, 0.38)', seed: 40 },
+    { x: 556, y: 774, bg: 'rgba(252, 224, 218, 0.35)', seed: 50 }
+  ];
+  panels.forEach(p => {
+    g.appendChild(rc.rectangle(p.x, p.y, 472, 494, {
+      stroke: '#251E1A', strokeWidth: 3.4, fill: '#FFFBF4', fillStyle: 'solid', roughness: 1.6, seed: p.seed
+    }));
+    g.appendChild(rc.rectangle(p.x + 20, p.y + 76, 432, 214, {
+      stroke: '#8C7A6B', strokeWidth: 1.8, fill: p.bg, fillStyle: 'solid', roughness: 1.9, seed: p.seed + 1
+    }));
+  });
+
+  // Panel 1 scene: Camera on tripod + neatly inset locked hoop
+  const p1x = 56, p1y = 252;
+  g.appendChild(rc.line(p1x + 92, p1y + 214, p1x + 62, p1y + 276, { stroke: '#251E1A', strokeWidth: 3.2, seed: 101 }));
+  g.appendChild(rc.line(p1x + 92, p1y + 214, p1x + 122, p1y + 276, { stroke: '#251E1A', strokeWidth: 3.2, seed: 102 }));
+  g.appendChild(rc.rectangle(p1x + 56, p1y + 162, 72, 52, { stroke: '#251E1A', strokeWidth: 3.2, fill: '#D9CFC1', fillStyle: 'solid', seed: 103 }));
+  g.appendChild(rc.circle(p1x + 114, p1y + 188, 22, { stroke: '#251E1A', strokeWidth: 2.8, fill: '#FFF', fillStyle: 'solid', seed: 104 }));
+  g.appendChild(rc.line(p1x + 132, p1y + 182, p1x + 276, p1y + 144, { stroke: '#1E6B4D', strokeWidth: 2.6, strokeLineDash: [8, 7], seed: 105 }));
+  g.appendChild(rc.line(p1x + 132, p1y + 194, p1x + 276, p1y + 240, { stroke: '#1E6B4D', strokeWidth: 2.6, strokeLineDash: [8, 7], seed: 106 }));
+  // Inset locked hoop clearly inside watercolor rectangle (max x <= p1x+422)
+  g.appendChild(rc.rectangle(p1x + 296, p1y + 132, 108, 70, { stroke: '#251E1A', strokeWidth: 3, fill: '#FFF', fillStyle: 'solid', seed: 107 }));
+  g.appendChild(rc.line(p1x + 314, p1y + 198, p1x + 386, p1y + 198, { stroke: '#D15127', strokeWidth: 6.5, seed: 108 }));
+  g.appendChild(rc.polygon([[p1x + 318, p1y + 200], [p1x + 382, p1y + 200], [p1x + 370, p1y + 250], [p1x + 330, p1y + 250]], {
+    stroke: '#52453E', strokeWidth: 2.2, fillStyle: 'cross-hatch', hachureGap: 11, seed: 109
+  }));
+  g.appendChild(rc.rectangle(p1x + 278, p1y + 124, 146, 138, {
+    stroke: '#1E6B4D', strokeWidth: 3.2, strokeLineDash: [10, 6], roughness: 1.5, seed: 110
+  }));
+
+  // Panel 2 scene: Sparse -> Dense (neatly inset inside watercolor frame)
+  const p2x = 556, p2y = 252;
+  g.appendChild(rc.path(`M ${p2x + 56} ${p2y + 240} Q ${p2x + 140} ${p2y + 150} ${p2x + 232} ${p2y + 178}`, {
+    stroke: '#52453E', strokeWidth: 3.2, strokeLineDash: [10, 10], seed: 120
+  }));
+  ball(p2x + 74, p2y + 230, 17, '#E6D6C3', '#52453E', 121);
+  ball(p2x + 160, p2y + 172, 18, '#E6D6C3', '#52453E', 122);
+  g.appendChild(rc.circle(p2x + 332, p2y + 204, 148, {
+    stroke: '#D15127', strokeWidth: 3.4, strokeLineDash: [9, 6], fill: 'rgba(209, 81, 39, 0.08)', fillStyle: 'solid', seed: 123
+  }));
+  [[272, 186], [302, 176], [332, 186], [356, 212], [364, 240]].forEach((pt, idx) => {
+    ball(p2x + pt[0], p2y + pt[1], 16, '#F07A48', '#251E1A', 130 + idx * 4);
+  });
+  g.appendChild(rc.line(p2x + 336, p2y + 216, p2x + 398, p2y + 216, { stroke: '#D15127', strokeWidth: 6, seed: 150 }));
+
+  // Panel 3 scene: Hoop funnel vs bounce (neatly centered inside frame, y >= p3y+100)
+  const p3x = 56, p3y = 774;
+  g.appendChild(rc.rectangle(p3x + 86, p3y + 114, 144, 84, { stroke: '#251E1A', strokeWidth: 3, fill: '#FFF', fillStyle: 'solid', seed: 160 }));
+  g.appendChild(rc.line(p3x + 108, p3y + 190, p3x + 208, p3y + 190, { stroke: '#D15127', strokeWidth: 7, seed: 161 }));
+  g.appendChild(rc.polygon([[p3x + 116, p3y + 194], [p3x + 200, p3y + 194], [p3x + 182, p3y + 266], [p3x + 134, p3y + 266]], {
+    stroke: '#1E6B4D', strokeWidth: 3, fill: 'rgba(30, 107, 77, 0.22)', fillStyle: 'hachure', hachureGap: 7, seed: 162
+  }));
+  g.appendChild(rc.path(`M ${p3x + 92} ${p3y + 98} Q ${p3x + 154} ${p3y + 116} ${p3x + 158} ${p3y + 244}`, {
+    stroke: '#1E6B4D', strokeWidth: 4.5, seed: 163
+  }));
+  ball(p3x + 158, p3y + 242, 20, '#F07A48', '#1E6B4D', 164);
+  g.appendChild(rc.path(`M ${p3x + 258} ${p3y + 132} Q ${p3x + 224} ${p3y + 170} ${p3x + 214} ${p3y + 188} Q ${p3x + 272} ${p3y + 150} ${p3x + 332} ${p3y + 206}`, {
+    stroke: '#BA2D28', strokeWidth: 3.5, strokeLineDash: [8, 6], seed: 168
+  }));
+  ball(p3x + 336, p3y + 204, 19, '#F8D4D0', '#BA2D28', 169);
+
+  // Panel 4 scene: Filmstrip & cut line (raised slightly for tag breathing room)
+  const p4x = 556, p4y = 774;
+  g.appendChild(rc.rectangle(p4x + 42, p4y + 122, 388, 90, {
+    stroke: '#251E1A', strokeWidth: 3.2, fill: '#FFFDF7', fillStyle: 'solid', seed: 180
+  }));
+  g.appendChild(rc.rectangle(p4x + 42, p4y + 122, 258, 90, {
+    stroke: '#D15127', strokeWidth: 3.5, fill: 'rgba(255, 210, 125, 0.4)', fillStyle: 'hachure', hachureGap: 10, seed: 181
+  }));
+  g.appendChild(rc.rectangle(p4x + 300, p4y + 122, 130, 90, {
+    stroke: '#1E6B4D', strokeWidth: 3.5, fill: 'rgba(180, 232, 204, 0.4)', fillStyle: 'hachure', hachureGap: 10, seed: 182
+  }));
+  for (let i = 0; i < 9; i++) {
+    g.appendChild(rc.rectangle(p4x + 56 + i * 42, p4y + 130, 20, 10, { stroke: '#251E1A', strokeWidth: 1.8, seed: 200 + i }));
+    g.appendChild(rc.rectangle(p4x + 56 + i * 42, p4y + 194, 20, 10, { stroke: '#251E1A', strokeWidth: 1.8, seed: 220 + i }));
+  }
+  g.appendChild(rc.line(p4x + 300, p4y + 96, p4x + 300, p4y + 228, { stroke: '#BA2D28', strokeWidth: 3.8, seed: 240 }));
+  ball(p4x + 300, p4y + 167, 17, '#F07A48', '#251E1A', 241);
+
+  // Clean horizontal flow arrows with visible arrowheads inside gutter
+  g.appendChild(rc.path(`M 518 498 L 564 498`, { stroke: '#D15127', strokeWidth: 4.2, seed: 250 }));
+  g.appendChild(rc.path(`M 550 486 L 566 498 L 550 510`, { stroke: '#D15127', strokeWidth: 4.2, seed: 251 }));
+  g.appendChild(rc.path(`M 518 1020 L 564 1020`, { stroke: '#D15127', strokeWidth: 4.2, seed: 252 }));
+  g.appendChild(rc.path(`M 550 1008 L 566 1020 L 550 1032`, { stroke: '#D15127', strokeWidth: 4.2, seed: 253 }));
+
+  // Larger, clear Red Rubber Stamp oval frame (w=352, h=118 so text sits comfortably inside)
+  g.appendChild(rc.ellipse(856, 1350, 352, 118, {
+    stroke: '#BA2D28', strokeWidth: 4, roughness: 2.0, seed: 260
+  }));
+  g.appendChild(rc.ellipse(856, 1350, 332, 98, {
+    stroke: '#BA2D28', strokeWidth: 2, strokeLineDash: [6, 5], roughness: 1.8, seed: 261
+  }));
+})();
+</script>
+</body>
+</html>

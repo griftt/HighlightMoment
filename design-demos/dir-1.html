@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1024, initial-scale=1.0" />
+<title>HighlightMoment Logo — Dir 1 · FUI 全息光学镜头</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 1024px;
+    height: 1024px;
+    overflow: hidden;
+    background: #05060D;
+  }
+  svg {
+    display: block;
+    width: 1024px;
+    height: 1024px;
+  }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Deep obsidian optical chamber background -->
+    <radialGradient id="bgGrad" cx="50%" cy="48%" r="72%">
+      <stop offset="0%" stop-color="#11162B" />
+      <stop offset="52%" stop-color="#090B17" />
+      <stop offset="100%" stop-color="#04050B" />
+    </radialGradient>
+
+    <!-- Dual cyberpunk atmospheric blooms -->
+    <radialGradient id="magentaAura" cx="72%" cy="28%" r="48%">
+      <stop offset="0%" stop-color="#FF2A85" stop-opacity="0.34" />
+      <stop offset="45%" stop-color="#8B2CFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="cyanAura" cx="28%" cy="74%" r="48%">
+      <stop offset="0%" stop-color="#00F0FF" stop-opacity="0.30" />
+      <stop offset="50%" stop-color="#0066FF" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Optical glass lens core -->
+    <radialGradient id="lensCore" cx="42%" cy="34%" r="62%">
+      <stop offset="0%" stop-color="#FFAE42" stop-opacity="0.32" />
+      <stop offset="42%" stop-color="#FC6A1F" stop-opacity="0.22" />
+      <stop offset="76%" stop-color="#B81D66" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#090D1D" stop-opacity="0.88" />
+    </radialGradient>
+
+    <!-- Holographic laser orange-magenta stroke gradient -->
+    <linearGradient id="holoOrange" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#FFE08A" />
+      <stop offset="32%" stop-color="#FF8C24" />
+      <stop offset="72%" stop-color="#FF2E63" />
+      <stop offset="100%" stop-color="#B829FF" />
+    </linearGradient>
+
+    <!-- Laser cyan stroke gradient -->
+    <linearGradient id="holoCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B8FFFF" />
+      <stop offset="45%" stop-color="#00F0FF" />
+      <stop offset="100%" stop-color="#008CFF" />
+    </linearGradient>
+
+    <!-- Play triangle inner prism fill -->
+    <linearGradient id="playGlass" x1="15%" y1="15%" x2="90%" y2="85%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98" />
+      <stop offset="48%" stop-color="#FFE2B8" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#FF7A2F" stop-opacity="0.95" />
+    </linearGradient>
+
+    <!-- Soft optical bloom filter -->
+    <filter id="glowOrange" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="12" result="blur1" />
+      <feGaussianBlur stdDeviation="4" result="blur2" />
+      <feMerge>
+        <feMergeNode in="blur1" />
+        <feMergeNode in="blur2" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="glowCyan" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="10" result="blur1" />
+      <feMerge>
+        <feMergeNode in="blur1" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="glowStrong" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="20" result="b1" />
+      <feGaussianBlur stdDeviation="6" result="b2" />
+      <feMerge>
+        <feMergeNode in="b1" />
+        <feMergeNode in="b2" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <!-- Circular clip for basketball seams -->
+    <clipPath id="orbClip">
+      <circle cx="512" cy="512" r="228" />
+    </clipPath>
+
+    <!-- Subtle optical scanlines pattern -->
+    <pattern id="scanlines" width="4" height="6" patternUnits="userSpaceOnUse">
+      <rect width="4" height="2" fill="#000000" fill-opacity="0.14" />
+    </pattern>
+  </defs>
+
+  <!-- 1. Background & atmospheric light -->
+  <rect width="1024" height="1024" fill="url(#bgGrad)" />
+  <rect width="1024" height="1024" fill="url(#magentaAura)" />
+  <rect width="1024" height="1024" fill="url(#cyanAura)" />
+
+  <!-- 2. Precision FUI Polar Optical Reticle (very subtle architectural depth) -->
+  <g fill="none" opacity="0.55">
+    <circle cx="512" cy="512" r="395" stroke="#00F0FF" stroke-opacity="0.09" stroke-width="1.5" />
+    <circle cx="512" cy="512" r="344" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5" stroke-dasharray="4 14" />
+    <circle cx="512" cy="512" r="308" stroke="#00F0FF" stroke-opacity="0.22" stroke-width="2" stroke-dasharray="60 22 10 22" />
+    <circle cx="512" cy="512" r="272" stroke="#FF2A85" stroke-opacity="0.20" stroke-width="1.5" stroke-dasharray="18 32" />
+    <!-- Cardinal axis hairlines -->
+    <line x1="512" y1="110" x2="512" y2="218" stroke="#00F0FF" stroke-opacity="0.28" stroke-width="2" />
+    <line x1="512" y1="806" x2="512" y2="914" stroke="#00F0FF" stroke-opacity="0.28" stroke-width="2" />
+    <line x1="110" y1="512" x2="218" y2="512" stroke="#FF2A85" stroke-opacity="0.28" stroke-width="2" />
+    <line x1="806" y1="512" x2="914" y2="512" stroke="#FF2A85" stroke-opacity="0.28" stroke-width="2" />
+  </g>
+
+  <!-- 3. Precision Degree Ticks around r=344 -->
+  <g stroke="#00F0FF" stroke-opacity="0.28" stroke-width="2" stroke-linecap="round">
+    <line x1="512" y1="160" x2="512" y2="176" />
+    <line x1="512" y1="848" x2="512" y2="864" />
+    <line x1="160" y1="512" x2="176" y2="512" />
+    <line x1="848" y1="512" x2="864" y2="512" />
+    <line x1="263" y1="263" x2="274" y2="274" stroke="#FF2A85" stroke-opacity="0.45" />
+    <line x1="761" y1="263" x2="750" y2="274" stroke="#FF2A85" stroke-opacity="0.45" />
+    <line x1="263" y1="761" x2="274" y2="750" stroke="#00F0FF" stroke-opacity="0.45" />
+    <line x1="761" y1="761" x2="750" y2="750" stroke="#00F0FF" stroke-opacity="0.45" />
+  </g>
+
+  <!-- 4. Central Holographic Optical Basketball Lens -->
+  <g>
+    <!-- Soft outer halo behind orb -->
+    <circle cx="512" cy="512" r="244" fill="#FF4B1F" fill-opacity="0.14" filter="url(#glowStrong)" />
+
+    <!-- Smoked translucent optical glass body -->
+    <circle cx="512" cy="512" r="228" fill="url(#lensCore)" />
+
+    <!-- Subtle chromatic aberration ghost rings (cyan shifted left, magenta shifted right) -->
+    <circle cx="507" cy="512" r="228" fill="none" stroke="#00F0FF" stroke-opacity="0.42" stroke-width="3" />
+    <circle cx="517" cy="512" r="228" fill="none" stroke="#FF2A85" stroke-opacity="0.42" stroke-width="3" />
+
+    <!-- Holographic laser basketball seam curves clipped to orb -->
+    <g clip-path="url(#orbClip)" fill="none">
+      <!-- Subtle specular glass arc highlight on upper-left lens -->
+      <ellipse cx="448" cy="390" rx="145" ry="74" transform="rotate(-24 448 390)" fill="#FFFFFF" fill-opacity="0.065" />
+
+      <!-- Glowing seam underlay -->
+      <g stroke="url(#holoOrange)" stroke-width="11" stroke-linecap="round" opacity="0.88" filter="url(#glowOrange)">
+        <line x1="284" y1="512" x2="740" y2="512" />
+        <line x1="512" y1="284" x2="512" y2="740" />
+        <path d="M 358 310 C 446 410, 446 614, 358 714" />
+        <path d="M 666 310 C 578 410, 578 614, 666 714" />
+      </g>
+
+      <!-- Razor-thin bright laser core along seams -->
+      <g stroke="#FFF2D6" stroke-width="2.5" stroke-linecap="round" opacity="0.72">
+        <line x1="284" y1="512" x2="740" y2="512" />
+        <line x1="512" y1="284" x2="512" y2="740" />
+        <path d="M 358 310 C 446 410, 446 614, 358 714" />
+        <path d="M 666 310 C 578 410, 578 614, 666 714" />
+      </g>
+    </g>
+
+    <!-- Primary holographic outer rim of the basketball -->
+    <circle cx="512" cy="512" r="228" fill="none" stroke="url(#holoOrange)" stroke-width="12" filter="url(#glowOrange)" />
+    <circle cx="512" cy="512" r="228" fill="none" stroke="#FFF4DC" stroke-opacity="0.78" stroke-width="2.5" />
+
+    <!-- 5. Center Negative-Space Cutout + Luminous Play Triangle -->
+    <!-- Dark optical recess behind triangle so it pops crisply at small sizes -->
+    <path d="M 452 406 L 616 512 L 452 618 Z"
+          fill="#070914"
+          stroke="#070914"
+          stroke-width="34"
+          stroke-linejoin="round" />
+
+    <!-- Subtle cyan/magenta optical rim around recess -->
+    <path d="M 452 406 L 616 512 L 452 618 Z"
+          fill="none"
+          stroke="#00F0FF"
+          stroke-opacity="0.55"
+          stroke-width="5"
+          stroke-linejoin="round"
+          transform="translate(-4, 0)" />
+    <path d="M 452 406 L 616 512 L 452 618 Z"
+          fill="none"
+          stroke="#FF2A85"
+          stroke-opacity="0.55"
+          stroke-width="5"
+          stroke-linejoin="round"
+          transform="translate(4, 0)" />
+
+    <!-- Pure luminous play triangle -->
+    <path d="M 464 426 L 598 512 L 464 598 Z"
+          fill="url(#playGlass)"
+          stroke="#FFFFFF"
+          stroke-width="4"
+          stroke-linejoin="round"
+          filter="url(#glowOrange)" />
+  </g>
+
+  <!-- 6. Four Precision Laser FUI Viewfinder Brackets (safe ~14% margin = 144px) -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Top-Left (Electric Cyan) -->
+    <path d="M 144 292 L 144 166 Q 144 144 166 144 L 292 144"
+          stroke="url(#holoCyan)" stroke-width="11" filter="url(#glowCyan)" />
+    <path d="M 144 292 L 144 166 Q 144 144 166 144 L 292 144"
+          stroke="#E5FFFF" stroke-width="2.5" opacity="0.85" />
+
+    <!-- Bottom-Right (Electric Cyan) -->
+    <path d="M 880 732 L 880 858 Q 880 880 858 880 L 732 880"
+          stroke="url(#holoCyan)" stroke-width="11" filter="url(#glowCyan)" />
+    <path d="M 880 732 L 880 858 Q 880 880 858 880 L 732 880"
+          stroke="#E5FFFF" stroke-width="2.5" opacity="0.85" />
+
+    <!-- Top-Right (Cyber Magenta) -->
+    <path d="M 732 144 L 858 144 Q 880 144 880 166 L 880 292"
+          stroke="#FF2A85" stroke-width="11" filter="url(#glowOrange)" />
+    <path d="M 732 144 L 858 144 Q 880 144 880 166 L 880 292"
+          stroke="#FFD6EA" stroke-width="2.5" opacity="0.85" />
+
+    <!-- Bottom-Left (Cyber Magenta) -->
+    <path d="M 292 880 L 166 880 Q 144 880 144 858 L 144 732"
+          stroke="#FF2A85" stroke-width="11" filter="url(#glowOrange)" />
+    <path d="M 292 880 L 166 880 Q 144 880 144 858 L 144 732"
+          stroke="#FFD6EA" stroke-width="2.5" opacity="0.85" />
+  </g>
+
+  <!-- 7. Sharp AI Lock Sparkle Glint on Upper-Right Rim -->
+  <g transform="translate(674, 348)" filter="url(#glowStrong)">
+    <path d="M 0 -46 Q 4 -4 46 0 Q 4 4 0 46 Q -4 4 -46 0 Q -4 -4 0 -46 Z" fill="#FFFFFF" />
+    <circle cx="0" cy="0" r="8" fill="#FFF8E7" />
+  </g>
+
+  <!-- 8. Ultra-subtle optical scanline texture -->
+  <rect width="1024" height="1024" fill="url(#scanlines)" opacity="0.45" />
+</svg>
+</body>
+</html>

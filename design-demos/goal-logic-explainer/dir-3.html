@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向三 · 夜球场粉笔黑板报 · 进球识别逻辑</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.1.0/style.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="assets/rough.js"></script>
+<style>
+  :root {
+    --slate: #1B2622;
+    --slate-card: #22302B;
+    --chalk: #F4F1E8;
+    --chalk-dim: #CEDAD3;
+    --mint: #7CF0BD;
+    --orange: #FFA366;
+    --coral: #FF8585;
+    --yellow: #FDE047;
+    font-synthesis: none;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1080px;
+    height: 1440px;
+    overflow: hidden;
+    background: var(--slate);
+    color: var(--chalk);
+    font-family: "LXGW WenKai Screen", "PingFang SC", "Noto Sans SC", sans-serif;
+    line-break: strict;
+  }
+  body {
+    position: relative;
+    background-image:
+      radial-gradient(ellipse at 25% 18%, rgba(255, 255, 255, 0.05), transparent 55%),
+      radial-gradient(ellipse at 78% 72%, rgba(255, 255, 255, 0.04), transparent 50%),
+      radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 18px 18px;
+  }
+  svg#chalk-art {
+    position: absolute;
+    inset: 0;
+    width: 1080px;
+    height: 1440px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .top-row {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 38px;
+    height: 218px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    z-index: 3;
+  }
+  .title-block {
+    width: 632px;
+  }
+  .chalk-kicker {
+    display: inline-block;
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--yellow);
+    border-bottom: 4px solid var(--yellow);
+    padding-bottom: 4px;
+    margin-bottom: 12px;
+  }
+  h1 {
+    margin: 0 0 10px;
+    font-family: "ZCOOL KuaiLe", "Ma Shan Zheng", "Noto Sans SC", sans-serif;
+    font-size: 76px;
+    font-weight: 400;
+    line-height: 1.1;
+    color: var(--chalk);
+  }
+  .sub {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.32;
+    color: var(--chalk-dim);
+  }
+  .tally-box {
+    width: 324px;
+    height: 204px;
+    padding: 16px 14px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .tally-title {
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--yellow);
+  }
+  .tally-stat {
+    font-size: 29px;
+    font-weight: 900;
+    color: var(--mint);
+    margin-top: 90px;
+    white-space: nowrap;
+  }
+
+  .duel-grid {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 282px;
+    height: 742px;
+    display: grid;
+    grid-template-columns: 476px 476px;
+    gap: 32px;
+    z-index: 3;
+  }
+  .duel-col {
+    padding: 20px 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .duel-head {
+    font-size: 42px;
+    font-weight: 900;
+    margin: 0 0 6px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .duel-sub {
+    height: 306px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .duel-sub p {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--chalk);
+  }
+  .duel-badge {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 4px 14px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    white-space: nowrap;
+  }
+
+  .timeline-box {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 1050px;
+    height: 342px;
+    padding: 20px 28px 22px;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .tl-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .tl-pill {
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--yellow);
+    white-space: nowrap;
+  }
+  .tl-fps {
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--slate);
+    background: var(--mint);
+    padding: 4px 16px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .tl-ticks {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 20px;
+    margin-top: 90px;
+  }
+  .tick-item strong {
+    display: block;
+    font-size: 32px;
+    font-weight: 900;
+    margin-bottom: 4px;
+  }
+  .tick-item span {
+    display: block;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.24;
+  }
+</style>
+</head>
+<body>
+  <svg id="chalk-art" viewBox="0 0 1080 1440" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="chalk-rough" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="3" seed="11" result="c"/>
+        <feDisplacementMap in="SourceGraphic" in2="c" scale="2.0" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+    <g id="chalk-layer" filter="url(#chalk-rough)"></g>
+  </svg>
+
+  <header class="top-row">
+    <div class="title-block">
+      <div class="chalk-kicker">夜场记分小黑板｜裁判法则</div>
+      <h1>真进球 vs 假打铁</h1>
+      <p class="sub">开局 30 帧锁筐，用两道物理防线把真高光挑出来</p>
+    </div>
+    <div class="tally-box">
+      <div class="tally-title">9分钟实测记分</div>
+      <div class="tally-stat">10投10中｜0误判</div>
+    </div>
+  </header>
+
+  <main class="duel-grid">
+    <section class="duel-col">
+      <h2 class="duel-head" style="color:var(--mint);">✓ 什么球算「进」？</h2>
+
+      <div class="duel-sub">
+        <span class="duel-badge" style="background:var(--mint); color:var(--slate);">空心直线穿网</span>
+        <p>从上进筐内圈，0.9 秒内垂直穿出漏斗</p>
+      </div>
+
+      <div class="duel-sub">
+        <span class="duel-badge" style="background:var(--orange); color:var(--slate);">颠框滚入网窝</span>
+        <p>擦框内沿再滚进漏斗？同样放行不误杀</p>
+      </div>
+    </section>
+
+    <section class="duel-col">
+      <h2 class="duel-head" style="color:var(--coral);">✕ 什么球「秒拒」？</h2>
+
+      <div class="duel-sub">
+        <span class="duel-badge" style="background:var(--coral); color:var(--slate);">砸铁横弹飞走</span>
+        <p>撞框横向飘出漏斗，顺势抢板也不误判</p>
+      </div>
+
+      <div class="duel-sub">
+        <span class="duel-badge" style="background:var(--coral); color:var(--slate);">筐底顶 + 远球干扰</span>
+        <p>下方顶网不算进；远球每3帧巡航直接忽略</p>
+      </div>
+    </section>
+  </main>
+
+  <section class="timeline-box">
+    <div class="tl-meta">
+      <span class="tl-pill">每 60s 静默微调防歪 ｜ 近筐秒切逐帧</span>
+      <span class="tl-fps">100+ FPS 秒切 6s 高光</span>
+    </div>
+
+    <div class="tl-ticks">
+      <div class="tick-item">
+        <strong style="color:var(--orange);">-4.0 秒</strong>
+        <span>回溯起跳出手弧线</span>
+      </div>
+      <div class="tick-item" style="text-align:center;">
+        <strong style="color:var(--yellow);">★ 0.0 秒</strong>
+        <span>穿出漏斗吹真进球</span>
+      </div>
+      <div class="tick-item" style="text-align:right;">
+        <strong style="color:var(--mint);">+2.0 秒</strong>
+        <span>留住刷网落地庆祝</span>
+      </div>
+    </div>
+  </section>
+
+<script>
+(function() {
+  const svg = document.getElementById('chalk-art');
+  const g = document.getElementById('chalk-layer');
+  const rc = rough.svg(svg);
+
+  function chalkBall(cx, cy, r, col, seed) {
+    g.appendChild(rc.circle(cx, cy, r * 2, {
+      stroke: col, strokeWidth: 3.2, fill: 'rgba(255,255,255,0.08)', fillStyle: 'hachure', hachureGap: 7, roughness: 1.8, seed
+    }));
+    g.appendChild(rc.path(`M ${cx - r + 4} ${cy} Q ${cx} ${cy + r * 0.42} ${cx + r - 4} ${cy}`, {
+      stroke: col, strokeWidth: 2, roughness: 1.4, seed: seed + 1
+    }));
+  }
+
+  function miniHoop(cx, topY, rimCol, netCol, seed) {
+    g.appendChild(rc.rectangle(cx - 82, topY, 164, 78, { stroke: '#CEDAD3', strokeWidth: 2.5, roughness: 1.6, seed }));
+    g.appendChild(rc.line(cx - 50, topY + 68, cx + 50, topY + 68, { stroke: rimCol, strokeWidth: 6.5, roughness: 1.4, seed: seed + 1 }));
+    g.appendChild(rc.polygon([[cx - 44, topY + 72], [cx + 44, topY + 72], [cx + 28, topY + 132], [cx - 28, topY + 132]], {
+      stroke: netCol, strokeWidth: 2.2, strokeLineDash: [6, 5], roughness: 1.6, seed: seed + 2
+    }));
+  }
+
+  g.appendChild(rc.rectangle(20, 20, 1040, 1400, {
+    stroke: '#8EA198', strokeWidth: 3.5, roughness: 2.0, seed: 1
+  }));
+
+  // Scoreboard box expanded to 326px wide
+  g.appendChild(rc.rectangle(706, 40, 326, 206, {
+    stroke: '#FDE047', strokeWidth: 3.2, fill: 'rgba(253, 224, 71, 0.06)', fillStyle: 'solid', roughness: 1.8, seed: 5
+  }));
+  function drawZheng(x, y, col, seed) {
+    const strokes = [
+      [x, y, x + 56, y],
+      [x + 28, y, x + 28, y + 60],
+      [x + 28, y + 28, x + 54, y + 28],
+      [x + 8, y + 24, x + 8, y + 60],
+      [x - 6, y + 60, x + 64, y + 60]
+    ];
+    strokes.forEach((s, idx) => {
+      g.appendChild(rc.line(s[0], s[1], s[2], s[3], {
+        stroke: col, strokeWidth: 5.2, roughness: 1.6, seed: seed + idx
+      }));
+    });
+  }
+  drawZheng(780, 98, '#FFA366', 10);
+  drawZheng(898, 98, '#7CF0BD', 20);
+
+  // Duel Boxes
+  g.appendChild(rc.rectangle(48, 282, 476, 742, {
+    stroke: '#7CF0BD', strokeWidth: 3.4, fill: '#22302B', fillStyle: 'solid', roughness: 1.8, seed: 30
+  }));
+  g.appendChild(rc.rectangle(556, 282, 476, 742, {
+    stroke: '#FF8585', strokeWidth: 3.4, fill: '#22302B', fillStyle: 'solid', roughness: 1.8, seed: 31
+  }));
+  // Dividers cleanly positioned between scene 1 copy and scene 2 hoop
+  g.appendChild(rc.line(74, 686, 498, 686, { stroke: '#4A6158', strokeWidth: 2.2, strokeLineDash: [8, 8], roughness: 1.6, seed: 32 }));
+  g.appendChild(rc.line(582, 686, 1006, 686, { stroke: '#4A6158', strokeWidth: 2.2, strokeLineDash: [8, 8], roughness: 1.6, seed: 33 }));
+
+  // Left Col Scene 1 (Swish) topY=384 — plenty of breathing room under header
+  miniHoop(286, 384, '#FFA366', '#7CF0BD', 40);
+  g.appendChild(rc.path(`M 155 390 Q 248 362 286 452 L 286 520`, { stroke: '#7CF0BD', strokeWidth: 5, roughness: 1.5, seed: 45 }));
+  chalkBall(286, 502, 16, '#FFA366', 46);
+
+  // Left Col Scene 2 (Rim roll-in) topY=722 — well below dashed line y=686!
+  miniHoop(286, 722, '#FFA366', '#7CF0BD', 50);
+  g.appendChild(rc.path(`M 164 734 Q 214 738 242 786 Q 270 806 286 854`, { stroke: '#FFA366', strokeWidth: 4.5, roughness: 1.5, seed: 55 }));
+  chalkBall(242, 774, 15, '#FDE047', 56);
+  chalkBall(286, 844, 16, '#FFA366', 57);
+
+  // Right Col Scene 1 (Iron bounce) topY=384
+  miniHoop(794, 384, '#FFA366', '#566C63', 60);
+  g.appendChild(rc.path(`M 676 392 Q 732 406 750 452 Q 694 418 640 498`, {
+    stroke: '#FF8585', strokeWidth: 4.5, strokeLineDash: [10, 7], roughness: 1.5, seed: 65
+  }));
+  chalkBall(640, 498, 16, '#FF8585', 66);
+
+  // Right Col Scene 2 (Underside + distant ball) topY=722
+  miniHoop(794, 722, '#FFA366', '#566C63', 70);
+  g.appendChild(rc.path(`M 760 864 Q 785 814 794 798 Q 748 828 716 862`, {
+    stroke: '#FF8585', strokeWidth: 4.2, strokeLineDash: [9, 6], roughness: 1.5, seed: 75
+  }));
+  chalkBall(794, 808, 14, '#FF8585', 76);
+  chalkBall(936, 778, 15, '#90A39A', 78);
+  g.appendChild(rc.circle(936, 778, 54, { stroke: '#90A39A', strokeWidth: 2, strokeLineDash: [6, 6], roughness: 1.4, seed: 79 }));
+
+  // Bottom Timeline Chalk Box & Ruler Axis
+  g.appendChild(rc.rectangle(48, 1050, 984, 342, {
+    stroke: '#F4F1E8', strokeWidth: 3.4, fill: '#22302B', fillStyle: 'solid', roughness: 1.8, seed: 80
+  }));
+  g.appendChild(rc.line(110, 1172, 970, 1172, { stroke: '#F4F1E8', strokeWidth: 4.5, roughness: 1.5, seed: 81 }));
+  g.appendChild(rc.rectangle(110, 1148, 570, 20, { stroke: '#FFA366', strokeWidth: 2.5, fill: 'rgba(255, 163, 102, 0.35)', fillStyle: 'hachure', hachureGap: 7, seed: 82 }));
+  g.appendChild(rc.rectangle(680, 1148, 290, 20, { stroke: '#7CF0BD', strokeWidth: 2.5, fill: 'rgba(124, 240, 189, 0.35)', fillStyle: 'hachure', hachureGap: 7, seed: 83 }));
+  [[110, '#FFA366'], [680, '#FDE047'], [970, '#7CF0BD']].forEach(([x, col], idx) => {
+    g.appendChild(rc.line(x, 1130, x, 1208, { stroke: col, strokeWidth: 4.2, roughness: 1.3, seed: 90 + idx }));
+    g.appendChild(rc.circle(x, 1172, 16, { stroke: col, strokeWidth: 3, fill: col, fillStyle: 'solid', seed: 95 + idx }));
+  });
+})();
+</script>
+</body>
+</html>

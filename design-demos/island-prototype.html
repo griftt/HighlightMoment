@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>后台分析灵动岛 · 原型</title>
+<style>
+  :root {
+    --screen-w: 1512px;
+    --bar-h: 32px;
+    --notch-w: 185px;
+    --body-w: 372px;
+    --content-h: 64px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1512px;
+    background: #0f1115;
+    font-family: -apple-system, "SF Pro Text", "PingFang SC", sans-serif;
+    color: #fff;
+  }
+  .panel {
+    position: relative;
+    width: 1512px;
+    height: 190px;
+    overflow: hidden;
+    margin-bottom: 34px;
+  }
+  .wall {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(900px 240px at 22% 130%, rgba(120,140,155,.85), transparent 70%),
+      radial-gradient(1100px 300px at 78% 150%, rgba(140,155,165,.75), transparent 72%),
+      linear-gradient(180deg, #9fb9cc 0%, #c9dbe6 38%, #dbe7ee 100%);
+  }
+  .menubar {
+    position: absolute; left: 0; top: 0;
+    width: 1512px; height: 32px;
+    background: rgba(228, 234, 240, .52);
+    backdrop-filter: blur(22px) saturate(1.1);
+    -webkit-backdrop-filter: blur(22px) saturate(1.1);
+    display: flex; align-items: center;
+    font-size: 12.5px; color: #1d1f22;
+  }
+  .menubar .left { display: flex; align-items: center; gap: 16px; padding-left: 16px; }
+  .menubar .left .mark { font-size: 14px; }
+  .menubar .left .app { font-weight: 700; }
+  .menubar .right {
+    margin-left: auto; display: flex; align-items: center; gap: 14px;
+    padding-right: 14px; color: #1d1f22;
+  }
+  .status-ico { width: 15px; height: 11px; border: 1.4px solid currentColor; border-radius: 3px; opacity: .8; }
+  .notch {
+    position: absolute; top: 0; left: 663.5px;
+    width: 185px; height: 32px;
+    background: #000;
+    border-bottom-left-radius: 11px;
+    border-bottom-right-radius: 11px;
+  }
+  /* 岛 */
+  .island {
+    position: absolute;
+    background: #000;
+    overflow: hidden;
+  }
+  .content {
+    position: absolute; left: 0; right: 0;
+    display: flex; align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+  }
+  .ring {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: conic-gradient(#f28a1e 0 17%, #3a3a3c 17% 100%);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+    flex: none;
+  }
+  .texts { display: flex; flex-direction: column; gap: 1px; }
+  .t1 { font-size: 10px; color: rgba(255,255,255,.55); font-weight: 600; }
+  .t2 { font-size: 12.5px; color: #fff; font-weight: 700; letter-spacing: .2px; }
+  .spacer { flex: 1; }
+  .btn {
+    width: 26px; height: 26px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    flex: none;
+  }
+  .btn svg { width: 10px; height: 10px; }
+  .btn.blue { background: rgba(51,153,255,.18); box-shadow: inset 0 0 0 1px rgba(51,153,255,.45); }
+  .btn.red  { background: rgba(240,80,70,.18);  box-shadow: inset 0 0 0 1px rgba(240,80,70,.5); }
+  .back {
+    height: 26px; padding: 0 9px; border-radius: 13px;
+    background: rgba(255,255,255,.10);
+    display: flex; align-items: center; gap: 4px;
+    font-size: 10px; font-weight: 600; color: rgba(255,255,255,.88);
+    white-space: nowrap; flex: none;
+  }
+  .back svg { width: 10px; height: 10px; }
+  .caption {
+    position: absolute; left: 18px; bottom: 12px;
+    font-size: 13px; color: rgba(255,255,255,.92);
+    background: rgba(0,0,0,.55);
+    padding: 6px 10px; border-radius: 8px;
+    backdrop-filter: blur(10px);
+  }
+  .caption b { color: #ffb25e; }
+  .caption span { color: rgba(255,255,255,.55); font-weight: 400; }
+  .anno {
+    position: absolute; font-size: 11px; color: #ffb25e;
+    background: rgba(0,0,0,.55); padding: 2px 6px; border-radius: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .topbar {
+    position: absolute; left: 0; right: 0; top: 0; height: 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; font-size: 10px; font-weight: 600;
+    color: rgba(255,255,255,.5);
+  }
+  .topbar .pct { font-family: ui-monospace, "SF Mono", monospace; }
+  .goals { font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .barwrap { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; margin: 0 4px; }
+  .barfill { width: 42%; height: 100%; border-radius: 2px; background: #f28a1e; }
+  .compactbar {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    font-size: 11px; font-weight: 600; padding: 0 12px;
+  }
+  .compactbar .left { flex: 1; text-align: right; padding-right: 10px; color: #fff; font-family: ui-monospace, "SF Mono", monospace; }
+  .compactbar .mid { width: 185px; flex: none; }
+  .compactbar .right { flex: 1; padding-left: 10px; color: rgba(255,255,255,.9); display: flex; align-items: center; gap: 4px; font-family: ui-monospace, "SF Mono", monospace; }
+  .compactbar .ball { width: 9px; height: 9px; border-radius: 50%; background: #f28a1e; flex: none; }
+  .notch-guide {
+    position: absolute; top: 0; left: 663.5px; width: 185px; height: 32px;
+    border: 1px dashed rgba(255,178,94,.6); border-top: none;
+  }
+  .hint {
+    position: absolute; right: 18px; bottom: 12px;
+    font-size: 11px; color: rgba(255,255,255,.45);
+  }
+  .title {
+    padding: 26px 18px 18px; font-size: 18px; font-weight: 700;
+  }
+  .title small { display:block; margin-top:6px; font-size:12px; font-weight:400; color:rgba(255,255,255,.45); }
+</style>
+</head>
+<body>
+<div class="title">
+  后台分析灵动岛 · 顶部融合方案（按 1512×982 / 菜单栏 32 / 刘海 185 实际尺寸绘制）
+  <small>分析在后台进行、展开态。带橙色标注的是可调尺寸。</small>
+</div>
+<div id="panels"></div>
+<script>
+const SCREEN_W = 1512, BAR_H = 32, NOTCH_W = 185, BODY_W = 372, CONTENT_H = 64;
+
+function chrome(extraAnno = "") {
+  return `
+    <div class="wall"></div>
+    <div class="menubar">
+      <div class="left">
+        <span class="mark"></span>
+        <span class="app">HighlightMoment</span>
+        <span>文件</span><span>编辑</span><span>显示</span><span>窗口</span><span>帮助</span>
+      </div>
+      <div class="right">
+        <span class="status-ico"></span>
+        <span>100%</span>
+        <span>14:22</span>
+      </div>
+    </div>
+    <div class="notch"></div>
+    ${extraAnno}
+  `;
+}
+
+function content(top, height) {
+  return `
+    <div class="content" style="top:${top}px;height:${height}px">
+      <div class="ring"></div>
+      <div class="texts"><div class="t1">分析中</div><div class="t2">4 球</div></div>
+      <div class="spacer"></div>
+      <div class="btn blue">
+        <svg viewBox="0 0 10 10" fill="#3399ff"><rect x="1" y="0.5" width="2.6" height="9" rx="1"/><rect x="6.4" y="0.5" width="2.6" height="9" rx="1"/></svg>
+      </div>
+      <div class="btn red">
+        <svg viewBox="0 0 10 10" fill="#f05046"><rect x="1" y="1" width="8" height="8" rx="2"/></svg>
+      </div>
+      <div class="back">
+        <svg viewBox="0 0 10 10" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="1.4">
+          <path d="M2 8 L8 2 M4 2 H8 V6"/>
+        </svg>
+        回到应用
+      </div>
+    </div>
+  `;
+}
+
+const panels = [
+  {
+    key: "A",
+    title: "通宽黑矩形（当前实现）",
+    desc: "从屏幕最上沿通宽铺黑，底部圆角 —— 物理刘海被整块黑色吞掉",
+    html: `
+      ${chrome()}
+      <div class="island" style="left:${(SCREEN_W-BODY_W)/2}px;top:0;width:${BODY_W}px;height:${BAR_H+CONTENT_H}px;
+        border-bottom-left-radius:28px;border-bottom-right-radius:28px;">
+        ${content(BAR_H, CONTENT_H)}
+      </div>
+      <div class="anno" style="left:${(SCREEN_W-BODY_W)/2}px;top:${BAR_H+CONTENT_H+6}px;">展开 372 × 96（含菜单栏 32）</div>
+    `
+  },
+  {
+    key: "A′",
+    title: "收起态（已按此实现）",
+    desc: "只有菜单栏那一条高 = 32：刘海左边进度、右边进球数，悬停才向下展开",
+    hint: "收起态",
+    html: `
+      ${chrome()}
+      <div class="island" style="left:${(SCREEN_W-BODY_W)/2}px;top:0;width:${BODY_W}px;height:${BAR_H}px;
+        border-bottom-left-radius:16px;border-bottom-right-radius:16px;">
+        <div class="compactbar">
+          <span class="left">42%</span>
+          <span class="mid"></span>
+          <span class="right"><span class="ball"></span>4</span>
+        </div>
+      </div>
+      <div class="notch-guide"></div>
+      <div class="anno" style="left:${(SCREEN_W-BODY_W)/2}px;top:${BAR_H+6}px;">高 32 = 菜单栏；宽 372 与展开态一致</div>
+    `
+  },
+  {
+    key: "A+",
+    title: "最终排版（已按此实现）",
+    desc: "状态和百分比分列刘海两侧；进球数放大，中间进度条填满空档；点岛身 = 回到应用",
+    html: `
+      ${chrome()}
+      <div class="island" style="left:${(SCREEN_W-BODY_W)/2}px;top:0;width:${BODY_W}px;height:${BAR_H+CONTENT_H}px;
+        border-bottom-left-radius:28px;border-bottom-right-radius:28px;">
+        <div class="topbar"><span>分析中</span><span class="pct">42%</span></div>
+        <div class="content" style="top:${BAR_H}px;height:${CONTENT_H}px">
+          <div class="ring"></div>
+          <div class="goals">4 球</div>
+          <div class="barwrap"><div class="barfill"></div></div>
+          <div class="btn blue">
+            <svg viewBox="0 0 10 10" fill="#3399ff"><rect x="1" y="0.5" width="2.6" height="9" rx="1"/><rect x="6.4" y="0.5" width="2.6" height="9" rx="1"/></svg>
+          </div>
+          <div class="btn red">
+            <svg viewBox="0 0 10 10" fill="#f05046"><rect x="1" y="1" width="8" height="8" rx="2"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="notch-guide"></div>
+      <div class="anno" style="left:${(SCREEN_W-BODY_W)/2}px;top:${BAR_H+CONTENT_H+6}px;">虚线 = 物理刘海 185×32</div>
+    `
+  },
+  {
+    key: "B",
+    title: "通宽纯矩形",
+    desc: "同上，但四角全直角",
+    html: `
+      ${chrome()}
+      <div class="island" style="left:${(SCREEN_W-BODY_W)/2}px;top:0;width:${BODY_W}px;height:${BAR_H+CONTENT_H}px;">
+        ${content(BAR_H, CONTENT_H)}
+      </div>
+    `
+  },
+  {
+    key: "C",
+    title: "刘海等宽黑颈 + 宽胶囊",
+    desc: "顶部 185 宽竖直补黑，菜单栏下方展开成 372 宽胶囊",
+    html: `
+      ${chrome()}
+      <div class="island" style="left:${(SCREEN_W-NOTCH_W)/2}px;top:0;width:${NOTCH_W}px;height:${BAR_H}px;"></div>
+      <div class="island" style="left:${(SCREEN_W-BODY_W)/2}px;top:${BAR_H}px;width:${BODY_W}px;height:${CONTENT_H}px;
+        border-bottom-left-radius:28px;border-bottom-right-radius:28px;">
+        ${content(0, CONTENT_H)}
+      </div>
+    `
+  },
+  {
+    key: "D",
+    title: "悬空胶囊（真·灵动岛）",
+    desc: "不进菜单栏，离菜单栏 8pt，四角全圆",
+    html: `
+      ${chrome()}
+      <div class="island" style="left:${(SCREEN_W-BODY_W)/2}px;top:${BAR_H+8}px;width:${BODY_W}px;height:${CONTENT_H}px;border-radius:${CONTENT_H/2}px;">
+        ${content(0, CONTENT_H)}
+      </div>
+    `
+  }
+];
+
+document.getElementById("panels").innerHTML = panels.map(p => `
+  <div class="panel">
+    ${p.html}
+    <div class="caption"><b>${p.key}</b> · ${p.title} <span>— ${p.desc}</span></div>
+    <div class="hint">${p.hint || "展开态"}</div>
+  </div>
+`).join("");
+</script>
+</body>
+</html>

@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>方向一 · 教练战术白板手绘风 · 录制视角示意图</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-screen-webfont@1.1.0/style.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="assets/rough.js"></script>
+<style>
+  :root {
+    --board: #FAF8F2;
+    --ink: #1D1F21;
+    --muted: #464D54;
+    --orange: #D94E1F;
+    --green: #126E45;
+    --red: #BD282A;
+    --hi: #FFE57F;
+    --dji: #0971CE;
+    font-synthesis: none;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 1080px;
+    height: 1440px;
+    overflow: hidden;
+    background: var(--board);
+    color: var(--ink);
+    font-family: "LXGW WenKai Screen", "PingFang SC", "Noto Sans SC", sans-serif;
+    line-break: strict;
+  }
+  body {
+    position: relative;
+    background-image:
+      radial-gradient(rgba(29, 31, 33, 0.08) 1.5px, transparent 1.5px),
+      radial-gradient(circle at 88% 10%, rgba(255, 229, 127, 0.28), transparent 28%);
+    background-size: 28px 28px, 100% 100%;
+  }
+  svg#board-art {
+    position: absolute;
+    inset: 0;
+    width: 1080px;
+    height: 1440px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .header {
+    position: absolute;
+    left: 48px;
+    top: 36px;
+    width: 672px;
+    z-index: 3;
+  }
+  .kicker-tape {
+    display: inline-block;
+    background: var(--ink);
+    color: #FFFDF7;
+    font-size: 28px;
+    font-weight: 700;
+    padding: 6px 20px;
+    border-radius: 10px;
+    transform: rotate(-1deg);
+  }
+  h1 {
+    margin: 14px 0 8px;
+    font-family: "ZCOOL KuaiLe", "LXGW WenKai Screen", "Noto Sans SC", sans-serif;
+    font-size: 70px;
+    font-weight: 400;
+    line-height: 1.08;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .hi-mark {
+    display: inline-block;
+    padding: 2px 10px 4px;
+    background: linear-gradient(180deg, transparent 36%, var(--hi) 36%, var(--hi) 92%, transparent 92%);
+  }
+  .sub {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--muted);
+  }
+
+  .gear-card {
+    position: absolute;
+    right: 48px;
+    top: 36px;
+    width: 288px;
+    height: 196px;
+    padding: 12px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    transform: rotate(1.4deg);
+    z-index: 4;
+  }
+  .gear-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px;
+  }
+  .gear-top img { height: 26px; width: auto; }
+  .gear-top span { font-size: 28px; font-weight: 900; color: var(--dji); white-space: nowrap; }
+  .gear-cam { height: 88px; width: auto; object-fit: contain; }
+  .gear-bot { font-size: 28px; font-weight: 900; color: var(--green); white-space: nowrap; }
+
+  .spatial-row {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 264px;
+    height: 406px;
+    display: grid;
+    grid-template-columns: 476px 476px;
+    gap: 32px;
+    z-index: 3;
+  }
+  .sp-card {
+    padding: 16px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .sp-badge {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 5px 16px;
+    border-radius: 9px;
+    color: #FFF;
+  }
+  .sp-desc {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--ink);
+  }
+  .diagram-lbl {
+    position: absolute;
+    font-size: 28px;
+    font-weight: 900;
+    z-index: 4;
+    white-space: nowrap;
+  }
+
+  .viewfinder-box {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 694px;
+    height: 474px;
+    padding: 16px 24px;
+    z-index: 3;
+  }
+  .vf-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .vf-title {
+    font-size: 28px;
+    font-weight: 900;
+    background: var(--green);
+    color: #FFF;
+    padding: 5px 16px;
+    border-radius: 9px;
+  }
+  .vf-spec {
+    font-size: 28px;
+    font-weight: 900;
+    color: var(--orange);
+  }
+  .vf-notes {
+    position: absolute;
+    right: 24px;
+    top: 84px;
+    width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .vf-note-card strong {
+    display: block;
+    font-size: 28px;
+    font-weight: 900;
+    margin-bottom: 6px;
+  }
+  .vf-note-card p {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--ink);
+  }
+
+  .tips-row {
+    position: absolute;
+    left: 48px;
+    right: 48px;
+    top: 1192px;
+    height: 196px;
+    display: grid;
+    grid-template-columns: 476px 476px;
+    gap: 32px;
+    z-index: 3;
+  }
+  .tip-card {
+    padding: 16px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .tip-badge {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 28px;
+    font-weight: 900;
+    padding: 4px 14px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    color: #FFF;
+  }
+  .tip-card p {
+    margin: 0;
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.28;
+  }
+</style>
+</head>
+<body>
+  <svg id="board-art" viewBox="0 0 1080 1440" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="marker-wobble" x="-5%" y="-5%" width="110%" height="110%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.024" numOctaves="2" seed="9" result="n"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="1.7" xChannelSelector="R" yChannelSelector="G"/>
+      </filter>
+    </defs>
+    <g id="rough-layer" filter="url(#marker-wobble)"></g>
+  </svg>
+
+  <header class="header">
+    <div class="kicker-tape">HighlightMoment 机位摆法图示</div>
+    <h1>录制视角怎么<span class="hi-mark">摆最稳</span>？</h1>
+    <p class="sub">首推大疆 Action 挂篮架，一镜拍全半场</p>
+  </header>
+
+  <aside class="gear-card">
+    <div class="gear-top">
+      <img src="assets/dji-brand/dji-logo.svg" alt="DJI">
+      <span>Action 推荐</span>
+    </div>
+    <img class="gear-cam" src="assets/dji-brand/osmo-action-clean.png" alt="DJI Osmo Action">
+    <div class="gear-bot">155°超广角 磁吸夹</div>
+  </aside>
+
+  <section class="spatial-row">
+    <article class="sp-card">
+      <span class="sp-badge" style="background:var(--ink);">侧面看｜夹在哪？</span>
+      <p class="sp-desc">磁吸在篮板下横杆约2.2米，朝罚球线微俯</p>
+    </article>
+
+    <article class="sp-card">
+      <span class="sp-badge" style="background:var(--orange);">俯视看｜拍多广？</span>
+      <p class="sp-desc">开 155° 超广角固定不动，左右底角全入画</p>
+    </article>
+  </section>
+
+  <div class="diagram-lbl" style="left: 162px; top: 472px; color: var(--green);">✓ 夹在这</div>
+  <div class="diagram-lbl" style="left: 718px; top: 492px; color: var(--green); background: rgba(250,248,242,0.92); padding: 1px 8px; border-radius: 6px;">155° 全收</div>
+
+  <section class="viewfinder-box">
+    <div class="vf-head">
+      <span class="vf-title">录制画面构图｜屏幕长这样就稳了</span>
+      <span class="vf-spec">REC｜1080p/4K · 30/60fps</span>
+    </div>
+
+    <div class="diagram-lbl" style="left: 406px; top: 184px; color: var(--green); background: rgba(250,248,242,0.94); padding: 2px 8px; border-radius: 6px;">✓ 网底留空</div>
+    <div class="diagram-lbl" style="left: 68px; top: 392px; color: var(--muted); background: rgba(250,248,242,0.94); padding: 2px 8px; border-radius: 6px;">下方半场不挡篮筐</div>
+
+    <div class="vf-notes">
+      <div class="vf-note-card">
+        <strong style="color:var(--green);">1. 篮筐挂顶居中</strong>
+        <p>篮筐与篮网挂上沿正中，网底留空</p>
+      </div>
+      <div class="vf-note-card">
+        <strong style="color:var(--orange);">2. 零遮挡不怕撞</strong>
+        <p>高处正对半场，抢板挡不住进球</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="tips-row">
+    <article class="tip-card">
+      <span class="tip-badge" style="background:var(--orange);">场地备选｜2米高脚架</span>
+      <p>篮架夹不住时，从底角用两米脚架高过人头俯拍</p>
+    </article>
+    <article class="tip-card">
+      <span class="tip-badge" style="background:var(--red);">开拍必查｜倒吸正反</span>
+      <p>磁吸倒挂横梁时，先看屏确认没录成180°倒立</p>
+    </article>
+  </section>
+
+<script>
+(function() {
+  const svg = document.getElementById('board-art');
+  const g = document.getElementById('rough-layer');
+  const rc = rough.svg(svg);
+
+  g.appendChild(rc.rectangle(22, 20, 1036, 1400, {
+    stroke: '#25292E', strokeWidth: 3.6, roughness: 1.8, seed: 1
+  }));
+  g.appendChild(rc.rectangle(744, 36, 288, 196, {
+    stroke: '#0971CE', strokeWidth: 3.2, fill: 'rgba(255,255,255,0.88)', fillStyle: 'solid', roughness: 1.6, seed: 2
+  }));
+  g.appendChild(rc.rectangle(48, 264, 476, 406, {
+    stroke: '#1D1F21', strokeWidth: 3.2, fill: 'rgba(255,255,255,0.72)', fillStyle: 'solid', roughness: 1.6, seed: 3
+  }));
+  g.appendChild(rc.rectangle(556, 264, 476, 406, {
+    stroke: '#D94E1F', strokeWidth: 3.2, fill: 'rgba(255,245,236,0.55)', fillStyle: 'solid', roughness: 1.6, seed: 4
+  }));
+  g.appendChild(rc.rectangle(48, 694, 984, 474, {
+    stroke: '#126E45', strokeWidth: 3.4, fill: 'rgba(235, 248, 241, 0.4)', fillStyle: 'solid', roughness: 1.6, seed: 5
+  }));
+  g.appendChild(rc.rectangle(48, 1192, 476, 196, {
+    stroke: '#D94E1F', strokeWidth: 3.2, fill: 'rgba(255,255,255,0.72)', fillStyle: 'solid', roughness: 1.6, seed: 6
+  }));
+  g.appendChild(rc.rectangle(556, 1192, 476, 196, {
+    stroke: '#BD282A', strokeWidth: 3.2, fill: 'rgba(252,235,235,0.45)', fillStyle: 'solid', roughness: 1.6, seed: 7
+  }));
+
+  // 1. SIDE ELEVATION (y: 326..540)
+  g.appendChild(rc.line(74, 540, 496, 540, { stroke: '#464D54', strokeWidth: 3, seed: 10 }));
+  g.appendChild(rc.line(106, 540, 106, 355, { stroke: '#1D1F21', strokeWidth: 5.5, seed: 11 }));
+  g.appendChild(rc.line(106, 365, 224, 365, { stroke: '#1D1F21', strokeWidth: 5, seed: 12 }));
+  g.appendChild(rc.line(106, 442, 224, 442, { stroke: '#464D54', strokeWidth: 3.5, seed: 13 }));
+  g.appendChild(rc.line(226, 326, 226, 424, { stroke: '#1D1F21', strokeWidth: 5, seed: 14 }));
+  g.appendChild(rc.line(226, 404, 272, 404, { stroke: '#D94E1F', strokeWidth: 6, seed: 15 }));
+  g.appendChild(rc.polygon([[230, 406], [270, 406], [262, 448], [238, 448]], {
+    stroke: '#525860', strokeWidth: 2, fillStyle: 'cross-hatch', hachureGap: 7, seed: 16
+  }));
+  g.appendChild(rc.rectangle(166, 434, 34, 24, {
+    stroke: '#126E45', strokeWidth: 3.2, fill: '#126E45', fillStyle: 'solid', seed: 17
+  }));
+  g.appendChild(rc.circle(183, 446, 54, {
+    stroke: '#126E45', strokeWidth: 2.5, strokeLineDash: [6, 5], seed: 18
+  }));
+  g.appendChild(rc.path(`M 200 442 L 325 328 M 200 450 L 486 538`, {
+    stroke: '#126E45', strokeWidth: 3.2, strokeLineDash: [9, 6], seed: 19
+  }));
+  g.appendChild(rc.polygon([[200, 444], [325, 328], [486, 538]], {
+    stroke: 'none', fill: 'rgba(18, 110, 69, 0.14)', fillStyle: 'solid', seed: 20
+  }));
+  g.appendChild(rc.circle(428, 472, 18, { stroke: '#D94E1F', strokeWidth: 2.8, seed: 21 }));
+  g.appendChild(rc.line(428, 481, 428, 514, { stroke: '#D94E1F', strokeWidth: 2.8, seed: 22 }));
+  g.appendChild(rc.line(428, 514, 418, 538, { stroke: '#D94E1F', strokeWidth: 2.8, seed: 23 }));
+  g.appendChild(rc.line(428, 514, 438, 538, { stroke: '#D94E1F', strokeWidth: 2.8, seed: 24 }));
+
+  // 2. TOP-DOWN HALF-COURT FOV DIAGRAM
+  g.appendChild(rc.rectangle(610, 328, 368, 214, {
+    stroke: '#464D54', strokeWidth: 2.8, fill: '#FFF9F2', fillStyle: 'solid', seed: 30
+  }));
+  g.appendChild(rc.rectangle(742, 328, 104, 114, {
+    stroke: '#D94E1F', strokeWidth: 2.4, roughness: 1.4, seed: 31
+  }));
+  g.appendChild(rc.path(`M 636 328 L 636 382 A 158 148 0 0 0 952 382 L 952 328`, {
+    stroke: '#D94E1F', strokeWidth: 2.8, roughness: 1.4, seed: 32
+  }));
+  g.appendChild(rc.polygon([[794, 338], [596, 488], [992, 488], [794, 542]], {
+    stroke: '#126E45', strokeWidth: 3, strokeLineDash: [8, 6],
+    fill: 'rgba(18, 110, 69, 0.16)', fillStyle: 'hachure', hachureGap: 10, seed: 33
+  }));
+  g.appendChild(rc.circle(794, 356, 18, { stroke: '#D94E1F', strokeWidth: 3.5, seed: 34 }));
+  g.appendChild(rc.circle(794, 338, 14, { stroke: '#126E45', strokeWidth: 3, fill: '#126E45', fillStyle: 'solid', seed: 35 }));
+
+  // 3. VIEWFINDER 16:9 CAMERA FRAME (x: 72..662, y: 766..1136) leaving clean whitespace channel to text
+  const vx = 72, vy = 766, vw = 590, vh = 370;
+  g.appendChild(rc.rectangle(vx, vy, vw, vh, {
+    stroke: '#1D1F21', strokeWidth: 4, fill: '#FFFFFF', fillStyle: 'solid', roughness: 1.4, seed: 40
+  }));
+  g.appendChild(rc.polygon([[vx + 216, vy + 206], [vx + 374, vy + 206], [vx + 472, vy + 368], [vx + 118, vy + 368]], {
+    stroke: '#8D959C', strokeWidth: 2.4, fill: 'rgba(217, 78, 31, 0.10)', fillStyle: 'solid', seed: 41
+  }));
+  g.appendChild(rc.rectangle(vx + 278, vy + 186, 34, 22, { stroke: '#9AA2A9', strokeWidth: 1.8, seed: 42 }));
+  g.appendChild(rc.path(`M ${vx + 34} ${vy + 356} Q ${vx + 295} ${vy + 236} ${vx + 556} ${vy + 356}`, {
+    stroke: '#D94E1F', strokeWidth: 3, roughness: 1.4, seed: 43
+  }));
+  const hx = vx + vw / 2, hy = vy + 66;
+  g.appendChild(rc.rectangle(hx - 62, vy + 8, 124, 58, { stroke: '#1D1F21', strokeWidth: 3, fill: 'rgba(220,235,245,0.45)', fillStyle: 'solid', seed: 44 }));
+  g.appendChild(rc.line(hx - 42, hy, hx + 42, hy, { stroke: '#D94E1F', strokeWidth: 7, seed: 45 }));
+  g.appendChild(rc.polygon([[hx - 38, hy + 2], [hx + 38, hy + 2], [hx + 24, hy + 72], [hx - 24, hy + 72]], {
+    stroke: '#126E45', strokeWidth: 2.2, fillStyle: 'cross-hatch', hachureGap: 8, seed: 46
+  }));
+  g.appendChild(rc.rectangle(hx - 54, hy + 74, 108, 34, {
+    stroke: '#126E45', strokeWidth: 2.5, strokeLineDash: [6, 5], fill: 'rgba(18, 110, 69, 0.16)', fillStyle: 'solid', seed: 47
+  }));
+  g.appendChild(rc.circle(vx + 468, vy + 286, 20, { stroke: '#1D1F21', strokeWidth: 2.5, seed: 48 }));
+  g.appendChild(rc.line(vx + 468, vy + 296, vx + 468, vy + 338, { stroke: '#1D1F21', strokeWidth: 2.5, seed: 49 }));
+  g.appendChild(rc.path(`M ${vx + 456} ${vy + 266} Q ${vx + 412} ${vy + 112} ${hx + 10} ${hy + 12}`, {
+    stroke: '#D94E1F', strokeWidth: 3.6, strokeLineDash: [9, 6], seed: 50
+  }));
+  g.appendChild(rc.circle(vx + 416, vy + 150, 24, { stroke: '#D94E1F', strokeWidth: 2.5, fill: '#F27D3B', fillStyle: 'hachure', hachureGap: 4, seed: 51 }));
+  // Clean pointer arrows stopping right before .vf-notes (x=706)
+  g.appendChild(rc.path(`M 698 796 Q 600 796 424 842`, { stroke: '#126E45', strokeWidth: 3, seed: 52 }));
+  g.appendChild(rc.path(`M 698 996 Q 640 1004 568 1040`, { stroke: '#D94E1F', strokeWidth: 3, seed: 53 }));
+})();
+</script>
+</body>
+</html>
