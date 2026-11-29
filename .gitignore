@@ -31,6 +31,8 @@ HighlightMoment/Resources/merge.mp4
 **/.DS_Store
 .agents/
 skills-lock.json
+.claude/settings.local.json
+*.profraw
 
 # ---- Python ----
 __pycache__/
