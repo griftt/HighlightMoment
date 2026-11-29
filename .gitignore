@@ -30,9 +30,14 @@ HighlightMoment/Resources/merge.mp4
 .DS_Store
 **/.DS_Store
 .agents/
+.trae/
+.qoder/
+.kiro/
+.shared/
 skills-lock.json
 .claude/settings.local.json
 *.profraw
+*.pbxproj.backup.*
 
 # ---- Python ----
 __pycache__/

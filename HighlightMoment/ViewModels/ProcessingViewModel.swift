@@ -77,7 +77,7 @@ class ProcessingViewModel: ObservableObject {
     
     private let clipManager = ClipManager.shared
     private var sdkService: VideoAnalysisServiceProtocol?
-    private var config: DetectorConfig = .default
+    private let maxLogCount: Int = DetectorConfig.default.maxLogCount
     private var goalTimestamps: [TimeInterval] = []
     private var settings = SettingsService.shared
     
@@ -176,23 +176,30 @@ class ProcessingViewModel: ObservableObject {
         
         // 异步提取预览首帧（已考虑旋转）
         loadPreviewFrame(for: item)
+
+        // 在当前线程读取 SettingsService 快照，避免后台队列与主线程共享可变配置
+        var taskConfig = DetectorConfig.default
+        taskConfig.confThresRim = Float(settings.confRim)
+        taskConfig.confThresBall = Float(settings.confBall)
+        taskConfig.shotCooldown = settings.goalCooldown
+        taskConfig.debugMode = settings.debugMode
+        taskConfig.startTime = item.startTime
+        taskConfig.endTime = item.endTime
+        taskConfig.clipLeadTime = settings.clipLeadSeconds
+        taskConfig.clipTrailTime = settings.clipTrailSeconds
+        taskConfig.maxConcurrentExports = settings.clipMaxConcurrent
+        taskConfig.exportTimeout = settings.clipExportTimeout
+        let sensitivity = DetectionSensitivity(rawValue: settings.detectionSensitivity) ?? .highRecall
+        let groupBySession = settings.clipGroupBySession
+        let includeTimestamp = settings.clipFilenameIncludeTimestamp
+        let frozenConfig = taskConfig
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             do {
-                self.config.confThresRim = Float(self.settings.confRim)
-                self.config.confThresBall = Float(self.settings.confBall)
-                self.config.shotCooldown = self.settings.goalCooldown
-                self.config.debugMode = self.settings.debugMode
-                self.config.startTime = item.startTime
-                self.config.endTime = item.endTime
-                self.config.clipLeadTime = self.settings.clipLeadSeconds
-                self.config.clipTrailTime = self.settings.clipTrailSeconds
-                self.config.maxConcurrentExports = self.settings.clipMaxConcurrent
-                self.config.exportTimeout = self.settings.clipExportTimeout
-                
                 let sdkConfig = self.convertToSDKConfig(
-                    self.config,
+                    frozenConfig,
+                    sensitivity: sensitivity,
                     rotate180: item.rotate180,
                     initialCalibratedBox: effectiveRimBox,
                     isManualRim: manualRimBox != nil,
@@ -202,13 +209,14 @@ class ProcessingViewModel: ObservableObject {
                 if let shared = item.sharedSessionName, !shared.isEmpty {
                     sessionName = shared
                 } else {
-                    sessionName = self.settings.clipGroupBySession
+                    sessionName = groupBySession
                         ? item.url.deletingPathExtension().lastPathComponent
                         : nil
                 }
                 let clipConfig = self.createSDKClipConfig(
-                    self.config,
+                    frozenConfig,
                     sessionName: sessionName,
+                    includeTimestamp: includeTimestamp,
                     rotate180: item.rotate180
                 )
                 
@@ -317,6 +325,7 @@ class ProcessingViewModel: ObservableObject {
     
     private func convertToSDKConfig(
         _ config: DetectorConfig,
+        sensitivity: DetectionSensitivity,
         rotate180: Bool,
         initialCalibratedBox: CGRect? = nil,
         isManualRim: Bool = false,
@@ -337,10 +346,9 @@ class ProcessingViewModel: ObservableObject {
             endTime: config.endTime,
             eventWindow: config.shotWindow,
             eventCooldown: config.shotCooldown,
-            minInteractionInterval: config.minInteractionInterval,
             debugMode: config.debugMode,
             maxLogCount: config.maxLogCount,
-            sensitivity: DetectionSensitivity(rawValue: settings.detectionSensitivity) ?? .highRecall,
+            sensitivity: sensitivity,
             // 手动标注时关闭周期性重校准，避免斜角下误检把框挪走
             periodicRecalibrationInterval: isManualRim ? nil : 60.0,
             rotate180: rotate180,
@@ -349,7 +357,12 @@ class ProcessingViewModel: ObservableObject {
         )
     }
     
-    private func createSDKClipConfig(_ config: DetectorConfig, sessionName: String? = nil, rotate180: Bool) -> VideoClipConfig {
+    private func createSDKClipConfig(
+        _ config: DetectorConfig,
+        sessionName: String? = nil,
+        includeTimestamp: Bool,
+        rotate180: Bool
+    ) -> VideoClipConfig {
         var outputDirectory = ClipManager.shared.clipsDirectory
         if let sessionName = sessionName, !sessionName.isEmpty {
             outputDirectory = outputDirectory.appendingPathComponent(sessionName)
@@ -363,7 +376,7 @@ class ProcessingViewModel: ObservableObject {
             exportTimeout: config.exportTimeout,
             outputDirectory: outputDirectory,
             sessionName: sessionName,
-            includeTimestampInFilename: settings.clipFilenameIncludeTimestamp,
+            includeTimestampInFilename: includeTimestamp,
             rotate180: rotate180
         )
     }
@@ -387,8 +400,8 @@ class ProcessingViewModel: ObservableObject {
         guard !pendingLogBuffer.isEmpty else { return }
         logs.append(contentsOf: pendingLogBuffer)
         pendingLogBuffer.removeAll()
-        if logs.count > config.maxLogCount {
-            logs.removeFirst(logs.count - config.maxLogCount)
+        if logs.count > maxLogCount {
+            logs.removeFirst(logs.count - maxLogCount)
         }
     }
 

@@ -111,7 +111,7 @@ public class AnalysisLogicService {
             print("   • 校准帧数: \(config.calibrationFrames)")
             print("   • 事件窗口: \(config.eventWindow)s")
             print("   • 事件冷却: \(config.eventCooldown)s")
-            print("   • 严格模式(必须下方): \(config.requireBelowZone ? "是" : "否")\n")
+            print("   • 灵敏度模式: \(config.sensitivity.rawValue)\n")
         }
     }
     

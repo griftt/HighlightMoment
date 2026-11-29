@@ -47,6 +47,7 @@ public struct VideoAnalysisConfig {
     public var eventCooldown: TimeInterval
     
     /// 最小交互时间间隔（秒）
+    @available(*, deprecated, message: "双阶段穿框状态机已不再使用该参数，请改用 sensitivity 控制判定严格度")
     public var minInteractionInterval: TimeInterval
     
     // MARK: - 空间判定参数（可扩展）
@@ -58,18 +59,23 @@ public struct VideoAnalysisConfig {
     public var targetZoneBelowHeight: CGFloat
     
     /// 目标区域水平扩展（归一化坐标）
+    @available(*, deprecated, message: "双阶段穿框状态机已不再使用该参数，请改用 sensitivity 控制判定严格度")
     public var targetZoneHorizontalExpansion: CGFloat
     
     /// 交互判定距离阈值（归一化坐标）
+    @available(*, deprecated, message: "双阶段穿框状态机已不再使用该参数，请改用 sensitivity 控制判定严格度")
     public var interactionDistanceThreshold: CGFloat
     
     /// 扩展区域系数
+    @available(*, deprecated, message: "双阶段穿框状态机已不再使用该参数，请改用 sensitivity 控制判定严格度")
     public var expansionFactor: CGFloat
     
     /// 近距离判定阈值（归一化坐标）
+    @available(*, deprecated, message: "双阶段穿框状态机已不再使用该参数，请改用 sensitivity 控制判定严格度")
     public var closeProximityThreshold: CGFloat
     
     /// 是否要求球必须出现在下方区域（严格模式）
+    @available(*, deprecated, message: "双阶段穿框状态机已不再使用该参数，请改用 sensitivity 控制判定严格度")
     public var requireBelowZone: Bool
     
     /// 进球判定灵敏度模式（strict / balanced / highRecall）
@@ -192,7 +198,7 @@ public struct VideoAnalysisConfig {
         eventCooldown: 4.0,
         targetZoneHeight: 0.04,
         targetZoneBelowHeight: 0.08,
-        interactionDistanceThreshold: 0.15
+        sensitivity: .strict
     )
 }
 
