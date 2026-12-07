@@ -1,0 +1,3 @@
+# 让仓库右上角出现 Sponsor 按钮，点击跳到 README 的「请作者喝咖啡」小节
+# 如果以后开通了 GitHub Sponsors 或爱发电，把 URL 加到 custom 列表里即可
+custom: ["https://github.com/griftt/HighlightMoment#%E8%AF%B7%E4%BD%9C%E8%80%85%E5%96%9D%E5%92%96%E5%95%A1"]

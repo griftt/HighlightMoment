@@ -5,6 +5,7 @@
 **免费开源 · 全程本地运行 · 视频不上传**
 
 [![CI](https://github.com/griftt/HighlightMoment/actions/workflows/ci.yml/badge.svg)](https://github.com/griftt/HighlightMoment/actions/workflows/ci.yml)
+[![请作者喝咖啡](https://img.shields.io/badge/%E2%98%95-%E8%AF%B7%E4%BD%9C%E8%80%85%E5%96%9D%E5%92%96%E5%95%A1-orange)](#请作者喝咖啡)
 
 ![四步出片](design-demos/promo/flow.png)
 
@@ -350,6 +351,29 @@ docs/                       设计与配置文档
 ## 贡献
 
 Issue 和 PR 都欢迎。如果识别不准，附上机位截图和场景描述，会比「漏了一个球」好定位得多。
+
+## 请作者喝咖啡
+
+HighlightMoment 免费开源，没有广告，也不会上传你的视频。模型训练、打包发布、修 bug 都是业余时间在做。
+
+如果它帮你省下了剪集锦的那几个小时，可以请我喝杯咖啡 ☕️ —— 完全自愿，不影响任何功能。
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="240">
+      <img src="docs/assets/support/wechat.png" width="220" alt="微信收款码"><br>
+      <sub>微信</sub>
+    </td>
+    <td align="center" width="240">
+      <img src="docs/assets/support/alipay.png" width="220" alt="支付宝收款码"><br>
+      <sub>支付宝</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+> 打赏只是心意，**提 Issue、点 Star、把工具推荐给打球的朋友**，同样是在帮这个项目。
 
 ## License
 
