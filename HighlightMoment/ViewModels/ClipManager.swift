@@ -7,6 +7,7 @@
 
 import Foundation
 import AVFoundation
+import VideoAnalysisSDK
 #if os(macOS)
 import AppKit
 #else
@@ -39,6 +40,10 @@ struct ClipMetadataEntry: Codable, Equatable {
     var rimW: Double?
     var rimH: Double?
     var rotate180: Bool = false
+    var playerGroupId: String?
+    var playerGroupName: String?
+    var playerNeedsReview: Bool = false
+    var playerAvatarPath: String?
 
     var rimBox: CGRect? {
         guard let x = rimX, let y = rimY, let w = rimW, let h = rimH, w > 0.005, h > 0.005 else {
@@ -53,7 +58,11 @@ struct ClipMetadataEntry: Codable, Equatable {
         leadTime: TimeInterval? = nil,
         trailTime: TimeInterval? = nil,
         rimBox: CGRect? = nil,
-        rotate180: Bool = false
+        rotate180: Bool = false,
+        playerGroupId: String? = nil,
+        playerGroupName: String? = nil,
+        playerNeedsReview: Bool = false,
+        playerAvatarPath: String? = nil
     ) {
         self.sourceVideoPath = sourceVideoPath
         self.goalTimestamp = goalTimestamp
@@ -66,6 +75,27 @@ struct ClipMetadataEntry: Codable, Equatable {
             self.rimH = Double(box.size.height)
         }
         self.rotate180 = rotate180
+        self.playerGroupId = playerGroupId
+        self.playerGroupName = playerGroupName
+        self.playerNeedsReview = playerNeedsReview
+        self.playerAvatarPath = playerAvatarPath
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sourceVideoPath = try c.decodeIfPresent(String.self, forKey: .sourceVideoPath)
+        goalTimestamp = try c.decodeIfPresent(TimeInterval.self, forKey: .goalTimestamp)
+        leadTime = try c.decodeIfPresent(TimeInterval.self, forKey: .leadTime)
+        trailTime = try c.decodeIfPresent(TimeInterval.self, forKey: .trailTime)
+        rimX = try c.decodeIfPresent(Double.self, forKey: .rimX)
+        rimY = try c.decodeIfPresent(Double.self, forKey: .rimY)
+        rimW = try c.decodeIfPresent(Double.self, forKey: .rimW)
+        rimH = try c.decodeIfPresent(Double.self, forKey: .rimH)
+        rotate180 = try c.decodeIfPresent(Bool.self, forKey: .rotate180) ?? false
+        playerGroupId = try c.decodeIfPresent(String.self, forKey: .playerGroupId)
+        playerGroupName = try c.decodeIfPresent(String.self, forKey: .playerGroupName)
+        playerNeedsReview = try c.decodeIfPresent(Bool.self, forKey: .playerNeedsReview) ?? false
+        playerAvatarPath = try c.decodeIfPresent(String.self, forKey: .playerAvatarPath)
     }
 }
 
@@ -85,6 +115,17 @@ struct HighlightClip: Identifiable, Equatable {
     let trailTime: TimeInterval?
     let rimBox: CGRect?
     let rotate180: Bool
+    let playerGroupId: String?
+    let playerGroupName: String?
+    let playerNeedsReview: Bool
+    let playerAvatarPath: String?
+
+    var displayPlayerName: String? {
+        if let custom = playerGroupName?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
+            return custom
+        }
+        return playerGroupId
+    }
 
     var canRetrimFromSource: Bool {
         guard let src = sourceVideoURL, goalTimestamp != nil else { return false }
@@ -104,6 +145,10 @@ struct HighlightClip: Identifiable, Equatable {
                lhs.trailTime == rhs.trailTime &&
                lhs.rimBox == rhs.rimBox &&
                lhs.rotate180 == rhs.rotate180 &&
+               lhs.playerGroupId == rhs.playerGroupId &&
+               lhs.playerGroupName == rhs.playerGroupName &&
+               lhs.playerNeedsReview == rhs.playerNeedsReview &&
+               lhs.playerAvatarPath == rhs.playerAvatarPath &&
                (lhs.thumbnail === rhs.thumbnail)
     }
 
@@ -121,7 +166,11 @@ struct HighlightClip: Identifiable, Equatable {
         leadTime: TimeInterval? = nil,
         trailTime: TimeInterval? = nil,
         rimBox: CGRect? = nil,
-        rotate180: Bool = false
+        rotate180: Bool = false,
+        playerGroupId: String? = nil,
+        playerGroupName: String? = nil,
+        playerNeedsReview: Bool = false,
+        playerAvatarPath: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -137,6 +186,10 @@ struct HighlightClip: Identifiable, Equatable {
         self.trailTime = trailTime
         self.rimBox = rimBox
         self.rotate180 = rotate180
+        self.playerGroupId = playerGroupId
+        self.playerGroupName = playerGroupName
+        self.playerNeedsReview = playerNeedsReview
+        self.playerAvatarPath = playerAvatarPath
     }
 
     func withThumbnail(_ newThumbnail: PlatformImage?) -> HighlightClip {
@@ -154,7 +207,39 @@ struct HighlightClip: Identifiable, Equatable {
             leadTime: leadTime,
             trailTime: trailTime,
             rimBox: rimBox,
-            rotate180: rotate180
+            rotate180: rotate180,
+            playerGroupId: playerGroupId,
+            playerGroupName: playerGroupName,
+            playerNeedsReview: playerNeedsReview,
+            playerAvatarPath: playerAvatarPath
+        )
+    }
+
+    func withPlayerInfo(
+        groupId: String?,
+        groupName: String?,
+        needsReview: Bool,
+        avatarPath: String?
+    ) -> HighlightClip {
+        HighlightClip(
+            id: id,
+            title: title,
+            videoURL: videoURL,
+            thumbnail: thumbnail,
+            duration: duration,
+            timestamp: timestamp,
+            goalsCount: goalsCount,
+            sessionName: sessionName,
+            sourceVideoURL: sourceVideoURL,
+            goalTimestamp: goalTimestamp,
+            leadTime: leadTime,
+            trailTime: trailTime,
+            rimBox: rimBox,
+            rotate180: rotate180,
+            playerGroupId: groupId,
+            playerGroupName: groupName,
+            playerNeedsReview: needsReview,
+            playerAvatarPath: avatarPath
         )
     }
 }
@@ -487,7 +572,11 @@ class ClipManager: ObservableObject {
                 leadTime: actualLead,
                 trailTime: actualTrail,
                 rimBox: clip.rimBox,
-                rotate180: clip.rotate180
+                rotate180: clip.rotate180,
+                playerGroupId: clip.playerGroupId,
+                playerGroupName: clip.playerGroupName,
+                playerNeedsReview: clip.playerNeedsReview,
+                playerAvatarPath: clip.playerAvatarPath
             )
 
             if let idx = self.clips.firstIndex(where: { $0.id == clip.id || $0.videoURL == clip.videoURL }) {
@@ -916,6 +1005,10 @@ class ClipManager: ObservableObject {
         }
     }
 
+    func ensureThumbnail(for videoURL: URL) {
+        updateThumbnail(for: videoURL)
+    }
+
     private func updateThumbnail(for videoURL: URL) {
         if let cached = thumbnailCache[videoURL] {
             if let index = self.clips.firstIndex(where: { $0.videoURL == videoURL }), self.clips[index].thumbnail == nil {
@@ -1049,7 +1142,11 @@ class ClipManager: ObservableObject {
                     leadTime: meta?.leadTime,
                     trailTime: meta?.trailTime,
                     rimBox: meta?.rimBox,
-                    rotate180: meta?.rotate180 ?? false
+                    rotate180: meta?.rotate180 ?? false,
+                    playerGroupId: meta?.playerGroupId,
+                    playerGroupName: meta?.playerGroupName,
+                    playerNeedsReview: meta?.playerNeedsReview ?? false,
+                    playerAvatarPath: meta?.playerAvatarPath
                 ))
             }
 
@@ -1088,6 +1185,247 @@ class ClipManager: ObservableObject {
     
     private func extractTitle(from fileName: String) -> String {
         return fileName
+    }
+
+    // MARK: - 按进球人分组持久化与手动校准
+
+    private var playerAvatarsDirectory: URL {
+        clipsDirectory.appendingPathComponent(".player_avatars", isDirectory: true)
+    }
+
+    @MainActor
+    func applyPlayerGroupingResults(_ items: [ShooterGroupingItemResult]) {
+        try? FileManager.default.createDirectory(at: playerAvatarsDirectory, withIntermediateDirectories: true)
+        let byClipId = Dictionary(uniqueKeysWithValues: items.map { ($0.clipId, $0) })
+
+        var updated = clips
+        var changed = false
+        for idx in updated.indices {
+            let clip = updated[idx]
+            guard let res = byClipId[clip.videoURL.path] else { continue }
+
+            var avatarPath = clip.playerAvatarPath
+            if let jpeg = res.avatarJPEGData {
+                let safeName = clip.videoURL.deletingPathExtension().lastPathComponent + "_" + clip.id.uuidString.prefix(8) + ".jpg"
+                let dst = playerAvatarsDirectory.appendingPathComponent(safeName)
+                if (try? jpeg.write(to: dst, options: .atomic)) != nil {
+                    avatarPath = dst.path
+                }
+            }
+
+            let newGroupId = res.groupId
+            let newGroupName: String? = (newGroupId != nil) ? newGroupId : nil
+            updated[idx] = clip.withPlayerInfo(
+                groupId: newGroupId,
+                groupName: newGroupName,
+                needsReview: res.needsReview,
+                avatarPath: avatarPath
+            )
+
+            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry(
+                sourceVideoPath: clip.sourceVideoURL?.path,
+                goalTimestamp: clip.goalTimestamp,
+                leadTime: clip.leadTime,
+                trailTime: clip.trailTime,
+                rimBox: clip.rimBox,
+                rotate180: clip.rotate180
+            )
+            entry.playerGroupId = newGroupId
+            entry.playerGroupName = newGroupName
+            entry.playerNeedsReview = res.needsReview
+            entry.playerAvatarPath = avatarPath
+            saveMetadataEntry(entry, for: clip.videoURL)
+            changed = true
+        }
+        if changed {
+            clips = updated
+        }
+    }
+
+    @MainActor
+    func assignPlayerGroup(for clip: HighlightClip, groupId: String?, groupName: String?) {
+        guard let idx = clips.firstIndex(where: { $0.id == clip.id || $0.videoURL == clip.videoURL }) else { return }
+        let current = clips[idx]
+        let updatedClip = current.withPlayerInfo(
+            groupId: groupId,
+            groupName: groupName ?? groupId,
+            needsReview: false,
+            avatarPath: current.playerAvatarPath
+        )
+        clips[idx] = updatedClip
+
+        var entry = getMetadataEntry(for: current.videoURL) ?? ClipMetadataEntry(
+            sourceVideoPath: current.sourceVideoURL?.path,
+            goalTimestamp: current.goalTimestamp,
+            leadTime: current.leadTime,
+            trailTime: current.trailTime,
+            rimBox: current.rimBox,
+            rotate180: current.rotate180
+        )
+        entry.playerGroupId = groupId
+        entry.playerGroupName = groupName ?? groupId
+        entry.playerNeedsReview = false
+        entry.playerAvatarPath = current.playerAvatarPath
+        saveMetadataEntry(entry, for: current.videoURL)
+    }
+
+    @MainActor
+    func confirmPlayerGroup(for clip: HighlightClip) {
+        assignPlayerGroup(for: clip, groupId: clip.playerGroupId, groupName: clip.displayPlayerName)
+    }
+
+    @MainActor
+    func assignPlayerGroup(for targetClips: [HighlightClip], groupId: String?, groupName: String?) {
+        guard !targetClips.isEmpty else { return }
+        let targetURLs = Set(targetClips.map(\.videoURL))
+        var updated = clips
+        var changed = false
+        for idx in updated.indices {
+            let current = updated[idx]
+            guard targetURLs.contains(current.videoURL) else { continue }
+            updated[idx] = current.withPlayerInfo(
+                groupId: groupId,
+                groupName: groupName ?? groupId,
+                needsReview: false,
+                avatarPath: current.playerAvatarPath
+            )
+            var entry = getMetadataEntry(for: current.videoURL) ?? ClipMetadataEntry(
+                sourceVideoPath: current.sourceVideoURL?.path,
+                goalTimestamp: current.goalTimestamp,
+                leadTime: current.leadTime,
+                trailTime: current.trailTime,
+                rimBox: current.rimBox,
+                rotate180: current.rotate180
+            )
+            entry.playerGroupId = groupId
+            entry.playerGroupName = groupName ?? groupId
+            entry.playerNeedsReview = false
+            entry.playerAvatarPath = current.playerAvatarPath
+            saveMetadataEntry(entry, for: current.videoURL)
+            changed = true
+        }
+        if changed { clips = updated }
+    }
+
+    @MainActor
+    func mergeMultiplePlayerGroups(inSession sessionName: String?, groupIds: [String], into targetGroupId: String) {
+        let sources = Set(groupIds).subtracting([targetGroupId])
+        guard !sources.isEmpty else { return }
+        let targetName = clips.first(where: {
+            (sessionName == nil || $0.sessionName == sessionName) && $0.playerGroupId == targetGroupId
+        })?.displayPlayerName ?? targetGroupId
+
+        var updated = clips
+        var changed = false
+        for idx in updated.indices {
+            let clip = updated[idx]
+            if let sess = sessionName, clip.sessionName != sess { continue }
+            guard let gid = clip.playerGroupId, sources.contains(gid) else { continue }
+            updated[idx] = clip.withPlayerInfo(
+                groupId: targetGroupId,
+                groupName: targetName,
+                needsReview: false,
+                avatarPath: clip.playerAvatarPath
+            )
+            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
+            entry.playerGroupId = targetGroupId
+            entry.playerGroupName = targetName
+            entry.playerNeedsReview = false
+            entry.playerAvatarPath = clip.playerAvatarPath
+            saveMetadataEntry(entry, for: clip.videoURL)
+            changed = true
+        }
+        if changed { clips = updated }
+    }
+
+    @MainActor
+    func renamePlayerGroup(inSession sessionName: String?, groupId: String, newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var updated = clips
+        var changed = false
+        for idx in updated.indices {
+            let clip = updated[idx]
+            if let sess = sessionName, clip.sessionName != sess { continue }
+            guard clip.playerGroupId == groupId else { continue }
+            updated[idx] = clip.withPlayerInfo(
+                groupId: groupId,
+                groupName: trimmed,
+                needsReview: clip.playerNeedsReview,
+                avatarPath: clip.playerAvatarPath
+            )
+            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
+            entry.playerGroupId = groupId
+            entry.playerGroupName = trimmed
+            entry.playerNeedsReview = clip.playerNeedsReview
+            entry.playerAvatarPath = clip.playerAvatarPath
+            saveMetadataEntry(entry, for: clip.videoURL)
+            changed = true
+        }
+        if changed { clips = updated }
+    }
+
+    @MainActor
+    func mergePlayerGroup(inSession sessionName: String?, from sourceGroupId: String, into targetGroupId: String) {
+        guard sourceGroupId != targetGroupId else { return }
+        let targetName = clips.first(where: {
+            (sessionName == nil || $0.sessionName == sessionName) && $0.playerGroupId == targetGroupId
+        })?.displayPlayerName ?? targetGroupId
+
+        var updated = clips
+        var changed = false
+        for idx in updated.indices {
+            let clip = updated[idx]
+            if let sess = sessionName, clip.sessionName != sess { continue }
+            guard clip.playerGroupId == sourceGroupId else { continue }
+            updated[idx] = clip.withPlayerInfo(
+                groupId: targetGroupId,
+                groupName: targetName,
+                needsReview: false,
+                avatarPath: clip.playerAvatarPath
+            )
+            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
+            entry.playerGroupId = targetGroupId
+            entry.playerGroupName = targetName
+            entry.playerNeedsReview = false
+            entry.playerAvatarPath = clip.playerAvatarPath
+            saveMetadataEntry(entry, for: clip.videoURL)
+            changed = true
+        }
+        if changed { clips = updated }
+    }
+
+    /// 删除指定球员分组：不删除视频文件，将该组内所有视频移入「待确认」且清除球员归属
+    @MainActor
+    func deletePlayerGroup(inSession sessionName: String?, groupId: String) {
+        var updated = clips
+        var changed = false
+        for idx in updated.indices {
+            let clip = updated[idx]
+            if let sess = sessionName, clip.sessionName != sess { continue }
+            guard clip.playerGroupId == groupId else { continue }
+            updated[idx] = clip.withPlayerInfo(
+                groupId: nil,
+                groupName: nil,
+                needsReview: true,
+                avatarPath: clip.playerAvatarPath
+            )
+            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry(
+                sourceVideoPath: clip.sourceVideoURL?.path,
+                goalTimestamp: clip.goalTimestamp,
+                leadTime: clip.leadTime,
+                trailTime: clip.trailTime,
+                rimBox: clip.rimBox,
+                rotate180: clip.rotate180
+            )
+            entry.playerGroupId = nil
+            entry.playerGroupName = nil
+            entry.playerNeedsReview = true
+            entry.playerAvatarPath = clip.playerAvatarPath
+            saveMetadataEntry(entry, for: clip.videoURL)
+            changed = true
+        }
+        if changed { clips = updated }
     }
     
     // MARK: - 导出功能

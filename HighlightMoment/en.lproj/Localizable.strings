@@ -164,7 +164,7 @@
 "results_delete_selected_message" = "This permanently deletes %d clip files and their metadata. This cannot be undone.";
 "results_delete_selected_confirm" = "Delete Permanently";
 "results_screening_hint" = "Tip: Click any card to play inline. Use ← / → arrows to step through shots and Trash to drop misses instantly.";
-"results_select_to_preview" = "Select a clip on the right to preview";
+"results_select_to_preview" = "Select any clip to preview";
 
 // Merge Sheet
 "merge_title" = "Merge Highlight Reel";
@@ -288,3 +288,29 @@
 "island_resume" = "Resume";
 "island_stop" = "Stop";
 "island_back_to_app" = "Back to App";
+
+// Library shooter grouping & streamlined toolbar
+"results_mode_theater" = "Video";
+"results_mode_people" = "People";
+"results_ai_group_shooters" = "Group Shooters";
+"results_ai_grouping_progress" = "Grouping %d/%d";
+"results_regroup_shooters" = "Re-group Shooters";
+"results_regroup_confirm_title" = "Re-group Shooters?";
+"results_regroup_confirm_message" = "Re-running AI grouping will overwrite your manual renames and merges in the current scope.";
+"results_regroup_confirm_action" = "Re-group";
+"results_inspector_groups" = "Groups";
+"results_inspector_retrim" = "Trim";
+"results_group_all" = "All";
+"results_group_review" = "Review (%d)";
+"results_group_new" = "New Group";
+"results_group_unassigned" = "Unassigned";
+"results_group_clear_filter" = "Show All";
+"results_group_viewing" = "Viewing: %@ (%d)";
+"results_group_reviewing" = "To Review (%d left)";
+"results_group_batch_assign" = "Assign (%d)";
+"results_group_empty_hint" = "No groups yet. Run Group Shooters to cluster clips automatically.";
+"results_retrim_unavailable" = "Original timestamp unavailable for lossless trimming.";
+"results_people_merge_batch" = "Merge";
+"results_people_count" = "%d people";
+"results_people_review_action" = "Review (%d)";
+
