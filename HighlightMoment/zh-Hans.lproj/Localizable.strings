@@ -163,8 +163,8 @@
 "results_delete_selected_title" = "删除所选 %d 个切片？";
 "results_delete_selected_message" = "将永久删除这 %d 个切片文件及其元数据，此操作不可撤销。";
 "results_delete_selected_confirm" = "永久删除";
-"results_screening_hint" = "提示：点击右侧卡片即刻播放，用 ← / → 键快速切球，遇到不满意的球点「删掉废片」自动跳到下一球。";
-"results_select_to_preview" = "点击右侧任意片段开始预览";
+"results_screening_hint" = "提示：点击卡片即刻播放，用 ← / → 键快速切球，遇到不满意的球点「删掉废片」自动跳到下一球。";
+"results_select_to_preview" = "点击任意片段开始预览";
 
 // 一键合并弹窗
 "merge_title" = "一键合并高光集锦";
@@ -288,3 +288,29 @@
 "island_resume" = "继续";
 "island_stop" = "终止";
 "island_back_to_app" = "回到应用";
+
+// 精彩库进球人分组与精简工具栏
+"results_mode_theater" = "视频";
+"results_mode_people" = "人物";
+"results_ai_group_shooters" = "识别进球人";
+"results_ai_grouping_progress" = "识别中 %d/%d";
+"results_regroup_shooters" = "重新识别进球人";
+"results_regroup_confirm_title" = "确认重新识别？";
+"results_regroup_confirm_message" = "重新识别会覆盖当前场次中已手动改名或合并的球员分组。";
+"results_regroup_confirm_action" = "重新识别";
+"results_inspector_groups" = "分组";
+"results_inspector_retrim" = "微调";
+"results_group_all" = "全部";
+"results_group_review" = "待确认 (%d)";
+"results_group_new" = "新建组";
+"results_group_unassigned" = "未分组";
+"results_group_clear_filter" = "显示全部";
+"results_group_viewing" = "正在查看：%@（%d）";
+"results_group_reviewing" = "待确认（剩余 %d）";
+"results_group_batch_assign" = "归属 (%d)";
+"results_group_empty_hint" = "暂无分组，点击「识别进球人」自动聚类。";
+"results_retrim_unavailable" = "当前切片未关联原片时间点，暂不支持无损微调。";
+"results_people_merge_batch" = "合并同人";
+"results_people_count" = "共 %d 位球员";
+"results_people_review_action" = "待确认 (%d)";
+

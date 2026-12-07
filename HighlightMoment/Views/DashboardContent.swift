@@ -72,9 +72,13 @@ struct DashboardContent: View {
     }
     
     // MARK: - 1. 空闲导入态（真拖拽 + 多文件支持）
-    
+
     private var idleImportView: some View {
-        VStack(spacing: 20) {
+        ZStack {
+            TechParticleFieldBackground()
+                .allowsHitTesting(false)
+
+            VStack(spacing: 20) {
             if let err = viewModel.errorMessage {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -100,36 +104,60 @@ struct DashboardContent: View {
                 )
                 .padding(.horizontal, 60)
             }
-            
+
+            let accentColor: Color = isDropTargeted ? .neonBlue : .brandOrange
+            let isHighlighted = isHovering || isDropTargeted
+
             Button(action: openFilePanel) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 24)
-                        .strokeBorder(style: StrokeStyle(lineWidth: isDropTargeted ? 3 : 2, dash: [10]))
-                        .foregroundStyle(
+                    // 精致暗色玻璃底面 + 细虚线光边 + 四角微准星
+                    RoundedRectangle(cornerRadius: 22)
+                        .fill(
                             LinearGradient(
-                                colors: (isHovering || isDropTargeted)
-                                    ? [.brandOrange, .neonBlue]
-                                    : [.brandOrange.opacity(0.65), .brandRed.opacity(0.35)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                                colors: [
+                                    Color.white.opacity(isDropTargeted ? 0.075 : (isHovering ? 0.048 : 0.026)),
+                                    Color.white.opacity(0.012)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
                             )
                         )
-                        .background(
-                            RoundedRectangle(cornerRadius: 24)
-                                .fill(Color.white.opacity(isDropTargeted ? 0.08 : (isHovering ? 0.05 : 0.02)))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22)
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: isHighlighted
+                                            ? [accentColor.opacity(0.85), accentColor.opacity(0.35)]
+                                            : [Color.brandOrange.opacity(0.42), Color.white.opacity(0.12)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    style: StrokeStyle(lineWidth: isDropTargeted ? 1.8 : 1.2, dash: [6, 6])
+                                )
                         )
-                        .scaleEffect(isDropTargeted ? 1.02 : (isHovering ? 1.01 : 1.0))
-                        .animation(.easeInOut(duration: 0.2), value: isHovering)
-                        .animation(.easeInOut(duration: 0.15), value: isDropTargeted)
-                    
+                        .overlay(
+                            ViewfinderCornersShape(cornerLength: 16, inset: isHighlighted ? 10 : 13)
+                                .stroke(
+                                    accentColor.opacity(isHighlighted ? 0.9 : 0.45),
+                                    style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
+                                )
+                        )
+                        .shadow(
+                            color: accentColor.opacity(isHighlighted ? 0.14 : 0.04),
+                            radius: isHighlighted ? 22 : 12
+                        )
+                        .scaleEffect(isDropTargeted ? 1.015 : (isHovering ? 1.006 : 1.0))
+                        .animation(.easeOut(duration: 0.2), value: isHovering)
+                        .animation(.easeOut(duration: 0.15), value: isDropTargeted)
+
                     VStack(spacing: 20) {
                         ZStack {
                             Circle()
                                 .fill(
                                     RadialGradient(
                                         colors: [
-                                            Color.brandOrange.opacity((isHovering || isDropTargeted) ? 0.24 : 0.12),
-                                            Color.brandOrange.opacity(0)
+                                            accentColor.opacity(isHighlighted ? 0.24 : 0.12),
+                                            accentColor.opacity(0)
                                         ],
                                         center: .center,
                                         startRadius: 8,
@@ -137,16 +165,16 @@ struct DashboardContent: View {
                                     )
                                 )
                                 .frame(width: 124, height: 124)
-                            
+
                             Image(systemName: "basketball.fill")
                                 .font(.system(size: 46, weight: .light))
                                 .foregroundColor(.brandOrange.opacity(0.18))
-                            
+
                             Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "plus")
                                 .font(.system(size: 36, weight: .medium))
                                 .foregroundColor(isDropTargeted ? .neonBlue : .brandOrange)
                         }
-                        
+
                         VStack(spacing: 8) {
                             Text(isDropTargeted ? localization.t("dashboard_drop_release") : localization.t("dashboard_import_title"))
                                 .font(.title2)
@@ -173,7 +201,7 @@ struct DashboardContent: View {
             .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
                 handleDrop(providers: providers)
             }
-            
+
             // 底部快捷条：隐私说明 + 机位示范指南入口
             HStack(spacing: 14) {
                 HStack(spacing: 6) {
@@ -188,7 +216,7 @@ struct DashboardContent: View {
                 .padding(.vertical, 7)
                 .background(Color.white.opacity(0.04))
                 .cornerRadius(8)
-                
+
                 Button(action: onShowCameraGuide) {
                     HStack(spacing: 6) {
                         Image(systemName: "camera.viewfinder")
@@ -212,6 +240,7 @@ struct DashboardContent: View {
             }
         }
         .padding(.vertical, 24)
+        }
     }
     
     // MARK: - 2. 分析进行中 HUD（进度环 + 篮筐锁定预览 + 实时进球流 + 可折叠日志）
@@ -595,4 +624,190 @@ struct DashboardContent: View {
 extension Notification.Name {
     static let openImportVideoPanel = Notification.Name("HighlightMoment.openImportVideoPanel")
     static let switchAppTab = Notification.Name("HighlightMoment.switchAppTab")
+}
+
+// MARK: - 电影感球馆聚光微尘 + 柔光流体背景（30fps 单层 Canvas，窗口失活自动暂停）
+
+private struct TechParticleFieldBackground: View {
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct DustMote {
+        let x: Double
+        let y: Double
+        let speedY: Double
+        let swayAmp: Double
+        let swayFreq: Double
+        let phase: Double
+        let depth: Double      // 0.0 (远景微尘) ~ 1.0 (近景浅景深光斑)
+        let warmTint: Double   // 0 = 纯白微光, 1 = 暖琥珀光
+    }
+
+    private static let motes: [DustMote] = {
+        var result: [DustMote] = []
+        result.reserveCapacity(56)
+        var state: UInt64 = 0xA11C_E026_8891
+        func nextUnit() -> Double {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Double((state >> 33) & 0x7FFF_FFFF) / Double(0x7FFF_FFFF)
+        }
+        for _ in 0..<56 {
+            // 大多数为细腻远/中景微尘，少量近景柔焦光斑
+            let rawDepth = nextUnit()
+            let depth = rawDepth * rawDepth
+            result.append(
+                DustMote(
+                    x: nextUnit(),
+                    y: nextUnit(),
+                    speedY: 0.004 + depth * 0.011,
+                    swayAmp: 0.006 + (1.0 - depth) * 0.012,
+                    swayFreq: 0.25 + nextUnit() * 0.45,
+                    phase: nextUnit() * .pi * 2,
+                    depth: depth,
+                    warmTint: nextUnit() > 0.62 ? 1.0 : 0.0
+                )
+            )
+        }
+        return result
+    }()
+
+    var body: some View {
+        let shouldPause = !appearsActive || reduceMotion
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: shouldPause)) { timeline in
+            let t = shouldPause ? 0.0 : timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                guard size.width > 1, size.height > 1 else { return }
+                let maxDim = max(size.width, size.height)
+
+                // 1. 顶部慢速呼吸的球馆聚光柔光云（Volumetric Ambient Glow）
+                let driftX = sin(t * 0.14) * size.width * 0.06
+                let driftY = cos(t * 0.11) * size.height * 0.03
+                let topCenter = CGPoint(x: size.width * 0.5 + driftX, y: size.height * 0.18 + driftY)
+                context.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            Color.brandOrange.opacity(0.11),
+                            Color.brandOrange.opacity(0.035),
+                            .clear
+                        ]),
+                        center: topCenter,
+                        startRadius: 10,
+                        endRadius: maxDim * 0.52
+                    )
+                )
+
+                // 极克制的深海冷灰背光，拉开暗部纵深
+                let deepCenter = CGPoint(x: size.width * 0.72 - driftX * 0.7, y: size.height * 0.78)
+                context.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            Color(red: 0.20, green: 0.32, blue: 0.52).opacity(0.08),
+                            .clear
+                        ]),
+                        center: deepCenter,
+                        startRadius: 10,
+                        endRadius: maxDim * 0.45
+                    )
+                )
+
+                // 2. 三层景深微尘粒子（缓步上升 + 空气微流摆动 + 边缘自然淡入淡出）
+                for mote in Self.motes {
+                    var ny = (mote.y - mote.speedY * t).truncatingRemainder(dividingBy: 1.0)
+                    if ny < 0 { ny += 1.0 }
+                    let nx = mote.x + sin(t * mote.swayFreq + mote.phase) * mote.swayAmp
+
+                    // 上下边缘平滑淡入淡出，避免硬切突变
+                    let edgeFade = min(ny * 4.5, (1.0 - ny) * 4.5, 1.0)
+                    let twinkle = 0.65 + 0.35 * sin(t * (0.9 + mote.depth) + mote.phase)
+                    let px = nx * size.width
+                    let py = ny * size.height
+
+                    // 越靠近中心聚光区越明亮，边缘自然沉入暗部
+                    let dx = (px - topCenter.x) / (size.width * 0.65)
+                    let dy = (py - size.height * 0.42) / (size.height * 0.65)
+                    let spotlightBoost = max(0.22, 1.0 - sqrt(dx * dx + dy * dy) * 0.85)
+
+                    let baseColor: Color = mote.warmTint > 0.5
+                        ? Color(red: 1.0, green: 0.76, blue: 0.52)
+                        : Color.white
+
+                    if mote.depth > 0.72 {
+                        // 近景极淡柔焦光斑（Bokeh）
+                        let r = CGFloat(6.0 + (mote.depth - 0.72) * 28.0)
+                        let alpha = 0.045 * edgeFade * twinkle * spotlightBoost
+                        let rect = CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)
+                        context.fill(
+                            Path(ellipseIn: rect),
+                            with: .radialGradient(
+                                Gradient(colors: [baseColor.opacity(alpha), .clear]),
+                                center: CGPoint(x: px, y: py),
+                                startRadius: 0,
+                                endRadius: r
+                            )
+                        )
+                    } else {
+                        // 远/中景细腻星尘光点（1~2.4pt）
+                        let r = CGFloat(0.8 + mote.depth * 1.9)
+                        let alpha = (0.18 + mote.depth * 0.38) * edgeFade * twinkle * spotlightBoost
+                        let glowR = r * 2.8
+                        let glowRect = CGRect(x: px - glowR, y: py - glowR, width: glowR * 2, height: glowR * 2)
+                        context.fill(
+                            Path(ellipseIn: glowRect),
+                            with: .radialGradient(
+                                Gradient(colors: [baseColor.opacity(alpha * 0.45), .clear]),
+                                center: CGPoint(x: px, y: py),
+                                startRadius: 0,
+                                endRadius: glowR
+                            )
+                        )
+                        let coreRect = CGRect(x: px - r, y: py - r, width: r * 2, height: r * 2)
+                        context.fill(Path(ellipseIn: coreRect), with: .color(baseColor.opacity(alpha)))
+                    }
+                }
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
+// MARK: - 取景器四角微准星（纯矢量绘制）
+
+private struct ViewfinderCornersShape: Shape {
+    var cornerLength: CGFloat = 20
+    var inset: CGFloat = 14
+
+    var animatableData: CGFloat {
+        get { inset }
+        set { inset = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: inset, dy: inset)
+        let l = min(cornerLength, r.width / 4, r.height / 4)
+        var path = Path()
+
+        // 左上
+        path.move(to: CGPoint(x: r.minX, y: r.minY + l))
+        path.addLine(to: CGPoint(x: r.minX, y: r.minY))
+        path.addLine(to: CGPoint(x: r.minX + l, y: r.minY))
+
+        // 右上
+        path.move(to: CGPoint(x: r.maxX - l, y: r.minY))
+        path.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        path.addLine(to: CGPoint(x: r.maxX, y: r.minY + l))
+
+        // 右下
+        path.move(to: CGPoint(x: r.maxX, y: r.maxY - l))
+        path.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+        path.addLine(to: CGPoint(x: r.maxX - l, y: r.maxY))
+
+        // 左下
+        path.move(to: CGPoint(x: r.minX + l, y: r.maxY))
+        path.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+        path.addLine(to: CGPoint(x: r.minX, y: r.maxY - l))
+
+        return path
+    }
 }
