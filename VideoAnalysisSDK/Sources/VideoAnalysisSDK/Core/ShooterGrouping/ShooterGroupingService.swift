@@ -443,9 +443,11 @@ public final class ShooterGroupingService {
             case .float32:
                 return multiArray.dataPointer.assumingMemoryBound(to: Float.self)[offset]
             case .float16:
+                #if arch(arm64)
                 if #available(macOS 11.0, iOS 14.0, *) {
                     return Float(multiArray.dataPointer.assumingMemoryBound(to: Float16.self)[offset])
                 }
+                #endif
                 return multiArray[offset].floatValue
             default:
                 return multiArray[offset].floatValue
@@ -513,12 +515,16 @@ public final class ShooterGroupingService {
                 let ptr = arr.dataPointer.assumingMemoryBound(to: Float.self)
                 for i in 0..<count { vec[i] = ptr[i] }
             case .float16:
+                #if arch(arm64)
                 if #available(macOS 11.0, iOS 14.0, *) {
                     let ptr = arr.dataPointer.assumingMemoryBound(to: Float16.self)
                     for i in 0..<count { vec[i] = Float(ptr[i]) }
                 } else {
                     for i in 0..<count { vec[i] = arr[i].floatValue }
                 }
+                #else
+                for i in 0..<count { vec[i] = arr[i].floatValue }
+                #endif
             default:
                 for i in 0..<count { vec[i] = arr[i].floatValue }
             }
