@@ -2,10 +2,27 @@
 
 > 把一整场篮球录像丢进去，自动剪出所有进球。
 
-**免费开源 · 全程本地运行 · 视频不上传**
+**源码公开 · 禁止商用 · 全程本地运行 · 视频不上传**
 
 [![CI](https://github.com/griftt/HighlightMoment/actions/workflows/ci.yml/badge.svg)](https://github.com/griftt/HighlightMoment/actions/workflows/ci.yml)
 [![请作者喝咖啡](https://img.shields.io/badge/%E2%98%95-%E8%AF%B7%E4%BD%9C%E8%80%85%E5%96%9D%E5%92%96%E5%95%A1-orange)](#请作者喝咖啡)
+
+## 📥 安装（首次打开必看）
+
+1. 下载 [最新版 DMG](https://github.com/griftt/HighlightMoment/releases/latest)
+2. 打开 DMG，把 `HighlightMoment` 拖进 `Applications` 文件夹
+3. 第一次打开如果提示「无法验证开发者」，打开 **系统设置 → 隐私与安全性**，在「安全性」区域点 **「仍要打开」**
+
+![系统设置 → 隐私与安全性 → 仍要打开](docs/assets/install-gatekeeper.png)
+
+> 本项目没有付费 Apple 开发者账号，安装包未做公证，macOS 首次打开会拦截一次；放行一次后即可正常使用。
+> 也可以在终端执行一次：
+>
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/HighlightMoment.app
+> ```
+
+---
 
 ![四步出片](design-demos/promo/flow.png)
 
@@ -22,21 +39,9 @@
 
 ## 下载安装
 
-**[⬇️ 下载最新版 v0.3.0](https://github.com/griftt/HighlightMoment/releases/latest)** · macOS 15.0+ · Intel / Apple Silicon 通用 · 内置更新检查
+**[⬇️ 下载最新版](https://github.com/griftt/HighlightMoment/releases/latest)** · macOS 15.0+ · Intel / Apple Silicon 通用 · 内置更新检查
 
-打开 DMG，把 `HighlightMoment` 拖到 `Applications` 文件夹即可。
-
-> **首次打开被系统拦住？** 这个项目没有付费 Apple 开发者账号，安装包未做公证，macOS 会提示「无法验证开发者」。
-> 任选一种方式放行：
->
-> - 打开 **系统设置 → 隐私与安全性**，页面底部点 **「仍要打开」**
-> - 或在终端执行一次：
->
-> ```bash
-> xattr -dr com.apple.quarantine /Applications/HighlightMoment.app
-> ```
-
-不想下载编译好的包，也可以从源码运行，见下方 [从源码运行](#从源码运行)。
+安装步骤见开头的 **安装（首次打开必看）**。不想下载编译好的包，也可以从源码运行，见下方 [从源码运行](#从源码运行)。
 
 ## 它解决什么问题
 
@@ -354,7 +359,7 @@ Issue 和 PR 都欢迎。如果识别不准，附上机位截图和场景描述�
 
 ## 请作者喝咖啡
 
-HighlightMoment 免费开源，没有广告，也不会上传你的视频。模型训练、打包发布、修 bug 都是业余时间在做。
+HighlightMoment 个人使用免费，源码公开，没有广告，也不会上传你的视频。模型训练、打包发布、修 bug 都是业余时间在做。
 
 如果它帮你省下了剪集锦的那几个小时，可以请我喝杯咖啡 ☕️ —— 完全自愿，不影响任何功能。
 
@@ -377,6 +382,10 @@ HighlightMoment 免费开源，没有广告，也不会上传你的视频。模�
 
 ## License
 
-[MIT](LICENSE) © 2026 griftt
+[PolyForm Noncommercial 1.0.0](LICENSE) © 2026 griftt
 
-可以自由使用、修改、商用和分发，保留版权声明即可。
+- **个人使用、学习、研究和非营利用途免费**，可自由修改和分发
+- **商业用途需单独授权**（包括把本软件或衍生作品用于收费产品或服务）
+- 分发修改版时须保留本许可证和 `Required Notice` 声明
+
+> 0.4.0 及更早版本以 MIT 发布，已获得副本的用户仍可按 MIT 使用；本许可自 0.4.1 起适用。

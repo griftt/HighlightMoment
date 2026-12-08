@@ -738,7 +738,7 @@ let apiConfig = CloudAPIInfere
 
 ## 📄 许可证
 
-MIT License
+PolyForm Noncommercial 1.0.0（非商用），详见 [LICENSE](LICENSE)。个人使用、学习、研究免费；商业用途需单独授权。
 
 ## 🤝 贡献
 

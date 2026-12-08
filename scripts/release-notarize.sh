@@ -126,61 +126,12 @@ blue "🔎 校验签名..."
 codesign --verify --deep --strict --verbose=2 "$APP" 2>&1 | sed 's/^/   /'
 codesign -dv --verbose=4 "$APP" 2>&1 | grep -E "Authority|Timestamp|Runtime" | sed 's/^/   /'
 
-# --- 6. 打包 DMG ---
+# --- 6. 打包 DMG（统一安装页：背景 + 图标布局 + 隐藏 manual_install.sh）---
 blue "💿 打包 DMG..."
-TMP_DMG="$BUILD_DIR/tmp.dmg"
 OUT_DMG="$BUILD_DIR/${APP_NAME}_Installer_v${VERSION}.dmg"
-STAGE="$BUILD_DIR/dmg_stage"
 VOL_NAME="$APP_NAME Installer"
 
-rm -rf "$STAGE" "$TMP_DMG" "$OUT_DMG"
-mkdir -p "$STAGE"
-cp -R "$APP" "$STAGE/"
-[ -f manual_install.sh ] && cp manual_install.sh "$STAGE/" && chmod +x "$STAGE/manual_install.sh"
-ln -s /Applications "$STAGE/Applications"
-
-hdiutil create -volname "$VOL_NAME" -srcfolder "$STAGE" -ov -format UDRW "$TMP_DMG" -quiet
-
-[ -d "/Volumes/$VOL_NAME" ] && hdiutil detach "/Volumes/$VOL_NAME" -quiet 2>/dev/null || true
-hdiutil attach "$TMP_DMG" -noverify -noautoopen -quiet
-sleep 2
-MOUNT="/Volumes/$VOL_NAME"
-
-if [ -f background.png ]; then
-  mkdir -p "$MOUNT/.background"
-  cp background.png "$MOUNT/.background/background.png"
-fi
-
-osascript <<APPLESCRIPT || true
-tell application "Finder"
-    tell disk "$VOL_NAME"
-        open
-        delay 1
-        set current view of container window to icon view
-        set toolbar visible of container window to false
-        set statusbar visible of container window to false
-        set bounds of container window to {100, 100, 760, 520}
-        delay 1
-        set o to the icon view options of container window
-        set arrangement of o to not arranged
-        set icon size of o to 128
-        set background picture of o to file ".background:background.png"
-        delay 1
-        set position of item "$APP_NAME.app" to {170, 200}
-        set position of item "Applications" to {490, 200}
-        delay 1
-        update without registering applications
-        delay 1
-        close
-    end tell
-end tell
-APPLESCRIPT
-
-sync; sleep 1
-hdiutil detach "$MOUNT" -quiet
-sleep 1
-hdiutil convert "$TMP_DMG" -format UDZO -o "$OUT_DMG" -quiet
-rm -f "$TMP_DMG"; rm -rf "$STAGE"
+./scripts/build_dmg.sh "$APP" "$VERSION" "$OUT_DMG" "$VOL_NAME"
 
 # --- 7. 签名 DMG ---
 blue "🔏 签名 DMG..."

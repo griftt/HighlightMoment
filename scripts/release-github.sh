@@ -126,18 +126,18 @@ if [ "$BUILT_VERSION" != "$VERSION" ]; then
 fi
 green "✅ 应用版本校验通过: $BUILT_VERSION"
 
-# --- 5. 打包 DMG ---
-blue "💿 打包 DMG..."
-STAGE="$BUILD_DIR/dmg_stage"
-DMG="$BUILD_DIR/$APP_NAME-$VERSION.dmg"
-rm -rf "$STAGE" "$DMG"
-mkdir -p "$STAGE"
-cp -R "$APP" "$STAGE/"
-ln -s /Applications "$STAGE/Applications"
+# --- 4.5 签名自检（防止发出能装不能启动的包）---
+blue "🔎 校验签名一致性与可启动性..."
+if ! ./scripts/verify_app_signing.sh "$APP"; then
+  red "❌ 签名自检未通过，已中止发布（DMG 不会生成）。"
+  exit 1
+fi
 
-hdiutil create -volname "$APP_NAME Installer" -srcfolder "$STAGE" \
-  -ov -format UDZO "$DMG" -quiet
-rm -rf "$STAGE"
+# --- 5. 打包 DMG（统一安装页：背景 + 图标布局 + 隐藏 manual_install.sh）---
+blue "💿 打包 DMG..."
+DMG="$BUILD_DIR/$APP_NAME-$VERSION.dmg"
+
+./scripts/build_dmg.sh "$APP" "$VERSION" "$DMG" "$APP_NAME Installer"
 
 codesign --force --sign "$IDENTITY" "$DMG"
 green "✅ DMG: $DMG ($(du -h "$DMG" | cut -f1))"

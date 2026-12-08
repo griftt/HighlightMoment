@@ -12,7 +12,10 @@
 //
 // 注意：尺寸等于 Finder 内容区高度，窗口 bounds 额外加 28pt 标题栏。
 //
-// Usage: swift generate_dmg_background.swift
+// 版本号必须由调用方传入，避免图片上的版本过期。
+//
+// Usage: swift generate_dmg_background.swift <version> <output.png>
+//   version: 0.4.0 或 v0.4.0 均可（输出统一为 v0.4.0）
 // ==============================================================================
 
 import Cocoa
@@ -26,6 +29,20 @@ enum Palette {
     static let dim = NSColor(srgbRed: 0.56, green: 0.60, blue: 0.66, alpha: 1)
     static let faint = NSColor(srgbRed: 0.56, green: 0.60, blue: 0.66, alpha: 0.42)
 }
+
+// MARK: - 参数
+let cliArgs = Array(CommandLine.arguments.dropFirst())
+guard cliArgs.count >= 2, !cliArgs[0].isEmpty, !cliArgs[1].isEmpty else {
+    FileHandle.standardError.write(
+        Data("用法: swift generate_dmg_background.swift <version> <output.png>\n".utf8)
+    )
+    exit(2)
+}
+
+let versionArg = cliArgs[0]
+/// 统一存成不带前缀的版本号，绘制时再补 "v"
+let version = versionArg.hasPrefix("v") ? String(versionArg.dropFirst()) : versionArg
+let outputPath = cliArgs[1]
 
 // MARK: - 画布
 let W: CGFloat = 660
@@ -186,7 +203,7 @@ func drawText() {
     title.draw(at: NSPoint(x: (W - tSize.width) / 2, y: ty(62)), withAttributes: titleAttrs)
 
     // 副标题
-    let sub = "AI 篮球高光剪辑  ·  v0.0.1 Beta"
+    let sub = "AI 篮球高光剪辑  ·  v\(version)"
     let subAttrs: [NSAttributedString.Key: Any] = [
         .font: NSFont.systemFont(ofSize: 11.5, weight: .medium),
         .foregroundColor: Palette.orangeDim,
@@ -239,7 +256,7 @@ func savePNG(_ image: CGImage, to path: String) -> Bool {
 }
 
 // MARK: - 入口
-print("🎨 生成 DMG 安装背景...")
+print("🎨 生成 DMG 安装背景（v\(version)）...")
 print("📐 逻辑 \(Int(W))x\(Int(H))  @\(Int(SCALE))x → \(Int(W * SCALE))x\(Int(H * SCALE)) px")
 
 guard let cg = render() else {
@@ -247,19 +264,9 @@ guard let cg = render() else {
     exit(1)
 }
 
-// 保留 2x 像素，但逻辑尺寸标成 660x420，Finder 会按 Retina 正确显示
-let rep = NSBitmapImageRep(cgImage: cg)
-rep.size = NSSize(width: W, height: H)
-
-guard let png = rep.representation(using: .png, properties: [:]) else {
-    print("❌ 编码失败")
+guard savePNG(cg, to: outputPath) else {
+    print("❌ 写入失败: \(outputPath)")
     exit(1)
 }
 
-do {
-    try png.write(to: URL(fileURLWithPath: "background.png"))
-    print("✅ 已输出 background.png (\(rep.pixelsWide)x\(rep.pixelsHigh) px)")
-} catch {
-    print("❌ 写入失败: \(error)")
-    exit(1)
-}
+print("✅ 已输出 \(outputPath)")

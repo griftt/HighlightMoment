@@ -43,6 +43,7 @@ skills-lock.json
 __pycache__/
 *.pyc
 .venv/
+.venv-dmg/
 ball-yolo/runs/
 
 # ---- 密钥与环境变量（严禁上传 GitHub）----

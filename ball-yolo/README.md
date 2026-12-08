@@ -4,6 +4,14 @@
 
 它**不是**主应用。主应用在 `../HighlightMoment/`，怎么用、怎么剪集锦见 [根目录 README](../README.md)。
 
+> ⚠️ **许可与商用限制**
+>
+> 本目录的训练代码依赖 [Ultralytics](https://github.com/ultralytics/ultralytics)（**AGPL-3.0**）。用其代码/权重训练出的模型及导出产物同样受 Ultralytics 的许可约束。
+>
+> - 本目录仅供**学习和研究**使用，**不得用于商业用途**
+> - 商用须自行取得 Ultralytics 的商业授权
+> - 根目录 [LICENSE](../LICENSE)（PolyForm Noncommercial 1.0.0）不改变这一限制
+
 > **想直接上手训练 → 看 [训练指南.md](训练指南.md)**，那是从抽帧到换进 App 的完整步骤。
 > 本文只是目录里每个东西是干嘛的。
 
