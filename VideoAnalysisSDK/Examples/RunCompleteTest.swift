@@ -132,7 +132,7 @@ class CompleteTestRunner {
                     print("   • 位置: (\(String(format: "%.3f", box.origin.x)), \(String(format: "%.3f", box.origin.y)))")
                     print("   • 大小: \(String(format: "%.3f", box.size.width)) x \(String(format: "%.3f", box.size.height))")
                     print("\n🔍 开始事件检测...\n")
-                case .eventDetected(let timestamp, _):
+                case .eventDetected(let timestamp, _, _, _):
                     goalCounter += 1
                     let index = detectedGoals.count + 1
                     detectedGoals.append((timestamp, index))

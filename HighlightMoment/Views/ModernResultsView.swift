@@ -9,9 +9,22 @@ import AVKit
 #if os(macOS)
 import AppKit
 import AVFoundation
+import UniformTypeIdentifiers
 #endif
 
 struct ModernResultsView: View {
+    /// 从精彩库首层进入时指定的场次；nil 表示使用顶栏场次切换（旧入口）。
+    private let session: String?
+    /// Task 8 审核台返回首层用；本任务只承接入口参数。
+    private let onBack: (() -> Void)?
+    /// 已应用过的入口场次，避免 minimize/restore 等重复 appear 时把用户切换的场次重置回入口场次。
+    @State private var appliedEntrySession: String?
+
+    init(session: String? = nil, onBack: (() -> Void)? = nil) {
+        self.session = session
+        self.onBack = onBack
+    }
+
     @EnvironmentObject var localization: LocalizationManager
     @ObservedObject private var viewModel = ResultsViewModel.shared
 
@@ -43,17 +56,95 @@ struct ModernResultsView: View {
     @State private var showPlayerAssignPanel: Bool = false
     @State private var inspectorTab: InspectorTab = .groups
     @State private var showRegroupConfirm: Bool = false
-    @State private var editingPlayerGroupId: String? = nil
     @State private var isMergePeopleMode: Bool = false
     @State private var selectedMergeGroupIds: Set<String> = []
     @State private var draggedOverGroupId: String? = nil
     @State private var renamingPlayerGroupId: String? = nil
     @State private var renamePlayerDraft: String = ""
     @State private var deletingPlayerGroup: ResultsViewModel.PlayerStat? = nil
+    @State private var avatarPickerGroupId: String? = nil
+
+    // MARK: - 审核台状态（Task 8）
+
+    private enum ClipSelectionFilter: String, CaseIterable, Identifiable, Hashable {
+        case all
+        case pending
+        case excluded
+        var id: String { rawValue }
+    }
+
+    @State private var clipFilter: ClipSelectionFilter = .all
+    @State private var undoStack = ReviewUndoStack()
+    @State private var undoToast: String?
+
+    // MARK: - 导出状态（Task 10）
+
+    private struct PendingExport {
+        let plan: ExportPlan
+        let pendingCount: Int
+        let excludedCount: Int
+        let missingClips: [HighlightClip]
+    }
+
+    @State private var exportError: String?
+    @State private var pendingExport: PendingExport?
+    @State private var exportSummary: String?
+    @State private var isExporting = false
+
+    @State private var mergeSourceGroupId: String?
+    @State private var showAddPlayer = false
+    @State private var showShortcutTips = false
+    @State private var playbackRate: Float = 1.0
+    @State private var playbackVolume: Float = 1.0
+    @FocusState private var isWorkbenchFocused: Bool
+    @FocusState private var isTextInputFocused: Bool
+
+    private let playbackRates: [Float] = [1.0, 1.5, 2.0]
 
     private var filteredClips: [HighlightClip] { viewModel.filteredClips }
 
+    /// 仅当前场次、且判定为 keep 的片段数量（待确认与已排除都不计入导出）。
+    private var exportableCount: Int {
+        guard let session else { return 0 }
+        return viewModel.clips.filter { $0.sessionName == session && $0.selectionStatus == .keep }.count
+    }
+
+    /// 进球判定为 ambiguous、等待用户拍板的片段数；与球员识别置信度的「球员待确认」区分。
+    private var verdictPendingCount: Int {
+        filteredClips.filter { $0.selectionStatus == .pending }.count
+    }
+
+    /// 胶片条与上下键实际可见的片段：在现有场次/球员筛选之上再叠加判定状态筛选。
+    private var visibleClips: [HighlightClip] {
+        switch clipFilter {
+        case .all:
+            return viewModel.filteredClips
+        case .pending:
+            return viewModel.filteredClips.filter { $0.selectionStatus == .pending }
+        case .excluded:
+            return viewModel.filteredClips.filter { $0.selectionStatus == .excluded }
+        }
+    }
+
+    private var lastClipKey: String {
+        "review.lastClip.\(session ?? "default")"
+    }
+
+    private var rateKey: String { "review.rate.\(session ?? "default")" }
+    private var volumeKey: String { "review.volume.\(session ?? "default")" }
+
+    /// 旧胶片条合并入口也遵守「只导出 keep」：待确认与已排除不参与合并。
+    private var mergeCandidates: [HighlightClip] {
+        filteredClips.filter { $0.selectionStatus == .keep }
+    }
+
     private var selectedClipsForMerge: [HighlightClip] {
+        guard !selectedClipIDs.isEmpty else { return [] }
+        return mergeCandidates.filter { selectedClipIDs.contains($0.id) }
+    }
+
+    /// 批量指派仍可作用于待确认片段，不受合并/导出的 keep 限制。
+    private var selectedClipsForAssignment: [HighlightClip] {
         guard !selectedClipIDs.isEmpty else { return [] }
         return filteredClips.filter { selectedClipIDs.contains($0.id) }
     }
@@ -66,51 +157,52 @@ struct ModernResultsView: View {
     
     var body: some View {
         ZStack {
-            if viewModel.clips.isEmpty {
-                emptyView
-            } else {
-                VStack(spacing: 0) {
-                    toolbarSection
-                    
-                    Divider().background(Color.white.opacity(0.08))
-
-                    if browseMode == .peopleWall {
-                        peopleAlbumWallView
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        // 剧场预览工作区：上方左右分栏（左看片、右校准与微调），下方自适应 3 行可滚动网格
-                        GeometryReader { geo in
-                            let bottomGridHeight = min(390, max(132, (geo.size.height - 48) * 0.44))
-                            VStack(spacing: 0) {
-                                theaterPlayerPane(totalWidth: geo.size.width)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .clipped()
-
-                                Divider().background(Color.white.opacity(0.08))
-
-                                clipFilmstripPane(gridHeight: bottomGridHeight)
-                                    .clipped()
-                            }
-                            .frame(width: geo.size.width, height: geo.size.height)
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                }
-            }
-            
-            if showMergeSheet {
-                Color.black.opacity(0.55)
-                    .ignoresSafeArea()
-                
-                MergeClipsSheet(
-                    clips: selectedClipsForMerge.isEmpty ? filteredClips : selectedClipsForMerge,
-                    sessionLabel: viewModel.selectedSession,
-                    onClose: { showMergeSheet = false }
-                )
-                .transition(.scale(scale: 0.96).combined(with: .opacity))
-            }
+            reviewContent
+            mergeOverlay
+            undoShortcutButton
         }
         .animation(.easeInOut(duration: 0.2), value: showMergeSheet)
+        .overlay(alignment: .bottom) { undoToastOverlay }
+        .sheet(isPresented: $showAddPlayer) {
+            AddPlayerSheet(
+                existingNames: viewModel.playerStats.map(\.displayName),
+                sessionAvailable: viewModel.selectedSession != nil,
+                onCancel: { showAddPlayer = false },
+                onCreate: { name, avatarURL, assignCurrent in
+                    guard viewModel.selectedSession != nil else { return }
+                    createManualPlayer(name: name, avatarURL: avatarURL, assignCurrent: assignCurrent)
+                    showAddPlayer = false
+                }
+            )
+        }
+        .sheet(isPresented: $showShortcutTips) {
+            ShortcutTipsSheet()
+        }
+        .fileImporter(
+            isPresented: Binding(
+                get: { avatarPickerGroupId != nil },
+                set: { if !$0 { avatarPickerGroupId = nil } }
+            ),
+            allowedContentTypes: [.image],
+            allowsMultipleSelection: false
+        ) { result in
+            guard let groupId = avatarPickerGroupId,
+                  let targetSession = viewModel.selectedSession ?? session,
+                  case .success(let urls) = result,
+                  let url = urls.first else { return }
+            ClipManager.shared.updateManualPlayer(
+                inSession: targetSession,
+                groupId: groupId,
+                name: nil,
+                avatarSourceURL: url
+            )
+            viewModel.refreshGroupingDerivedState()
+            avatarPickerGroupId = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { note in
+            guard let item = note.object as? AVPlayerItem, item === player.currentItem else { return }
+            player.pause()
+        }
         .alert(
             localization.t("results_delete_selected_title", selectedClipIDs.count),
             isPresented: $showBatchDeleteConfirm
@@ -122,34 +214,65 @@ struct ModernResultsView: View {
         } message: {
             Text(localization.t("results_delete_selected_message", selectedClipIDs.count))
         }
-        .alert("重命名球员", isPresented: Binding(
+        .alert("library_rename_player".localized, isPresented: Binding(
             get: { renamingPlayerGroupId != nil },
             set: { if !$0 { renamingPlayerGroupId = nil } }
         )) {
-            TextField("输入球员名称（如：我 / 23号）", text: $renamePlayerDraft)
-            Button("取消", role: .cancel) { renamingPlayerGroupId = nil }
-            Button("确定") {
+            TextField("library_rename_player_placeholder".localized, text: $renamePlayerDraft)
+                .focused($isTextInputFocused)
+            Button("cancel".localized, role: .cancel) { renamingPlayerGroupId = nil }
+            Button("ok".localized) {
                 if let gid = renamingPlayerGroupId {
-                    ClipManager.shared.renamePlayerGroup(
-                        inSession: viewModel.selectedSession,
-                        groupId: gid,
-                        newName: renamePlayerDraft
-                    )
+                    let targetSession = viewModel.selectedSession ?? session
+                    if let stat = viewModel.playerStats.first(where: { $0.groupId == gid }),
+                       stat.isManual, let targetSession {
+                        ClipManager.shared.updateManualPlayer(
+                            inSession: targetSession,
+                            groupId: gid,
+                            name: renamePlayerDraft
+                        )
+                        // 手动组可能零片段，meta-only 变更需要显式刷新右侧球员栏
+                        viewModel.refreshGroupingDerivedState()
+                    } else {
+                        ClipManager.shared.renamePlayerGroup(
+                            inSession: targetSession,
+                            groupId: gid,
+                            newName: renamePlayerDraft
+                        )
+                    }
                 }
                 renamingPlayerGroupId = nil
             }
         }
-        .alert("删除球员分组", isPresented: Binding(
+        .alert("library_delete_player_group".localized, isPresented: Binding(
             get: { deletingPlayerGroup != nil },
             set: { if !$0 { deletingPlayerGroup = nil } }
         )) {
-            Button("取消", role: .cancel) { deletingPlayerGroup = nil }
-            Button("确认删除分组", role: .destructive) {
+            Button("cancel".localized, role: .cancel) { deletingPlayerGroup = nil }
+            Button("library_confirm_delete_group".localized, role: .destructive) {
                 if let target = deletingPlayerGroup {
-                    ClipManager.shared.deletePlayerGroup(
-                        inSession: viewModel.selectedSession,
-                        groupId: target.groupId
-                    )
+                    let targetSession = viewModel.selectedSession ?? session
+                    if let targetSession {
+                        let slots = ClipManager.shared.groupingMeta(for: targetSession).slots
+                        let affected = viewModel.clips.filter {
+                            $0.sessionName == targetSession && $0.playerGroupId == target.groupId
+                        }
+                        let manualGroup = target.isManual
+                            ? ClipManager.shared.groupingMeta(for: targetSession).manualGroups
+                                .first(where: { $0.groupId == target.groupId })
+                            : nil
+                        undoStack.push(.deletePlayer(
+                            session: targetSession,
+                            group: manualGroup,
+                            before: affected.map { snapshot(of: $0, slot: slots[$0.playerGroupId ?? ""]) }
+                        ))
+                        // 组内片段移入待确认并清除归属；手动组的元数据由 removeManualGroups 一并清理
+                        ClipManager.shared.deletePlayerGroup(
+                            inSession: targetSession,
+                            groupId: target.groupId
+                        )
+                        viewModel.refreshGroupingDerivedState()
+                    }
                     selectedMergeGroupIds.remove(target.groupId)
                     if viewModel.selectedPlayerGroupId == target.groupId {
                         viewModel.selectedPlayerGroupId = nil
@@ -161,23 +284,70 @@ struct ModernResultsView: View {
             }
         } message: {
             if let target = deletingPlayerGroup {
-                Text("删除分组「\(target.displayName)」后，原有的 \(target.count) 个进球视频不会被删除，将全部移入「待确认」列表以便重新分配。")
+                Text("library_delete_group_message".localized(target.displayName, target.count))
             }
         }
         .alert(localization.t("results_regroup_confirm_title"), isPresented: $showRegroupConfirm) {
             Button(localization.t("cancel"), role: .cancel) {}
             Button(localization.t("results_regroup_confirm_action"), role: .destructive) {
-                viewModel.runPlayerGroupingForCurrentScope()
+                viewModel.runPlayerGroupingForCurrentScope(replaceManual: true)
             }
         } message: {
             Text(localization.t("results_regroup_confirm_message"))
         }
+        .alert("library_export_confirm_title".localized, isPresented: Binding(
+            get: { pendingExport != nil },
+            set: { if !$0 { pendingExport = nil } }
+        )) {
+            Button("cancel".localized, role: .cancel) { pendingExport = nil }
+            Button("library_export_choose_dir".localized) {
+                guard let request = pendingExport else { return }
+                pendingExport = nil
+                chooseExportDirectory(for: request)
+            }
+        } message: {
+            if let request = pendingExport {
+                Text("library_export_confirm_message".localized(
+                    request.plan.files.count,
+                    request.pendingCount,
+                    request.excludedCount,
+                    request.missingClips.count
+                ))
+            }
+        }
+        .alert("library_export_failed_title".localized, isPresented: Binding(
+            get: { exportError != nil },
+            set: { if !$0 { exportError = nil } }
+        )) {
+            Button("ok".localized, role: .cancel) {}
+        } message: {
+            Text(exportError ?? "")
+        }
+        .alert("library_export_done_title".localized, isPresented: Binding(
+            get: { exportSummary != nil },
+            set: { if !$0 { exportSummary = nil } }
+        )) {
+            Button("ok".localized, role: .cancel) {}
+        } message: {
+            Text(exportSummary ?? "")
+        }
         .onAppear {
             viewModel.loadClips()
+            applyEntrySessionIfNeeded()
+            restorePlaybackPreferences()
+            restoreLastClipIfPossible()
             selectInitialClipIfNeeded()
         }
         .onChange(of: viewModel.clips) { _, _ in
+            restoreLastClipIfPossible()
             selectInitialClipIfNeeded()
+        }
+        .onChange(of: viewModel.isGroupingPlayers) { _, running in
+            if running {
+                // 重新识别开始即清空撤销栈，避免用旧快照覆盖新分组
+                undoStack.clear()
+                undoToast = nil
+            }
         }
         .task(id: activeClip?.id) {
             await refreshRetrimAvailability()
@@ -188,37 +358,211 @@ struct ModernResultsView: View {
         }
     }
 
+    // MARK: - 审核台主体（拆分表达式，避免 SwiftUI 类型检查超时）
+
+    @ViewBuilder
+    private var reviewContent: some View {
+        if viewModel.clips.isEmpty {
+            emptyView
+        } else {
+            workbenchVStack
+        }
+    }
+
+    private var workbenchVStack: some View {
+        VStack(spacing: 0) {
+            if let session, let onBack, browseMode == .theater {
+                narrowWorkbenchBar(session: session, onBack: handleBack)
+            } else {
+                toolbarSection
+            }
+
+            Divider().background(Color.white.opacity(0.08))
+
+            workbenchMainArea
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($isWorkbenchFocused)
+        .onAppear { isWorkbenchFocused = true }
+        .onKeyPress(.space) { handleKey { togglePlayback() } }
+        .onKeyPress(.upArrow) { handleKey { stepClip(offset: -1) } }
+        .onKeyPress(.downArrow) { handleKey { stepClip(offset: 1) } }
+        .onKeyPress(.leftArrow, phases: [.down, .repeat]) { _ in handleKey { seek(by: -2) } }
+        .onKeyPress(.rightArrow, phases: [.down, .repeat]) { _ in handleKey { seek(by: 2) } }
+        .onKeyPress(characters: CharacterSet(charactersIn: "xX")) { _ in
+            handleKey { toggleExclude() }
+        }
+        .onKeyPress(.return) {
+            handleKey { confirmPending() }
+        }
+        .onKeyPress(characters: CharacterSet(charactersIn: "0123456789")) { press in
+            guard let ch = press.characters.first, let n = ch.wholeNumberValue else { return .ignored }
+            return handleKey {
+                if n == 0 {
+                    clearAssignment()
+                } else if mergeSourceGroupId != nil {
+                    mergeIntoTargetSlot(n)
+                } else {
+                    assignToSlot(n)
+                }
+            }
+        }
+        .onKeyPress(characters: CharacterSet(charactersIn: "mM")) { _ in
+            guard let selected = viewModel.selectedPlayerGroupId else { return .ignored }
+            return handleKey {
+                mergeSourceGroupId = selected
+                undoToast = "library_merge_pick_target".localized
+            }
+        }
+        .onKeyPress(.escape) { handleKey { mergeSourceGroupId = nil } }
+        .onKeyPress(characters: CharacterSet(charactersIn: "nN")) { _ in
+            guard viewModel.selectedSession != nil else { return .ignored }
+            return handleKey { showAddPlayer = true }
+        }
+        .onChange(of: clipFilter) { _, _ in
+            if let active = activeClip, visibleClips.contains(where: { $0.id == active.id }) {
+                return
+            }
+            if let first = visibleClips.first {
+                selectAndPlay(first, autoPlay: false)
+            } else {
+                activeClip = nil
+                player.pause()
+                player.replaceCurrentItem(with: nil)
+            }
+        }
+        .onChange(of: activeClip) { _, newValue in
+            guard let newValue else { return }
+            // clip ID 每次启动都会重新生成，路径才能跨启动稳定命中
+            UserDefaults.standard.set(newValue.videoURL.standardizedFileURL.path, forKey: lastClipKey)
+        }
+    }
+
+    @ViewBuilder
+    private var workbenchMainArea: some View {
+        if browseMode == .peopleWall {
+            peopleAlbumWallView
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if filteredClips.isEmpty {
+            // 当前筛选下没有可审核片段：不渲染播放器与控制条，避免出现空白播放区，
+            // 但保留清除筛选入口，避免球员筛选/仅看待确认把界面困死。
+            VStack(spacing: 10) {
+                Spacer()
+                Text(localization.t("results_select_to_preview"))
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                Button("library_clear_filter".localized) {
+                    viewModel.selectedPlayerGroupId = nil
+                    viewModel.showNeedsReviewOnly = false
+                    clipFilter = .all
+                    selectInitialClipIfNeeded()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.orange)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            // 剧场预览工作区：上方左右分栏（左看片、右校准与微调），下方自适应 3 行可滚动网格
+            GeometryReader { geo in
+                let bottomGridHeight = min(390, max(132, (geo.size.height - 48) * 0.44))
+                VStack(spacing: 0) {
+                    theaterPlayerPane(totalWidth: geo.size.width)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
+
+                    Divider().background(Color.white.opacity(0.08))
+
+                    clipFilmstripPane(gridHeight: bottomGridHeight)
+                        .clipped()
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private var mergeOverlay: some View {
+        if showMergeSheet {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+
+            MergeClipsSheet(
+                clips: selectedClipsForMerge.isEmpty ? mergeCandidates : selectedClipsForMerge,
+                sessionLabel: viewModel.selectedSession,
+                onClose: { showMergeSheet = false }
+            )
+            .transition(.scale(scale: 0.96).combined(with: .opacity))
+        }
+    }
+
+    /// ⌘Z 撤销：隐藏按钮只负责承接快捷键
+    private var undoShortcutButton: some View {
+        Button("") { undoLastAction() }
+            .keyboardShortcut("z", modifiers: .command)
+            .frame(width: 0, height: 0)
+            .opacity(0)
+            .accessibilityLabel("library_undo".localized)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var undoToastOverlay: some View {
+        if let undoToast {
+            Text(undoToast)
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.ultraThinMaterial)
+                .clipShape(Capsule())
+                .padding(.bottom, 18)
+                .transition(.opacity)
+                .task(id: undoToast) {
+                    try? await Task.sleep(for: .seconds(2))
+                    withAnimation { self.undoToast = nil }
+                }
+        }
+    }
+
     // MARK: - 顶部极简导航栏（场次 + 视频/人物切换 + 侧栏开关）
 
     private var toolbarSection: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
-                adaptiveSessionBar
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 28)
+                if session == nil {
+                    adaptiveSessionBar
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 28)
 
-                // 视图模式切换：视频 / 人物（顶栏唯一右侧控件）
-                HStack(spacing: 2) {
-                    modeToggleButton(title: localization.t("results_mode_theater"), icon: "play.rectangle", isActive: browseMode == .theater) {
-                        browseMode = .theater
+                    // 视图模式切换：视频 / 人物（顶栏唯一右侧控件）
+                    HStack(spacing: 2) {
+                        modeToggleButton(title: localization.t("results_mode_theater"), icon: "play.rectangle", isActive: browseMode == .theater) {
+                            browseMode = .theater
+                        }
+                        modeToggleButton(
+                            title: viewModel.isGroupingPlayers
+                                ? localization.t("results_ai_grouping_progress", viewModel.groupingDoneCount, viewModel.groupingTotalCount)
+                                : localization.t("results_mode_people"),
+                            icon: "person.2",
+                            isActive: browseMode == .peopleWall
+                        ) {
+                            player.pause()
+                            browseMode = .peopleWall
+                        }
                     }
-                    modeToggleButton(
-                        title: viewModel.isGroupingPlayers
-                            ? localization.t("results_ai_grouping_progress", viewModel.groupingDoneCount, viewModel.groupingTotalCount)
-                            : localization.t("results_mode_people"),
-                        icon: "person.2",
-                        isActive: browseMode == .peopleWall
-                    ) {
-                        player.pause()
-                        browseMode = .peopleWall
-                    }
+                    .padding(2)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(Capsule())
+                } else {
+                    // 审核台使用窄顶栏，旧场次切换与人物墙入口不再显示
+                    Spacer()
                 }
-                .padding(2)
-                .background(Color.white.opacity(0.06))
-                .clipShape(Capsule())
             }
 
-            if let err = viewModel.groupingErrorMessage {
+            if let err = viewModel.visibleGroupingErrorMessage {
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .foregroundColor(.brandRed)
@@ -236,6 +580,122 @@ struct ModernResultsView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 9)
+    }
+
+    /// 返回上一级：先退掉判定筛选（判定待确认 / 已排除），已在「全部」时才退出场次。
+    private func handleBack() {
+        if clipFilter != .all {
+            clipFilter = .all
+            return
+        }
+        onBack?()
+    }
+
+    /// 从精彩库进入场次后的窄顶栏：返回、场次信息、待确认筛选与导出入口。
+    @ViewBuilder
+    private func narrowWorkbenchBar(session: String, onBack: @escaping () -> Void) -> some View {
+        let aggregate = viewModel.sessionAggregates.first(where: { $0.name == session })
+        let pendingCount = aggregate?.pendingCount ?? 0
+        HStack(spacing: 10) {
+            Button(action: onBack) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.85))
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.07))
+                    .cornerRadius(6)
+            }
+            .buttonStyle(.plain)
+            .help("library_back_to_library".localized)
+
+            Text(session)
+                .font(.headline)
+                .foregroundColor(.white)
+                .lineLimit(1)
+
+            if let date = aggregate?.sessionDate {
+                Text(date.formatted(date: .abbreviated, time: .omitted))
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("library_goal_count".localized(aggregate?.clipCount ?? 0))
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            Text("library_player_count".localized(viewModel.playerStats.count))
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            Button("library_pending_count".localized(pendingCount)) { clipFilter = .pending }
+                .buttonStyle(.plain)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(pendingCount > 0 ? Color.orange : Color.secondary)
+
+            Spacer()
+
+            Menu {
+                Button("library_export_single".localized) { requestExport(.single) }
+                Button("library_export_merged".localized) { requestExport(.merged) }
+                Button("library_export_per_player".localized) { requestExport(.perPlayer) }
+            } label: {
+                Label("library_export_button".localized(exportableCount), systemImage: "square.and.arrow.up")
+                    .font(.system(size: 11.5, weight: .semibold))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(exportableCount == 0 || viewModel.isGroupingPlayers || isExporting)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Color.black.opacity(0.16))
+    }
+
+    // MARK: - 导出流程（Task 10）
+
+    /// 先算出计划并弹确认框，用户确认后才选择目录。
+    private func requestExport(_ mode: ExportMode) {
+        guard let session else { return }
+        let all = viewModel.clips.filter { $0.sessionName == session }
+        let plan = ExportPlanner.plan(clips: all, mode: mode, sessionName: session)
+        guard !plan.files.isEmpty else {
+            exportError = "library_export_no_clips".localized
+            return
+        }
+        let missing = all.filter {
+            $0.selectionStatus == .keep && !FileManager.default.fileExists(atPath: $0.videoURL.path)
+        }
+        pendingExport = PendingExport(
+            plan: plan,
+            pendingCount: all.filter { $0.selectionStatus == .pending }.count,
+            excludedCount: all.filter { $0.selectionStatus == .excluded }.count,
+            missingClips: missing
+        )
+    }
+
+    private func chooseExportDirectory(for request: PendingExport) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.message = "library_export_session".localized
+        panel.prompt = "library_export_panel_prompt".localized
+        panel.begin { response in
+            guard response == .OK, let directory = panel.url else { return }
+            Task { @MainActor in
+                isExporting = true
+                defer { isExporting = false }
+                do {
+                    let result = try await ClipManager.shared.export(plan: request.plan, to: directory) { _ in }
+                    exportSummary = result.summary
+                    NSWorkspace.shared.activateFileViewerSelecting([
+                        directory.appendingPathComponent(request.plan.sessionName, isDirectory: true)
+                    ])
+                } catch {
+                    exportError = error.localizedDescription
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -309,10 +769,10 @@ struct ModernResultsView: View {
                 Image(systemName: "person.2.crop.square.stack")
                     .font(.system(size: 52))
                     .foregroundColor(.brandOrange.opacity(0.7))
-                Text("尚未生成当前场次的人物相册")
+                Text("library_people_empty_title".localized)
                     .font(.title3.bold())
                     .foregroundColor(.white)
-                Text("点击下方按钮，离线识别本场所有进球人并自动聚类，方便按人一键合并导出个人集锦。")
+                Text("library_people_empty_message".localized)
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
@@ -323,8 +783,11 @@ struct ModernResultsView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkles")
                         Text(viewModel.isGroupingPlayers
-                             ? "其他场次识别中（\(viewModel.groupingDoneCount)/\(viewModel.groupingTotalCount)）..."
-                             : "开始 AI 识别进球人")
+                             ? "library_grouping_other_running".localized(
+                                viewModel.groupingDoneCount,
+                                viewModel.groupingTotalCount
+                             )
+                             : "library_grouping_start".localized)
                     }
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(.white)
@@ -338,7 +801,7 @@ struct ModernResultsView: View {
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(viewModel.isGroupingPlayers)
+                .disabled(viewModel.isGroupingPlayers || viewModel.selectedSession == nil)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(40)
@@ -364,7 +827,7 @@ struct ModernResultsView: View {
     @ViewBuilder
     private var peopleWallActionBar: some View {
         HStack(spacing: 12) {
-            Text("共 \(viewModel.playerStats.count) 位球员")
+            Text(localization.t("results_people_count", viewModel.playerStats.count))
                 .font(.system(size: 13, weight: .bold))
                 .foregroundColor(.white)
 
@@ -377,7 +840,7 @@ struct ModernResultsView: View {
                 }) {
                     HStack(spacing: 5) {
                         Image(systemName: "exclamationmark.circle.fill")
-                        Text("去核对待确认 (\(viewModel.sessionNeedsReviewCount))")
+                        Text("library_people_go_review".localized(viewModel.sessionNeedsReviewCount))
                     }
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundColor(.black)
@@ -392,7 +855,7 @@ struct ModernResultsView: View {
             Spacer()
 
             if isMergePeopleMode {
-                Text("勾选多张其实是同一个人的卡片：已选 \(selectedMergeGroupIds.count) 组")
+                Text("library_people_merge_hint".localized(selectedMergeGroupIds.count))
                     .font(.system(size: 11.5))
                     .foregroundColor(.secondary)
 
@@ -401,18 +864,14 @@ struct ModernResultsView: View {
                         .map(\.groupId)
                         .filter { selectedMergeGroupIds.contains($0) }
                     if let target = ordered.first, ordered.count >= 2 {
-                        ClipManager.shared.mergeMultiplePlayerGroups(
-                            inSession: viewModel.selectedSession,
-                            groupIds: ordered,
-                            into: target
-                        )
+                        mergeGroups(ordered, into: target)
                     }
                     selectedMergeGroupIds.removeAll()
                     isMergePeopleMode = false
                 }) {
                     HStack(spacing: 4) {
                         Image(systemName: "arrow.triangle.merge")
-                        Text("合并所选 (\(selectedMergeGroupIds.count))")
+                        Text("library_people_merge_selected".localized(selectedMergeGroupIds.count))
                     }
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundColor(.black)
@@ -424,7 +883,7 @@ struct ModernResultsView: View {
                 .buttonStyle(.plain)
                 .disabled(selectedMergeGroupIds.count < 2)
 
-                Button("取消") {
+                Button("cancel".localized) {
                     selectedMergeGroupIds.removeAll()
                     isMergePeopleMode = false
                 }
@@ -470,7 +929,7 @@ struct ModernResultsView: View {
                     .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .disabled(viewModel.isGroupingPlayers)
+                .disabled(viewModel.isGroupingPlayers || viewModel.selectedSession == nil)
             }
         }
         .padding(.horizontal, 20)
@@ -511,7 +970,7 @@ struct ModernResultsView: View {
                         .background(Color.black.opacity(0.55).clipShape(Circle()))
                         .padding(6)
                 } else if stat.needsReviewCount > 0 {
-                    Text("\(stat.needsReviewCount) 待确认")
+                    Text("library_pending_count".localized(stat.needsReviewCount))
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.black)
                         .padding(.horizontal, 7)
@@ -528,7 +987,7 @@ struct ModernResultsView: View {
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
-                    Text("\(stat.count) 个进球")
+                    Text("library_card_goals".localized(stat.count))
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                 }
@@ -559,6 +1018,8 @@ struct ModernResultsView: View {
                                 .clipShape(Circle())
                         }
                         .buttonStyle(.plain)
+                        // spec：非空球员组不可删除
+                        .disabled(stat.count > 0)
                     }
                 }
             }
@@ -579,11 +1040,7 @@ struct ModernResultsView: View {
             guard let payload = items.first, payload.hasPrefix("group:") else { return false }
             let sourceGroupId = String(payload.dropFirst("group:".count))
             guard sourceGroupId != stat.groupId else { return false }
-            ClipManager.shared.mergePlayerGroup(
-                inSession: viewModel.selectedSession,
-                from: sourceGroupId,
-                into: stat.groupId
-            )
+            mergeGroups([sourceGroupId, stat.groupId], into: stat.groupId)
             return true
         } isTargeted: { targeted in
             draggedOverGroupId = targeted ? stat.groupId : (draggedOverGroupId == stat.groupId ? nil : draggedOverGroupId)
@@ -607,8 +1064,8 @@ struct ModernResultsView: View {
     // MARK: - 剧场主播放器工作区
 
     private func activeClipIndexLabel(for clip: HighlightClip) -> String? {
-        guard let idx = filteredClips.firstIndex(where: { $0.id == clip.id }) else { return nil }
-        return "\(idx + 1) / \(filteredClips.count)"
+        guard let idx = visibleClips.firstIndex(where: { $0.id == clip.id }) else { return nil }
+        return "\(idx + 1) / \(visibleClips.count)"
     }
 
     @ViewBuilder
@@ -623,10 +1080,11 @@ struct ModernResultsView: View {
                 Menu {
                     ForEach(viewModel.playerStats) { target in
                         Button {
-                            ClipManager.shared.assignPlayerGroup(
-                                for: clip,
+                            assignClip(
+                                clip,
                                 groupId: target.groupId,
-                                groupName: target.displayName
+                                groupName: target.displayName,
+                                avatarPath: target.avatarPath
                             )
                         } label: {
                             HStack {
@@ -640,11 +1098,11 @@ struct ModernResultsView: View {
                     Divider()
                     Button(localization.t("results_group_new")) {
                         let newId = "Player_\(viewModel.playerStats.count + 1)"
-                        ClipManager.shared.assignPlayerGroup(for: clip, groupId: newId, groupName: newId)
+                        assignClip(clip, groupId: newId, groupName: newId)
                     }
                     if clip.playerGroupId != nil {
-                        Button("清除球员归属", role: .destructive) {
-                            ClipManager.shared.assignPlayerGroup(for: clip, groupId: nil, groupName: nil)
+                        Button("library_clear_player_assignment".localized, role: .destructive) {
+                            clearAssignment(for: clip)
                         }
                     }
                 } label: {
@@ -668,9 +1126,60 @@ struct ModernResultsView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
+                // 识别中禁止通过标题栏菜单改归属，避免压入撤销快照
+                .disabled(viewModel.isGroupingCurrentScope)
             }
 
             Spacer()
+
+            // 快退/快进：键盘 ←/→ 由根视图 onKeyPress 处理，这里只负责鼠标与 tooltip
+            HStack(spacing: 4) {
+                Button { seek(by: -2) } label: {
+                    Image(systemName: "gobackward.2")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.8))
+                        .frame(width: 24, height: 24)
+                        .background(Color.white.opacity(0.07))
+                        .cornerRadius(5)
+                }
+                .buttonStyle(.plain)
+                .help("library_seek_back".localized)
+
+                Button { seek(by: 2) } label: {
+                    Image(systemName: "goforward.2")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.8))
+                        .frame(width: 24, height: 24)
+                        .background(Color.white.opacity(0.07))
+                        .cornerRadius(5)
+                }
+                .buttonStyle(.plain)
+                .help("library_seek_forward".localized)
+            }
+
+            Button { cyclePlaybackRate() } label: {
+                Text(String(format: "%.1f×", playbackRate))
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundColor(.white.opacity(0.8))
+                    .padding(.horizontal, 6)
+                    .frame(height: 24)
+                    .background(Color.white.opacity(0.07))
+                    .cornerRadius(5)
+            }
+            .buttonStyle(.plain)
+            .help("library_playback_rate".localized)
+
+            Image(systemName: playbackVolume == 0 ? "speaker.slash" : "speaker.wave.2")
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+            Slider(
+                value: Binding(get: { Double(playbackVolume) }, set: { setVolume(Float($0)) }),
+                in: 0...1
+            )
+            .frame(width: 72)
+            .controlSize(.mini)
+            .help("library_playback_volume".localized)
 
             // 极简翻页与序号（合并进标题栏，释放底部视频高度）
             HStack(spacing: 4) {
@@ -683,7 +1192,7 @@ struct ModernResultsView: View {
                         .cornerRadius(5)
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(.leftArrow, modifiers: [])
+                .help("library_prev_clip".localized)
 
                 if let counter = activeClipIndexLabel(for: clip) {
                     Text(counter)
@@ -701,7 +1210,7 @@ struct ModernResultsView: View {
                         .cornerRadius(5)
                 }
                 .buttonStyle(.plain)
-                .keyboardShortcut(.rightArrow, modifiers: [])
+                .help("library_next_clip".localized)
             }
 
             Button(action: {
@@ -717,7 +1226,7 @@ struct ModernResultsView: View {
     }
 
     private func theaterPlayerPane(totalWidth: CGFloat) -> some View {
-        let inspectorWidth = min(420, max(280, totalWidth * 0.36))
+        let inspectorWidth = totalWidth < 1280 ? 320 : min(420, max(280, totalWidth * 0.36))
         return Group {
             if let clip = activeClip {
                 ZStack(alignment: .trailing) {
@@ -837,8 +1346,8 @@ struct ModernResultsView: View {
                 Spacer()
                 if inspectorTab == .groups {
                     Button(action: {
-                        let newId = "Player_\(viewModel.playerStats.count + 1)"
-                        ClipManager.shared.assignPlayerGroup(for: clip, groupId: newId, groupName: newId)
+                        // 走 AddPlayerSheet，确保新球员登记进 manualGroups
+                        showAddPlayer = true
                     }) {
                         Image(systemName: "plus")
                             .font(.system(size: 11.5, weight: .semibold))
@@ -859,7 +1368,7 @@ struct ModernResultsView: View {
                         } label: {
                             Label(localization.t("results_regroup_shooters"), systemImage: "sparkles")
                         }
-                        .disabled(viewModel.isGroupingPlayers)
+                        .disabled(viewModel.isGroupingPlayers || viewModel.selectedSession == nil)
                     } label: {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 11.5, weight: .semibold))
@@ -878,56 +1387,23 @@ struct ModernResultsView: View {
             Divider().background(Color.white.opacity(0.07))
 
             if inspectorTab == .groups {
+                // 判定状态筛选只作用于片段列表；「微调」针对当前片段，不显示筛选
+                Picker("library_filter_label".localized, selection: $clipFilter) {
+                    Text("library_filter_all".localized).tag(ClipSelectionFilter.all)
+                    Text("library_filter_verdict_pending".localized(verdictPendingCount))
+                        .tag(ClipSelectionFilter.pending)
+                    Text("library_filter_excluded".localized).tag(ClipSelectionFilter.excluded)
+                }
+                .pickerStyle(.segmented)
+                .controlSize(.small)
+                .labelsHidden()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+
+                Divider().background(Color.white.opacity(0.07))
+
                 ScrollView(.vertical, showsIndicators: true) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        groupQuickFilterRow(for: clip)
-
-                        if let editGid = editingPlayerGroupId,
-                           let editStat = viewModel.playerStats.first(where: { $0.groupId == editGid }) {
-                            groupEditingBanner(stat: editStat, currentClip: clip)
-                        } else if clip.playerNeedsReview && clip.playerGroupId != nil {
-                            HStack(spacing: 8) {
-                                Circle().fill(Color.yellow).frame(width: 6, height: 6)
-                                Text(clip.displayPlayerName ?? "")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(.white.opacity(0.9))
-                                Spacer()
-                                Button("确认并下一球") {
-                                    ClipManager.shared.confirmPlayerGroup(for: clip)
-                                    stepClip(offset: 1)
-                                }
-                                .buttonStyle(.plain)
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundColor(.black)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(Color.neonGreen)
-                                .cornerRadius(6)
-                            }
-                            .padding(8)
-                            .background(Color.yellow.opacity(0.1))
-                            .cornerRadius(8)
-                        }
-
-                        if viewModel.isGroupingCurrentScope {
-                            BasketballBounceProgressView(
-                                doneCount: viewModel.groupingDoneCount,
-                                totalCount: viewModel.groupingTotalCount,
-                                scopeTitle: nil,
-                                isCompact: true
-                            )
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                        } else if viewModel.playerStats.isEmpty {
-                            Text(localization.t("results_group_empty_hint"))
-                                .font(.system(size: 11))
-                                .foregroundColor(.secondary)
-                                .padding(.vertical, 12)
-                        } else {
-                            groupCardsGrid(for: clip)
-                        }
-                    }
-                    .padding(10)
+                    groupsInspectorContent(for: clip)
                 }
             } else {
                 ScrollView(.vertical, showsIndicators: true) {
@@ -952,6 +1428,105 @@ struct ModernResultsView: View {
     }
 
     @ViewBuilder
+    private func groupsInspectorContent(for clip: HighlightClip) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sourceMissingWarning
+            groupQuickFilterRow(for: clip)
+            groupingErrorBanner
+            pendingReviewBanner(for: clip)
+
+            if viewModel.isGroupingCurrentScope {
+                BasketballBounceProgressView(
+                    doneCount: viewModel.groupingDoneCount,
+                    totalCount: viewModel.groupingTotalCount,
+                    scopeTitle: nil,
+                    isCompact: true
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+            } else {
+                ReviewPlayerSidebar(
+                    stats: viewModel.playerStats,
+                    selectedGroupId: viewModel.selectedPlayerGroupId,
+                    canAdd: viewModel.selectedSession != nil,
+                    onSelect: { groupId in
+                        viewModel.selectedPlayerGroupId = groupId
+                        // 切换球员筛选后 activeClip 可能已不在可见集合，立即落到该组第一球
+                        selectInitialClipIfNeeded()
+                    },
+                    onAssign: { assign(to: $0) },
+                    onMerge: { source, target in
+                        mergeGroups([source.groupId, target.groupId], into: target.groupId)
+                        // 合并后源分组已不存在，筛选切到目标球员，避免停在空列表
+                        if viewModel.selectedPlayerGroupId == source.groupId {
+                            viewModel.selectedPlayerGroupId = target.groupId
+                            selectInitialClipIfNeeded()
+                        }
+                    },
+                    onAdd: { showAddPlayer = true },
+                    onShowTips: { showShortcutTips = true },
+                    onRename: { stat in
+                        renamePlayerDraft = stat.displayName
+                        renamingPlayerGroupId = stat.groupId
+                    },
+                    onChangeAvatar: { stat in
+                        avatarPickerGroupId = stat.groupId
+                    },
+                    onDelete: { stat in
+                        deletingPlayerGroup = stat
+                    }
+                )
+            }
+        }
+        .padding(10)
+    }
+
+    @ViewBuilder
+    private var groupingErrorBanner: some View {
+        if let err = viewModel.visibleGroupingErrorMessage {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(.brandRed)
+                Text(err)
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.brandRed)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func pendingReviewBanner(for clip: HighlightClip) -> some View {
+        if clip.playerNeedsReview && clip.playerGroupId != nil {
+            HStack(spacing: 8) {
+                Circle().fill(Color.yellow).frame(width: 6, height: 6)
+                Text(clip.displayPlayerName ?? "")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.9))
+                Spacer()
+                Button("library_confirm_next".localized) {
+                    guard !viewModel.isGroupingCurrentScope else { return }
+                    undoStack.push(.assignment(before: snapshot(of: clip, slot: currentSlot(for: clip))))
+                    ClipManager.shared.confirmPlayerGroup(for: clip)
+                    stepClip(offset: 1)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10.5, weight: .bold))
+                .foregroundColor(.black)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.neonGreen)
+                .cornerRadius(6)
+                .disabled(viewModel.isGroupingCurrentScope)
+            }
+            .padding(8)
+            .background(Color.yellow.opacity(0.1))
+            .cornerRadius(8)
+        }
+    }
+
+    @ViewBuilder
     private func inspectorTabButton(title: String, tab: InspectorTab) -> some View {
         let active = inspectorTab == tab
         Button(action: {
@@ -970,221 +1545,83 @@ struct ModernResultsView: View {
         .buttonStyle(.plain)
     }
 
+    /// 仅保留必要的源视频缺失提示；片段信息/证据已由顶部标题与胶片条呈现。
+    @ViewBuilder
+    private var sourceMissingWarning: some View {
+        if activeSourceMissing {
+            HStack(spacing: 5) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 9))
+                Text("library_source_missing".localized)
+                    .font(.system(size: 10))
+            }
+            .foregroundStyle(.orange)
+        }
+    }
+
+    private var activeSourceMissing: Bool {
+        guard let src = activeClip?.sourceVideoURL else { return false }
+        return !FileManager.default.fileExists(atPath: src.path)
+    }
+
     @ViewBuilder
     private func groupQuickFilterRow(for clip: HighlightClip) -> some View {
         HStack(spacing: 6) {
-            Button(action: {
-                viewModel.selectedPlayerGroupId = nil
-                viewModel.showNeedsReviewOnly = false
-                selectInitialClipIfNeeded()
-            }) {
-                let isAll = viewModel.selectedPlayerGroupId == nil && !viewModel.showNeedsReviewOnly
-                Text(localization.t("results_group_all"))
-                    .font(.system(size: 11, weight: isAll ? .semibold : .regular))
-                    .foregroundColor(isAll ? .white : .secondary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(isAll ? Color.white.opacity(0.15) : Color.white.opacity(0.05))
-                    .clipShape(Capsule())
-            }
-            .buttonStyle(.plain)
-
+            allGroupFilterChip
             if viewModel.sessionNeedsReviewCount > 0 {
-                Button(action: {
-                    viewModel.selectedPlayerGroupId = nil
-                    viewModel.showNeedsReviewOnly.toggle()
-                    selectInitialClipIfNeeded()
-                }) {
-                    Text(localization.t("results_group_review", viewModel.sessionNeedsReviewCount))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(viewModel.showNeedsReviewOnly ? .black : .yellow.opacity(0.9))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(viewModel.showNeedsReviewOnly ? Color.yellow : Color.yellow.opacity(0.13))
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
+                reviewGroupFilterChip
             }
-
             Spacer()
         }
     }
 
-    @ViewBuilder
-    private func groupEditingBanner(stat: ResultsViewModel.PlayerStat, currentClip: HighlightClip) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "slider.horizontal.3")
-                    .foregroundColor(.brandOrange)
-                Text("正在编辑「\(stat.displayName)」— 可拖入下方视频或一键分配")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                Spacer()
-                Button("完成") {
-                    editingPlayerGroupId = nil
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 10.5, weight: .bold))
-                .foregroundColor(.white)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Color.white.opacity(0.16))
-                .cornerRadius(5)
-            }
-
-            HStack(spacing: 6) {
-                Button(action: {
-                    ClipManager.shared.assignPlayerGroup(for: currentClip, groupId: stat.groupId, groupName: stat.displayName)
-                    stepClip(offset: 1)
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus.circle.fill")
-                        Text("当前视频归入此组并下一球")
-                    }
-                    .font(.system(size: 10.5, weight: .bold))
-                    .foregroundColor(.black)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4.5)
-                    .background(Color.neonGreen)
-                    .cornerRadius(6)
-                }
-                .buttonStyle(.plain)
-
-                if !selectedClipsForMerge.isEmpty {
-                    Button(action: {
-                        ClipManager.shared.assignPlayerGroup(for: selectedClipsForMerge, groupId: stat.groupId, groupName: stat.displayName)
-                        selectedClipIDs.removeAll()
-                    }) {
-                        Text("勾选的 \(selectedClipsForMerge.count) 球归入此组")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4.5)
-                            .background(Color.blue.opacity(0.45))
-                            .cornerRadius(6)
-                    }
-                    .buttonStyle(.plain)
-                }
-                Spacer()
-            }
+    /// 全部/球员待确认 是二选一的筛选：选中项实心高亮，未选中项只留描边。
+    private var allGroupFilterChip: some View {
+        let isActive = viewModel.selectedPlayerGroupId == nil && !viewModel.showNeedsReviewOnly
+        return Button(action: {
+            viewModel.selectedPlayerGroupId = nil
+            viewModel.showNeedsReviewOnly = false
+            selectInitialClipIfNeeded()
+        }) {
+            Text(localization.t("results_group_all"))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(isActive ? .white : .secondary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(isActive ? Color.brandOrange : Color.clear)
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(
+                        isActive ? Color.brandOrange : Color.white.opacity(0.12),
+                        lineWidth: 1
+                    )
+                )
         }
-        .padding(9)
-        .background(Color.brandOrange.opacity(0.14))
-        .cornerRadius(8)
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.brandOrange.opacity(0.55), lineWidth: 1))
+        .buttonStyle(.plain)
     }
 
-    @ViewBuilder
-    private func groupCardsGrid(for clip: HighlightClip) -> some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 84, maximum: 106), spacing: 8)],
-            spacing: 8
-        ) {
-                ForEach(viewModel.playerStats) { target in
-                    let isViewingGroup = viewModel.selectedPlayerGroupId == target.groupId
-                    let isEditingGroup = editingPlayerGroupId == target.groupId
-                    PlayerQuickAssignCard(
-                        target: target,
-                        isCurrent: isViewingGroup,
-                        isClipOwner: clip.playerGroupId == target.groupId,
-                        isEditing: isEditingGroup,
-                        onSelect: {
-                            // 左键点击组：切换查看该组对应的视频内容（再次点击则回到全部）
-                            viewModel.showNeedsReviewOnly = false
-                            if viewModel.selectedPlayerGroupId == target.groupId {
-                                viewModel.selectedPlayerGroupId = nil
-                            } else {
-                                viewModel.selectedPlayerGroupId = target.groupId
-                            }
-                            selectInitialClipIfNeeded()
-                        },
-                        onDropClipPayload: { payload in
-                            if payload.hasPrefix("group:") {
-                                let srcId = String(payload.dropFirst("group:".count))
-                                guard srcId != target.groupId else { return false }
-                                ClipManager.shared.mergePlayerGroup(
-                                    inSession: viewModel.selectedSession,
-                                    from: srcId,
-                                    into: target.groupId
-                                )
-                                return true
-                            }
-                            return handleDropClip(payload: payload, onto: target)
-                        }
+    private var reviewGroupFilterChip: some View {
+        let isActive = viewModel.showNeedsReviewOnly
+        return Button(action: {
+            viewModel.selectedPlayerGroupId = nil
+            viewModel.showNeedsReviewOnly.toggle()
+            selectInitialClipIfNeeded()
+        }) {
+            Text(localization.t("results_group_review", viewModel.sessionNeedsReviewCount))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(isActive ? .black : .yellow.opacity(0.9))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(isActive ? Color.yellow : Color.clear)
+                .clipShape(Capsule())
+                .overlay(
+                    Capsule().stroke(
+                        isActive ? Color.clear : Color.yellow.opacity(0.35),
+                        lineWidth: 1
                     )
-                    .draggable("group:\(target.groupId)")
-                    .contextMenu {
-                        Button {
-                            editingPlayerGroupId = target.groupId
-                            viewModel.selectedPlayerGroupId = nil
-                            viewModel.showNeedsReviewOnly = false
-                        } label: {
-                            Label("分配视频到此组", systemImage: "slider.horizontal.3")
-                        }
-
-                        Button {
-                            ClipManager.shared.assignPlayerGroup(
-                                for: clip,
-                                groupId: target.groupId,
-                                groupName: target.displayName
-                            )
-                        } label: {
-                            Label("加入当前视频", systemImage: "plus.circle")
-                        }
-
-                        if !selectedClipsForMerge.isEmpty {
-                            Button {
-                                ClipManager.shared.assignPlayerGroup(
-                                    for: selectedClipsForMerge,
-                                    groupId: target.groupId,
-                                    groupName: target.displayName
-                                )
-                                selectedClipIDs.removeAll()
-                            } label: {
-                                Label("加入已选视频 (\(selectedClipsForMerge.count))", systemImage: "checkmark.rectangle.stack")
-                            }
-                        }
-
-                        Divider()
-
-                        Button {
-                            renamePlayerDraft = target.displayName
-                            renamingPlayerGroupId = target.groupId
-                        } label: {
-                            Label("重命名", systemImage: "pencil")
-                        }
-
-                        let others = viewModel.playerStats.filter { $0.groupId != target.groupId }
-                        if !others.isEmpty {
-                            Menu {
-                                ForEach(others) { dest in
-                                    Button("\(dest.displayName) (\(dest.count))") {
-                                        ClipManager.shared.mergePlayerGroup(
-                                            inSession: viewModel.selectedSession,
-                                            from: target.groupId,
-                                            into: dest.groupId
-                                        )
-                                        if viewModel.selectedPlayerGroupId == target.groupId {
-                                            viewModel.selectedPlayerGroupId = dest.groupId
-                                        }
-                                    }
-                                }
-                            } label: {
-                                Label("合并到", systemImage: "arrow.triangle.merge")
-                            }
-                        }
-
-                        Divider()
-
-                        Button(role: .destructive) {
-                            deletingPlayerGroup = target
-                        } label: {
-                            Label("删除分组", systemImage: "trash")
-                        }
-                    }
-                }
-            }
+                )
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - 底部自适应缩略图网格
@@ -1207,10 +1644,11 @@ struct ModernResultsView: View {
                     Menu {
                         ForEach(viewModel.playerStats) { target in
                             Button("\(target.displayName) (\(target.count))") {
-                                ClipManager.shared.assignPlayerGroup(
-                                    for: selectedClipsForMerge,
+                                assignClips(
+                                    selectedClipsForAssignment,
                                     groupId: target.groupId,
-                                    groupName: target.displayName
+                                    groupName: target.displayName,
+                                    avatarPath: target.avatarPath
                                 )
                                 selectedClipIDs.removeAll()
                             }
@@ -1218,17 +1656,13 @@ struct ModernResultsView: View {
                         Divider()
                         Button(localization.t("results_group_new")) {
                             let newId = "Player_\(viewModel.playerStats.count + 1)"
-                            ClipManager.shared.assignPlayerGroup(
-                                for: selectedClipsForMerge,
-                                groupId: newId,
-                                groupName: newId
-                            )
+                            assignClips(selectedClipsForAssignment, groupId: newId, groupName: newId)
                             selectedClipIDs.removeAll()
                         }
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "person.badge.plus")
-                            Text(localization.t("results_group_batch_assign", selectedClipsForMerge.count))
+                            Text(localization.t("results_group_batch_assign", selectedClipsForAssignment.count))
                         }
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(.white)
@@ -1277,7 +1711,7 @@ struct ModernResultsView: View {
                     HStack(spacing: 5) {
                         Image(systemName: "film.stack.fill")
                         Text(selectedClipsForMerge.isEmpty
-                             ? localization.t("results_merge_all", filteredClips.count)
+                             ? localization.t("results_merge_all", mergeCandidates.count)
                              : localization.t("results_merge_selected", selectedClipsForMerge.count))
                     }
                     .font(.system(size: 11.5, weight: .bold))
@@ -1290,7 +1724,7 @@ struct ModernResultsView: View {
                     .cornerRadius(6)
                 }
                 .buttonStyle(.plain)
-                .disabled(filteredClips.isEmpty)
+                .disabled(mergeCandidates.isEmpty)
             }
             .padding(.horizontal, 18)
             .padding(.top, 9)
@@ -1298,33 +1732,44 @@ struct ModernResultsView: View {
 
             ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: true) {
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 156, maximum: 196), spacing: 10)],
-                    spacing: 10
-                ) {
-                    ForEach(filteredClips) { clip in
-                        HighlightClipCard(
-                            clip: clip,
-                            isActive: activeClip?.id == clip.id,
-                            isSelected: selectedClipIDs.contains(clip.id),
-                            isCompact: true,
-                            hasAnySelection: !selectedClipIDs.isEmpty,
-                            hidePlayerBadge: viewModel.selectedPlayerGroupId != nil,
-                            onPlay: { selectAndPlay(clip) },
-                            onToggleSelect: { toggleSelection(clip) },
-                            onDelete: { deleteAndAdvance(clip) }
-                        )
-                        .id(clip.id)
-                        .draggable("clip:\(clip.videoURL.path)")
-                        .onAppear {
-                            if clip.thumbnail == nil {
-                                ClipManager.shared.ensureThumbnail(for: clip.videoURL)
+                if visibleClips.isEmpty {
+                    Button("library_empty_filter".localized) { clipFilter = .all }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, minHeight: 72)
+                } else {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 156, maximum: 196), spacing: 10)],
+                        spacing: 10
+                    ) {
+                        ForEach(visibleClips) { clip in
+                            HighlightClipCard(
+                                clip: clip,
+                                isActive: activeClip?.id == clip.id,
+                                isSelected: selectedClipIDs.contains(clip.id),
+                                isCompact: true,
+                                hasAnySelection: !selectedClipIDs.isEmpty,
+                                hidePlayerBadge: viewModel.selectedPlayerGroupId != nil,
+                                onPlay: { selectAndPlay(clip) },
+                                onToggleSelect: { toggleSelection(clip) },
+                                onDelete: { deleteAndAdvance(clip) }
+                            )
+                            .id(clip.id)
+                            .onAppear {
+                                // 只对进入可视区的卡片按需加载；滚出可视区不补请求。
+                                if clip.thumbnail == nil {
+                                    ClipManager.shared.requestThumbnail(for: clip)
+                                }
+                                if clip.duration == 0 {
+                                    ClipManager.shared.requestDuration(for: clip)
+                                }
                             }
                         }
                     }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
             }
             .frame(height: gridHeight)
             .background(Color.black.opacity(0.12))
@@ -1487,14 +1932,14 @@ struct ModernResultsView: View {
     // MARK: - 交互逻辑
     
     private var allFilteredSelected: Bool {
-        !filteredClips.isEmpty && filteredClips.allSatisfy { selectedClipIDs.contains($0.id) }
+        !visibleClips.isEmpty && visibleClips.allSatisfy { selectedClipIDs.contains($0.id) }
     }
-    
+
     private func toggleSelectAll() {
         if allFilteredSelected {
-            for clip in filteredClips { selectedClipIDs.remove(clip.id) }
+            for clip in visibleClips { selectedClipIDs.remove(clip.id) }
         } else {
-            for clip in filteredClips { selectedClipIDs.insert(clip.id) }
+            for clip in visibleClips { selectedClipIDs.insert(clip.id) }
         }
     }
     
@@ -1506,30 +1951,6 @@ struct ModernResultsView: View {
         }
     }
 
-    /// 处理拖拽视频卡片到右侧球员卡片的归属操作（若被拖切片在多选集合内，则批量一起归属）
-    private func handleDropClip(payload: String, onto target: ResultsViewModel.PlayerStat) -> Bool {
-        guard payload.hasPrefix("clip:") else { return false }
-        let path = String(payload.dropFirst("clip:".count))
-        guard let draggedClip = viewModel.clips.first(where: { $0.videoURL.path == path }) else {
-            return false
-        }
-        if selectedClipIDs.contains(draggedClip.id) && !selectedClipsForMerge.isEmpty {
-            ClipManager.shared.assignPlayerGroup(
-                for: selectedClipsForMerge,
-                groupId: target.groupId,
-                groupName: target.displayName
-            )
-            selectedClipIDs.removeAll()
-        } else {
-            ClipManager.shared.assignPlayerGroup(
-                for: draggedClip,
-                groupId: target.groupId,
-                groupName: target.displayName
-            )
-        }
-        return true
-    }
-    
     private func refreshRetrimAvailability() async {
         guard let clip = activeClip,
               let sourcePath = clip.sourceVideoURL?.path,
@@ -1544,20 +1965,34 @@ struct ModernResultsView: View {
         canRetrimActiveClip = exists
     }
 
+    /// 从精彩库首层进入时应用指定场次；同一次进入只应用一次，旧入口（session == nil）为 no-op。
+    private func applyEntrySessionIfNeeded() {
+        guard let session, appliedEntrySession != session else { return }
+        appliedEntrySession = session
+        viewModel.selectedSession = session
+        // 首次进入该场次且从未识别过时自动排队一次人物识别（spec §6.1）
+        if ClipManager.shared.groupingMeta(for: session).lastGroupedAt == nil,
+           viewModel.clips.contains(where: { $0.sessionName == session }) {
+            viewModel.enqueueGrouping(for: session)
+        }
+        // 审核台只用 theater 布局；人物墙是旧入口，进入场次时强制关掉
+        viewModel.isPeopleWallActive = false
+    }
+
     private func selectInitialClipIfNeeded() {
-        guard !filteredClips.isEmpty else {
+        guard !visibleClips.isEmpty else {
             activeClip = nil
             player.pause()
             return
         }
         if let current = activeClip,
-           let refreshed = filteredClips.first(where: { $0.id == current.id }) {
+           let refreshed = visibleClips.first(where: { $0.id == current.id }) {
             if refreshed != current {
                 activeClip = refreshed
             }
             return
         }
-        selectAndPlay(filteredClips[0], autoPlay: false)
+        selectAndPlay(visibleClips[0], autoPlay: false)
     }
 
     private func selectAndPlay(_ clip: HighlightClip, autoPlay: Bool = true) {
@@ -1570,7 +2005,8 @@ struct ModernResultsView: View {
         let item = AVPlayerItem(asset: asset)
         player.replaceCurrentItem(with: item)
         if autoPlay {
-            player.play()
+            // replaceCurrentItem 会把 rate 重置为 0，需要显式按记忆倍速播放
+            player.playImmediately(atRate: playbackRate)
         }
     }
 
@@ -1752,17 +2188,317 @@ struct ModernResultsView: View {
     
     private func stepClip(offset: Int) {
         guard let current = activeClip,
-              let idx = filteredClips.firstIndex(where: { $0.id == current.id }) else {
+              let idx = visibleClips.firstIndex(where: { $0.id == current.id }) else {
             return
         }
         let nextIdx = idx + offset
-        if nextIdx >= 0 && nextIdx < filteredClips.count {
-            selectAndPlay(filteredClips[nextIdx])
+        if nextIdx >= 0 && nextIdx < visibleClips.count {
+            selectAndPlay(visibleClips[nextIdx])
         }
     }
-    
+
+    // MARK: - 审核台键盘、撤销与播放偏好
+
+    /// 输入框聚焦时让出快捷键，避免重命名/新建球员时数字键触发分配。
+    private func handleKey(_ action: () -> Void) -> KeyPress.Result {
+        guard !isTextInputFocused, !showAddPlayer else { return .ignored }
+        action()
+        return .handled
+    }
+
+    private func togglePlayback() {
+        if player.timeControlStatus == .playing {
+            player.pause()
+        } else {
+            player.playImmediately(atRate: playbackRate)
+        }
+    }
+
+    private func seek(by seconds: Double) {
+        guard let item = player.currentItem else { return }
+        let durationSeconds = item.duration.seconds
+        let maxSeconds = durationSeconds.isFinite ? durationSeconds : player.currentTime().seconds + max(0, seconds)
+        let targetSeconds = min(max(player.currentTime().seconds + seconds, 0), maxSeconds)
+        let target = CMTime(seconds: targetSeconds, preferredTimescale: 600)
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    private func snapshot(of clip: HighlightClip, slot: Int?) -> AssignmentSnapshot {
+        AssignmentSnapshot(
+            clipId: clip.id,
+            groupId: clip.playerGroupId,
+            groupName: clip.playerGroupName,
+            avatarPath: clip.playerAvatarPath,
+            needsReview: clip.playerNeedsReview,
+            slot: slot,
+            source: clip.playerAssignmentSource
+        )
+    }
+
+    private func currentSlot(for clip: HighlightClip) -> Int? {
+        viewModel.playerStats.first { $0.groupId == clip.playerGroupId }?.slot
+    }
+
+    private func assignToSlot(_ number: Int) {
+        guard number > 0,
+              let stat = viewModel.playerStats.first(where: { $0.slot == number }) else { return }
+        assign(to: stat.groupId)
+    }
+
+    private func assign(to groupId: String) {
+        // 识别中禁用数字键/侧栏分配，避免与识别结果写回竞争
+        guard !viewModel.isGroupingCurrentScope,
+              let clip = activeClip,
+              let stat = viewModel.playerStats.first(where: { $0.groupId == groupId }) else { return }
+        assignClip(
+            clip,
+            groupId: stat.groupId,
+            groupName: stat.displayName,
+            avatarPath: stat.avatarPath
+        )
+    }
+
+    private func clearAssignment() {
+        // 识别中禁用 0 键，避免压入与识别结果冲突的撤销快照
+        guard !viewModel.isGroupingCurrentScope, let clip = activeClip else { return }
+        clearAssignment(for: clip)
+    }
+
+    private func clearAssignment(for clip: HighlightClip) {
+        guard !viewModel.isGroupingCurrentScope, clip.playerGroupId != nil else { return }
+        undoStack.push(.assignment(before: snapshot(of: clip, slot: currentSlot(for: clip))))
+        ClipManager.shared.assignPlayerGroup(
+            for: clip,
+            groupId: nil,
+            groupName: nil,
+            avatarPath: nil,
+            source: .auto
+        )
+    }
+
+    /// 单条分配统一入口：先压入快照再写回，鼠标菜单/按键/侧栏都走这里。
+    private func assignClip(
+        _ clip: HighlightClip,
+        groupId: String,
+        groupName: String,
+        avatarPath: String? = nil
+    ) {
+        guard !viewModel.isGroupingCurrentScope else { return }
+        undoStack.push(.assignment(before: snapshot(of: clip, slot: currentSlot(for: clip))))
+        ClipManager.shared.assignPlayerGroup(
+            for: clip,
+            groupId: groupId,
+            groupName: groupName,
+            avatarPath: avatarPath,
+            source: .manual
+        )
+    }
+
+    /// 批量分配统一入口：一次压入全部快照，撤销时逐条还原。
+    private func assignClips(
+        _ clips: [HighlightClip],
+        groupId: String,
+        groupName: String,
+        avatarPath: String? = nil
+    ) {
+        guard !viewModel.isGroupingCurrentScope, !clips.isEmpty else { return }
+        undoStack.push(.batchAssignment(before: clips.map { snapshot(of: $0, slot: currentSlot(for: $0)) }))
+        ClipManager.shared.assignPlayerGroup(
+            for: clips,
+            groupId: groupId,
+            groupName: groupName,
+            avatarPath: avatarPath,
+            source: .manual
+        )
+    }
+
+    private func mergeIntoTargetSlot(_ number: Int) {
+        defer { mergeSourceGroupId = nil }
+        guard !viewModel.isGroupingCurrentScope,
+              let source = mergeSourceGroupId,
+              let target = viewModel.playerStats.first(where: { $0.slot == number }),
+              target.groupId != source else { return }
+        mergeGroups([source, target.groupId], into: target.groupId)
+        if viewModel.selectedPlayerGroupId == source {
+            viewModel.selectedPlayerGroupId = target.groupId
+            selectInitialClipIfNeeded()
+        }
+    }
+
+    /// 合并入口统一在此存快照；记录的场次必须与实际合并使用的场次是同一个表达式。
+    private func mergeGroups(_ groupIds: [String], into target: String) {
+        if let mergeSession = viewModel.selectedSession {
+            let affected = viewModel.clips.filter {
+                $0.sessionName == mergeSession && groupIds.contains($0.playerGroupId ?? "")
+            }
+            let meta = ClipManager.shared.groupingMeta(for: mergeSession)
+            let slots = meta.slots
+            let removedManual = meta.manualGroups.filter {
+                groupIds.contains($0.groupId) && $0.groupId != target
+            }
+            undoStack.push(.merge(
+                session: mergeSession,
+                snapshot: affected.map { snapshot(of: $0, slot: slots[$0.playerGroupId ?? ""]) },
+                removedManualGroups: removedManual,
+                previousSlots: slots
+            ))
+        }
+        ClipManager.shared.mergeMultiplePlayerGroups(
+            inSession: viewModel.selectedSession,
+            groupIds: groupIds,
+            into: target
+        )
+    }
+
+    private func toggleExclude() {
+        guard let clip = activeClip else { return }
+        let from = clip.selectionStatus
+        let to: ClipSelectionStatus
+        if from == .excluded {
+            to = clip.selectionStatusBeforeExclusion
+                ?? (clip.verdict == .ambiguous ? .pending : .keep)
+        } else {
+            to = .excluded
+        }
+        let beforeExclusion = to == .excluded ? from : nil
+        undoStack.push(.selection(
+            clipId: clip.id,
+            from: from,
+            to: to,
+            beforeExclusion: beforeExclusion
+        ))
+        ClipManager.shared.setSelectionStatus(to, for: clip, before: beforeExclusion)
+    }
+
+    private func confirmPending() {
+        guard let clip = activeClip, clip.selectionStatus == .pending else { return }
+        undoStack.push(.selection(clipId: clip.id, from: .pending, to: .keep, beforeExclusion: nil))
+        ClipManager.shared.setSelectionStatus(.keep, for: clip, before: nil)
+    }
+
+    /// 优先取片段自身场次，旧入口全量场次下也能定位到正确场次。
+    private func clipSession(for clipId: UUID) -> String? {
+        ClipManager.shared.clips.first(where: { $0.id == clipId })?.sessionName
+            ?? session
+            ?? viewModel.selectedSession
+    }
+
+    private func undoLastAction() {
+        // 识别进行中禁止撤销，避免与识别写回竞争或消费旧快照
+        guard !viewModel.isGroupingCurrentScope, let action = undoStack.undo() else { return }
+        // 只有「仅改动 SessionGroupingMeta」的操作需要显式刷新派生状态；
+        // 改了 clips 的操作会自动发布，此时同步刷新反而会用旧 clips 重建并污染槽位。
+        var needsDerivedRefresh = false
+        switch action {
+        case .selection(let id, let from, _, let beforeExclusion):
+            guard let clip = viewModel.clips.first(where: { $0.id == id }) else { return }
+            ClipManager.shared.setSelectionStatus(from, for: clip, before: beforeExclusion)
+        case .assignment(let before):
+            guard let undoSession = clipSession(for: before.clipId) else { return }
+            ClipManager.shared.restoreAssignment(before, inSession: undoSession)
+            // 撤销分配后回收新自动组残留的槽位（手动组不清理）
+            ClipManager.shared.pruneEmptyAutoSlots(inSession: undoSession)
+        case .batchAssignment(let before):
+            guard let undoSession = before.compactMap({ clipSession(for: $0.clipId) }).first else { return }
+            for snapshot in before {
+                ClipManager.shared.restoreAssignment(snapshot, inSession: undoSession)
+            }
+            // 整批还原完成后只清理一次，避免先还原的片段槽位被提前回收
+            ClipManager.shared.pruneEmptyAutoSlots(inSession: undoSession)
+        case .merge(let mergeSession, let snapshot, let removedManualGroups, let previousSlots):
+            needsDerivedRefresh = snapshot.isEmpty
+            ClipManager.shared.restoreMerge(
+                snapshot: snapshot,
+                removedManualGroups: removedManualGroups,
+                previousSlots: previousSlots,
+                inSession: mergeSession
+            )
+        case .addPlayer(let addSession, let groupId, let previousAssignment):
+            // 只删手动组，不把组内片段标成待确认；创建时若分配过片段，整条还原
+            needsDerivedRefresh = previousAssignment == nil
+            ClipManager.shared.removeManualPlayerGroup(inSession: addSession, groupId: groupId)
+            if let previousAssignment {
+                ClipManager.shared.restoreAssignment(previousAssignment, inSession: addSession)
+            }
+        case .deletePlayer(let deleteSession, let group, let before):
+            needsDerivedRefresh = true
+            if let group {
+                ClipManager.shared.restoreManualPlayer(inSession: deleteSession, group: group)
+            }
+            for snapshot in before {
+                ClipManager.shared.restoreAssignment(snapshot, inSession: deleteSession)
+            }
+        }
+        if needsDerivedRefresh {
+            viewModel.refreshGroupingDerivedState()
+        }
+        undoToast = "library_undo_done".localized
+    }
+
+    private func restorePlaybackPreferences() {
+        let defaults = UserDefaults.standard
+        let storedRate: Float = defaults.object(forKey: rateKey) != nil
+            ? defaults.float(forKey: rateKey)
+            : 1.0
+        playbackRate = storedRate
+        player.rate = storedRate
+        let storedVolume: Float = defaults.object(forKey: volumeKey) != nil
+            ? defaults.float(forKey: volumeKey)
+            : 1.0
+        playbackVolume = storedVolume
+        player.volume = storedVolume
+    }
+
+    private func setPlaybackRate(_ rate: Float) {
+        playbackRate = rate
+        // 只在播放中改 rate，暂停时改 rate 会把播放器意外唤醒
+        if player.timeControlStatus == .playing {
+            player.rate = rate
+        }
+        UserDefaults.standard.set(rate, forKey: rateKey)
+    }
+
+    private func setVolume(_ volume: Float) {
+        playbackVolume = volume
+        player.volume = volume
+        UserDefaults.standard.set(volume, forKey: volumeKey)
+    }
+
+    private func cyclePlaybackRate() {
+        let idx = playbackRates.firstIndex(of: playbackRate) ?? 0
+        setPlaybackRate(playbackRates[(idx + 1) % playbackRates.count])
+    }
+
+    private func restoreLastClipIfPossible() {
+        guard activeClip == nil,
+              let raw = UserDefaults.standard.string(forKey: lastClipKey) else { return }
+        // 旧版本保存的是 UUID，匹配不到时自然回退到默认首条
+        let clip = visibleClips.first {
+            $0.videoURL.standardizedFileURL.path == raw
+        }
+        guard let clip else { return }
+        selectAndPlay(clip, autoPlay: false)
+    }
+
+    private func createManualPlayer(name: String, avatarURL: URL?, assignCurrent: Bool) {
+        guard let session = viewModel.selectedSession else { return }
+        let clip = assignCurrent ? activeClip : nil
+        let previousAssignment = clip.map { snapshot(of: $0, slot: currentSlot(for: $0)) }
+        guard let group = ClipManager.shared.createManualPlayer(
+            inSession: session,
+            name: name,
+            avatarSourceURL: avatarURL,
+            assignClip: clip
+        ) else { return }
+        undoStack.push(.addPlayer(session: session, groupId: group.groupId, previousAssignment: previousAssignment))
+        // 未分配片段时只有 meta 变化，需要显式刷新；分配了片段则等 clips 发布后自动重建
+        if clip == nil {
+            viewModel.refreshGroupingDerivedState()
+        }
+    }
+
     private func deleteAndAdvance(_ clip: HighlightClip) {
-        let list = filteredClips
+        let list = visibleClips
         let deletedIdx = list.firstIndex(where: { $0.id == clip.id })
         selectedClipIDs.remove(clip.id)
         
@@ -1936,8 +2672,8 @@ struct BasketballBounceProgressView: View {
                 // 进度数字与状态文案
                 HStack(spacing: 6) {
                     Text(doneCount == 0
-                         ? "正在加载端侧模型..."
-                         : "正在识别进球人 \(doneCount) / \(totalCount)")
+                         ? "library_grouping_loading_model".localized
+                         : "library_grouping_progress".localized(doneCount, totalCount))
                         .font(.system(size: isCompact ? 11.5 : 13.5, weight: .semibold))
                         .foregroundColor(.white)
 
@@ -1949,8 +2685,8 @@ struct BasketballBounceProgressView: View {
                 }
 
                 if !isCompact {
-                    Text(scopeTitle.map { "当前场次：\($0) · 离线端侧运行中，可自由切换页面" }
-                         ?? "离线端侧运行中，可自由切换页面")
+                    Text(scopeTitle.map { "library_grouping_scope_running".localized($0) }
+                         ?? "library_grouping_offline_running".localized)
                         .font(.system(size: 11.5))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
@@ -2042,90 +2778,6 @@ private struct BasketballGraphic: View {
     }
 }
 
-// MARK: - 球员全身立绘快捷归属卡片（竖版完整展示不裁头脚，悬停可放大看清细节）
-
-struct PlayerQuickAssignCard: View {
-    let target: ResultsViewModel.PlayerStat
-    let isCurrent: Bool
-    var isClipOwner: Bool = false
-    var isEditing: Bool = false
-    let onSelect: () -> Void
-    let onDropClipPayload: (String) -> Bool
-
-    @State private var isDropTargeted: Bool = false
-
-    var body: some View {
-        Button(action: onSelect) {
-            VStack(spacing: 4) {
-                ZStack(alignment: .topTrailing) {
-                    if let path = target.avatarPath, let img = NSImage(contentsOfFile: path) {
-                        Image(nsImage: img)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 82)
-                            .background(Color.black.opacity(0.72))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                    } else {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(Color.black.opacity(0.5))
-                                .frame(height: 82)
-                            Image(systemName: "person.fill")
-                                .font(.system(size: 22))
-                                .foregroundColor(.secondary)
-                        }
-                    }
-
-                    if isDropTargeted {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(.brandOrange)
-                            .background(Color.black.opacity(0.75).clipShape(Circle()))
-                            .padding(4)
-                    } else if isEditing {
-                        Circle()
-                            .fill(Color.brandOrange)
-                            .frame(width: 8, height: 8)
-                            .padding(5)
-                    } else if isClipOwner {
-                        Circle()
-                            .fill(Color.neonGreen)
-                            .frame(width: 7, height: 7)
-                            .padding(5)
-                    }
-                }
-
-                Text("\(target.displayName) · \(target.count)")
-                    .font(.system(size: 10.5, weight: (isCurrent || isEditing || isDropTargeted) ? .semibold : .regular))
-                    .foregroundColor(isCurrent ? .white : .white.opacity(0.85))
-                    .lineLimit(1)
-            }
-            .padding(5)
-            .background(
-                (isDropTargeted || isEditing) ? Color.brandOrange.opacity(0.2)
-                : (isCurrent ? Color.white.opacity(0.14) : Color.white.opacity(0.035))
-            )
-            .cornerRadius(8)
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(
-                        (isDropTargeted || isEditing) ? Color.brandOrange
-                        : (isCurrent ? Color.white.opacity(0.45) : Color.white.opacity(0.06)),
-                        lineWidth: (isDropTargeted || isEditing || isCurrent) ? 1.5 : 1
-                    )
-            )
-        }
-        .buttonStyle(.plain)
-        .dropDestination(for: String.self) { items, _ in
-            guard let payload = items.first else { return false }
-            return onDropClipPayload(payload)
-        } isTargeted: { targeted in
-            isDropTargeted = targeted
-        }
-    }
-}
-
 // MARK: - 切片卡片（带勾选、激活态与快捷删除）
 
 struct HighlightClipCard: View {
@@ -2162,33 +2814,34 @@ struct HighlightClipCard: View {
                     }
                 }
                 .overlay(alignment: .top) {
-                    // 仅在悬停或已进入多选状态时显示勾选圈；仅悬停时显示删除按钮
+                    // 勾选圈与删除按钮常驻视图树，只用透明度/命中开关切换，
+                    // 避免滚动经过卡片时反复增删子视图造成布局抖动。
                     HStack {
-                        if isHovering || isSelected || hasAnySelection {
-                            Button(action: onToggleSelect) {
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundColor(isSelected ? .neonGreen : .white.opacity(0.85))
-                                    .padding(3)
-                                    .background(Color.black.opacity(0.45))
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
+                        Button(action: onToggleSelect) {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(isSelected ? .neonGreen : .white.opacity(0.85))
+                                .padding(3)
+                                .background(Color.black.opacity(0.45))
+                                .clipShape(Circle())
                         }
+                        .buttonStyle(.plain)
+                        .opacity(isHovering || isSelected || hasAnySelection ? 1 : 0)
+                        .allowsHitTesting(isHovering || isSelected || hasAnySelection)
 
                         Spacer()
 
-                        if isHovering {
-                            Button(action: onDelete) {
-                                Image(systemName: "trash.fill")
-                                    .font(.system(size: 10.5, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .padding(5)
-                                    .background(Color.brandRed.opacity(0.85))
-                                    .clipShape(Circle())
-                            }
-                            .buttonStyle(.plain)
+                        Button(action: onDelete) {
+                            Image(systemName: "trash.fill")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(5)
+                                .background(Color.brandRed.opacity(0.85))
+                                .clipShape(Circle())
                         }
+                        .buttonStyle(.plain)
+                        .opacity(isHovering ? 1 : 0)
+                        .allowsHitTesting(isHovering)
                     }
                     .padding(6)
                 }
@@ -2210,6 +2863,23 @@ struct HighlightClipCard: View {
                         .background(Color.black.opacity(0.55))
                         .clipShape(Capsule())
                         .padding(5)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if clip.selectionStatus == .pending {
+                        Text("library_clip_pending".localized)
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.orange.opacity(0.18))
+                            .foregroundStyle(.orange)
+                            .clipShape(Capsule())
+                            .padding(5)
+                    } else if clip.selectionStatus == .excluded {
+                        Text("library_clip_excluded".localized)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(5)
                     }
                 }
                 .clipped()
@@ -2251,10 +2921,11 @@ struct HighlightClipCard: View {
                     lineWidth: isActive ? 2 : 1
                 )
         )
+        .opacity(clip.selectionStatus == .excluded ? 0.55 : 1)
         .onHover { hovering in isHovering = hovering }
         .onTapGesture { onPlay() }
     }
-    
+
     private func formatDate(_ date: Date) -> String {
         date.formatted(date: .numeric, time: .shortened)
     }

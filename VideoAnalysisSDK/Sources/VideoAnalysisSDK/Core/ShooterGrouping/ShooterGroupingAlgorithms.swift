@@ -215,6 +215,88 @@ public enum ShooterPoseScorer {
     }
 }
 
+/// 单帧射手候选事件（由 Pose 评分产生，供 ShooterFinder 选人）
+public struct ShooterEvent: Sendable, Equatable {
+    public let timestamp: TimeInterval
+    public let score: Double
+    public let trackId: Int
+    /// 该帧命中者的手腕是否举过肩
+    public let raised: Bool
+    /// 该帧之后篮球是否向上运动
+    public let ballRising: Bool
+    /// 该帧之后篮球是否朝篮筐靠近
+    public let ballApproachingRim: Bool
+
+    public init(
+        timestamp: TimeInterval,
+        score: Double,
+        trackId: Int,
+        raised: Bool,
+        ballRising: Bool,
+        ballApproachingRim: Bool
+    ) {
+        self.timestamp = timestamp
+        self.score = score
+        self.trackId = trackId
+        self.raised = raised
+        self.ballRising = ballRising
+        self.ballApproachingRim = ballApproachingRim
+    }
+}
+
+public struct ShooterSelection: Sendable, Equatable {
+    public let trackId: Int
+    public let shotTimestamp: TimeInterval
+    public let raised: Bool
+
+    public init(trackId: Int, shotTimestamp: TimeInterval, raised: Bool) {
+        self.trackId = trackId
+        self.shotTimestamp = shotTimestamp
+        self.raised = raised
+    }
+}
+
+/// 从窗口内候选事件中选出真正的进球人。
+///
+/// 核心规则：先找“最后一次明确出手”（举手 + 球上升 + 朝篮筐靠近），
+/// 只在它附近的小窗口里投票，避免传球人靠帧数累计抢走射手；
+/// 同时投票按到进球时刻的指数衰减加权，越接近进球越可信。
+public enum ShooterFinder {
+    /// 判定“明确出手”：举手、球在上升、且随后朝篮筐靠近。
+    public static func isRelease(_ event: ShooterEvent) -> Bool {
+        event.raised && event.ballRising && event.ballApproachingRim
+    }
+
+    public static func selectShooter(
+        events: [ShooterEvent],
+        goalTimestamp: TimeInterval,
+        timeDecayTau: Double = 0.45,
+        releaseLookback: TimeInterval = 0.6
+    ) -> ShooterSelection? {
+        guard !events.isEmpty else { return nil }
+
+        let latestRelease = events.filter(isRelease).max { $0.timestamp < $1.timestamp }
+        // 有明确出手时只回看它之前的一小段；否则退回全窗口（仍带衰减）
+        let lowerBound = latestRelease.map { $0.timestamp - releaseLookback } ?? -Double.greatestFiniteMagnitude
+        let considered = events.filter { $0.timestamp >= lowerBound }
+        guard !considered.isEmpty else { return nil }
+
+        var votes: [Int: Double] = [:]
+        for event in considered {
+            let decay = exp(-max(0, goalTimestamp - event.timestamp) / max(0.001, timeDecayTau))
+            let weight = (event.raised ? 1.5 : 0.6) * decay
+            votes[event.trackId, default: 0] += event.score * weight
+        }
+        guard let trackId = votes.max(by: { $0.value < $1.value })?.key else { return nil }
+
+        let trackEvents = considered.filter { $0.trackId == trackId }
+        let chosen = trackEvents.filter(isRelease).max { $0.timestamp < $1.timestamp }
+            ?? trackEvents.max { $0.score < $1.score }
+        guard let chosen else { return nil }
+        return ShooterSelection(trackId: trackId, shotTimestamp: chosen.timestamp, raised: chosen.raised)
+    }
+}
+
 /// OSNet 特征平均链接层次聚类器（杜绝链式串人）
 public enum ShooterClusterer {
     public static func l2Normalize(_ vector: [Float]) -> [Float] {

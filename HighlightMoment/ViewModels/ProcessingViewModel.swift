@@ -264,6 +264,19 @@ class ProcessingViewModel: ObservableObject {
                 wasStoppedEarly: self.wasStoppedByUser
             )
             if !self.wasStoppedByUser {
+                // 分析完成后自动为受影响场次排队人物识别（spec §6.1）；用户手动停止则不触发
+                let generated = Set(self.generatedClips)
+                let sessions = Set(
+                    self.clipManager.clips
+                        .filter { generated.contains($0.videoURL) }
+                        .map(\.sessionName)
+                        .filter { !$0.isEmpty }
+                )
+                MainActor.assumeIsolated {
+                    for session in sessions.sorted() {
+                        ResultsViewModel.shared.enqueueGrouping(for: session)
+                    }
+                }
                 self.sendCompletionNotification(goalsCount: self.generatedClips.count, videoCount: self.taskQueue.count)
             }
         }
@@ -468,7 +481,7 @@ class ProcessingViewModel: ObservableObject {
     
     private func handleSDKEvent(_ event: AnalysisEvent) {
         switch event {
-        case .eventDetected(let timestamp, let metadata):
+        case .eventDetected(let timestamp, let metadata, let verdict, _):
             let resolvedIndex = metadata?["index"] as? Int
             goalTimestamps.append(timestamp)
             DispatchQueue.main.async { [weak self] in
@@ -480,7 +493,8 @@ class ProcessingViewModel: ObservableObject {
                     self.cumulativeSameGameGoals = max(self.cumulativeSameGameGoals + 1, displayIndex)
                 }
                 self.currentStageKey = "dashboard_status_clip"
-                self.logs.append("🎯 检测到进球: 时间 \(String(format: "%.1f", timestamp))s, 序号 \(displayIndex)")
+                let label = verdict == .made ? "进球" : "待确认"
+                self.logs.append("🎯 检测到\(label): 时间 \(String(format: "%.1f", timestamp))s, 序号 \(displayIndex)")
             }
             
         case .calibrating(let current, let target):
@@ -512,18 +526,22 @@ class ProcessingViewModel: ObservableObject {
             guard let self else { return }
             // 必须在 finishBatch 读取 generatedClips.count 之前完成追加，
             // 否则会少算/漏算进球，误报「本次未检测到进球」
-            self.generatedClips.append(finalURL)
-            self.clipManager.addClip(
-                videoURL: finalURL,
-                goalsCount: 1,
-                sourceVideoURL: clipResult.sourceVideoURL,
-                goalTimestamp: clipResult.timestamp,
-                leadTime: clipResult.leadTime,
-                trailTime: clipResult.trailTime,
-                rimBox: clipResult.rimBox,
-                rotate180: clipResult.rotate180
-            )
-            self.logs.append("🎬 生成剪辑: \(finalURL.lastPathComponent)")
+            MainActor.assumeIsolated {
+                self.generatedClips.append(finalURL)
+                self.clipManager.addClip(
+                    videoURL: finalURL,
+                    goalsCount: 1,
+                    sourceVideoURL: clipResult.sourceVideoURL,
+                    goalTimestamp: clipResult.timestamp,
+                    leadTime: clipResult.leadTime,
+                    trailTime: clipResult.trailTime,
+                    rimBox: clipResult.rimBox,
+                    rotate180: clipResult.rotate180,
+                    verdict: clipResult.verdict,
+                    evidence: clipResult.evidence
+                )
+                self.logs.append("🎬 生成剪辑: \(finalURL.lastPathComponent)")
+            }
         }
 
         if Thread.isMainThread {

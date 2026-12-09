@@ -143,6 +143,7 @@ public final class ShooterGroupingService {
         let rims: [CGRect]
         let persons: [TrackedPerson]
         var ballRising: Bool = false
+        var ballApproachingRim: Bool = false
     }
 
     private struct SingleClipOutput {
@@ -168,7 +169,8 @@ public final class ShooterGroupingService {
         // 2. 确定进球时刻 t_goal
         let tGoal = input.goalTimestampInClip ?? estimateGoalTimestamp(records: records)
 
-        // 3. 标记篮球上升起飞趋势
+        // 3. 标记篮球上升起飞趋势，并判断球是否朝篮筐靠近（用于区分出手与传球）
+        let rimAnchor = estimateRimAnchor(records: records)
         for i in 0..<records.count {
             guard let ballBox = records[i].bestBall else { continue }
             let by = ballBox.midY
@@ -179,6 +181,13 @@ public final class ShooterGroupingService {
                         if nextBall.midY < by - 0.015 {
                             records[i].ballRising = true
                         }
+                        if let rimAnchor {
+                            let currentDist = hypot(ballBox.midX - rimAnchor.x, by - rimAnchor.y)
+                            let nextDist = hypot(nextBall.midX - rimAnchor.x, nextBall.midY - rimAnchor.y)
+                            if nextDist < currentDist - 0.01 {
+                                records[i].ballApproachingRim = true
+                            }
+                        }
                         break
                     }
                 }
@@ -187,7 +196,8 @@ public final class ShooterGroupingService {
 
         // 4. 在 [t_goal - 2.6s, t_goal - 0.35s] 窗口内倒推，按需抽帧跑 Pose 锁定真正举手射手
         let winStart = max(0.3, tGoal - 2.6)
-        let winEnd = max(0.6, tGoal - 0.35)
+        // 放宽窗口末端，避免上篮/快速出手的释放点被切掉
+        let winEnd = max(0.6, tGoal - 0.15)
         let candidateRecords = records
             .filter { $0.timestamp >= winStart && $0.timestamp <= winEnd && $0.bestBall != nil && !$0.persons.isEmpty }
             .reversed()
@@ -197,14 +207,7 @@ public final class ShooterGroupingService {
         generator.requestedTimeToleranceBefore = CMTime(seconds: 0.04, preferredTimescale: 600)
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.04, preferredTimescale: 600)
 
-        struct ShotEvent {
-            let timestamp: TimeInterval
-            let score: Double
-            let trackId: Int
-            let raised: Bool
-        }
-
-        var shotEvents: [ShotEvent] = []
+        var shotEvents: [ShooterEvent] = []
         var firstRaisedTime: TimeInterval?
 
         for rec in candidateRecords {
@@ -228,28 +231,24 @@ public final class ShooterGroupingService {
             if let frt = firstRaisedTime, (frt - rec.timestamp) > 0.55 {
                 break
             }
-            shotEvents.append(ShotEvent(timestamp: rec.timestamp, score: top.score, trackId: top.trackId, raised: top.raised))
+            shotEvents.append(
+                ShooterEvent(
+                    timestamp: rec.timestamp,
+                    score: top.score,
+                    trackId: top.trackId,
+                    raised: top.raised,
+                    ballRising: rec.ballRising,
+                    ballApproachingRim: rec.ballApproachingRim
+                )
+            )
         }
 
-        guard !shotEvents.isEmpty else {
+        guard let selection = ShooterFinder.selectShooter(events: shotEvents, goalTimestamp: tGoal) else {
             return SingleClipOutput(embedding: nil, needsReview: true, shotTimestamp: nil, bestOverlap: 1.0, avatarJPEG: nil)
         }
-
-        var tidVotes: [Int: Double] = [:]
-        for ev in shotEvents {
-            let wRaised = ev.raised ? 1.5 : 0.6
-            tidVotes[ev.trackId, default: 0] += ev.score * wRaised
-        }
-        guard let shooterTid = tidVotes.max(by: { $0.value < $1.value })?.key else {
-            return SingleClipOutput(embedding: nil, needsReview: true, shotTimestamp: nil, bestOverlap: 1.0, avatarJPEG: nil)
-        }
-
-        let shooterEvents = shotEvents.filter { $0.trackId == shooterTid }
-        guard let bestEvent = shooterEvents.max(by: { $0.score < $1.score }) else {
-            return SingleClipOutput(embedding: nil, needsReview: true, shotTimestamp: nil, bestOverlap: 1.0, avatarJPEG: nil)
-        }
-        let tShot = bestEvent.timestamp
-        let shotRaised = bestEvent.raised
+        let shooterTid = selection.trackId
+        let tShot = selection.shotTimestamp
+        let shotRaised = selection.raised
 
         // 5. 仅在 tShot ± 1.0s 局部窗口内挑出最干净的最多 3 帧（防全片 ID Switch）
         struct CleanCandidate {
@@ -373,7 +372,8 @@ public final class ShooterGroupingService {
         return records
     }
 
-    private func estimateGoalTimestamp(records: [FrameDetectionRecord]) -> TimeInterval {
+    /// 画面中上部篮筐框的中位点；用于估计进球时刻和判断球是否朝篮筐运动。
+    private func estimateRimAnchor(records: [FrameDetectionRecord]) -> CGPoint? {
         var topRims: [CGPoint] = []
         for rec in records {
             for r in rec.rims {
@@ -384,14 +384,14 @@ public final class ShooterGroupingService {
                 }
             }
         }
-        let rimPt: CGPoint
-        if !topRims.isEmpty {
-            let xs = topRims.map(\.x).sorted()
-            let ys = topRims.map(\.y).sorted()
-            rimPt = CGPoint(x: xs[xs.count / 2], y: ys[ys.count / 2])
-        } else {
-            rimPt = CGPoint(x: 0.5, y: 0.05)
-        }
+        guard !topRims.isEmpty else { return nil }
+        let xs = topRims.map(\.x).sorted()
+        let ys = topRims.map(\.y).sorted()
+        return CGPoint(x: xs[xs.count / 2], y: ys[ys.count / 2])
+    }
+
+    private func estimateGoalTimestamp(records: [FrameDetectionRecord]) -> TimeInterval {
+        let rimPt = estimateRimAnchor(records: records) ?? CGPoint(x: 0.5, y: 0.05)
 
         var bestT: TimeInterval?
         var bestDist = Double.greatestFiniteMagnitude

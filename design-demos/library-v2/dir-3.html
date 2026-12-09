@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>方向 C · 陪练</title>
+<style>
+  :root{
+    --bg:#0e1218; --panel:#161c25; --panel2:#1b222c; --line:rgba(255,255,255,.09);
+    --text:#e9eef5; --muted:#98a3b3; --dim:#6c7787;
+    --orange:#ff8a2a; --blue:#5aa9ff; --green:#4fd6a0; --yellow:#ffc24b; --red:#ff6a5a;
+    --mono:"SF Mono","Menlo",monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"SF Pro Text","PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
+  .board{width:1440px;padding:34px 40px 44px;background:
+    radial-gradient(1000px 600px at 85% -10%,rgba(90,169,255,.06),transparent 65%),
+    var(--bg)}
+  .board-head{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+  .dir-kicker{font-size:12px;letter-spacing:.16em;color:var(--orange);font-weight:600}
+  .dir-title{font-size:25px;font-weight:650;letter-spacing:-.02em;margin-top:6px}
+  .dir-note{font-size:12.5px;color:var(--muted);max-width:520px;text-align:right;line-height:1.6}
+  .screen-label{display:flex;align-items:center;gap:10px;margin:0 0 10px 2px;color:var(--muted);font-size:12px;letter-spacing:.05em}
+  .screen-label b{color:var(--text);font-size:13px;letter-spacing:0;font-weight:600}
+  .screen-label span{height:1px;flex:1;background:linear-gradient(90deg,var(--line),transparent)}
+  .window{width:1360px;height:820px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.11);
+    box-shadow:0 34px 90px rgba(0,0,0,.55);background:#10151c}
+  .window + .screen-label{margin-top:30px}
+  .titlebar{height:36px;display:flex;align-items:center;padding:0 14px;position:relative;
+    background:linear-gradient(180deg,#242c36,#1b222b);border-bottom:1px solid rgba(255,255,255,.07)}
+  .lights{display:flex;gap:8px}
+  .lights i{width:12px;height:12px;border-radius:50%;display:block}
+  .lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+  .titlebar .t{position:absolute;left:0;right:0;text-align:center;font-size:12px;color:#a5b0bf}
+  .app{display:flex;height:784px}
+  .sidebar{width:200px;flex:none;border-right:1px solid var(--line);padding:18px 13px 14px;display:flex;flex-direction:column;background:#12171e}
+  .logo{display:flex;align-items:center;gap:9px;padding:2px 9px 20px}
+  .logo .mark{width:26px;height:26px;color:var(--orange)}
+  .logo b{font-size:17px;font-weight:650}
+  .nav{display:flex;flex-direction:column;gap:4px}
+  .nav a{display:flex;align-items:center;gap:10px;height:40px;padding:0 11px;border-radius:8px;color:#aeb9c7;text-decoration:none;font-size:13.5px}
+  .nav a svg{width:16px;height:16px}
+  .nav a.active{background:rgba(255,138,42,.13);color:#ffd2a8}
+  .side-foot{margin-top:auto;color:var(--dim);font-size:11.5px;padding:0 9px}
+  .main{flex:1;min-width:0;padding:22px 22px 18px;display:flex;flex-direction:column}
+  .page-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  h1{font-size:27px;font-weight:650;letter-spacing:-.025em}
+  .sub{font-size:13px;color:var(--muted);margin-top:5px}
+  .top-actions{display:flex;gap:10px;align-items:center}
+  .btn{height:38px;display:inline-flex;align-items:center;gap:8px;padding:0 15px;border-radius:9px;border:1px solid var(--line);background:#1a212a;color:var(--text);font-size:13px;font-weight:500}
+  .btn.primary{background:linear-gradient(180deg,#ffa04e,#ef7418);border-color:#ffb06b;color:#201004;font-weight:650}
+  .btn svg{width:15px;height:15px}
+  .hint{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border-radius:9px;background:rgba(90,169,255,.07);border:1px solid rgba(90,169,255,.16);color:#b8c9dd;font-size:12px;margin-bottom:16px}
+  .hint b{color:#dce8f6;font-weight:600}
+  .step{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .step i{width:18px;height:18px;border-radius:50%;background:rgba(90,169,255,.18);color:#9cc8ff;font:600 10px var(--mono);display:grid;place-items:center;font-style:normal}
+  .hint .sep{width:1px;height:16px;background:rgba(90,169,255,.18)}
+  .hint .x{margin-left:auto;color:var(--dim);font-size:11.5px}
+  .list-head{display:flex;justify-content:space-between;align-items:center;margin:0 2px 10px;font-size:12px;color:var(--dim)}
+  .list-head b{font-size:13px;color:#cdd7e4;font-weight:600}
+  .list{display:flex;flex-direction:column;gap:12px}
+  .session{height:132px;border-radius:12px;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;padding:12px;gap:16px}
+  .session:hover{border-color:rgba(255,138,42,.35)}
+  .session .cover{width:204px;height:108px;border-radius:8px;overflow:hidden;position:relative;flex:none;background:#000}
+  .session .cover img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.86)}
+  .session .cover .pill{position:absolute;top:8px;left:8px;height:21px;display:flex;align-items:center;gap:6px;padding:0 7px;border-radius:5px;font-size:10.5px;color:#dfe7f1;background:rgba(9,13,18,.72);border:1px solid rgba(255,255,255,.13);backdrop-filter:blur(8px)}
+  .session .cover .pill i{width:6px;height:6px;border-radius:50%;background:var(--green)}
+  .session .cover .pill.warn i{background:var(--yellow)}
+  .session .cover .pill.done i{background:#8b96a5}
+  .session .body{flex:1;min-width:0}
+  .session .name{font-size:19px;font-weight:650;letter-spacing:-.02em}
+  .session .meta{display:flex;align-items:center;gap:9px;margin-top:9px;flex-wrap:wrap}
+  .tag{height:23px;display:inline-flex;align-items:center;gap:5px;padding:0 8px;border-radius:5px;background:#1e2631;border:1px solid rgba(255,255,255,.06);font-size:11.5px;color:#bac5d3}
+  .tag b{font-family:var(--mono);color:#eef3f9;font-weight:600}
+  .tag.amb{background:rgba(255,194,75,.08);border-color:rgba(255,194,75,.2);color:#ffd27a}
+  .session .progress{margin-top:12px;display:flex;align-items:center;gap:9px;font-size:11.5px;color:var(--dim)}
+  .bar{width:190px;height:5px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden;display:flex}
+  .bar b{display:block;height:100%;background:var(--green)}
+  .bar i{display:block;height:100%;background:var(--yellow);opacity:.8}
+  .session .right{width:172px;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:11px}
+  .session .nums{font-family:var(--mono);text-align:right}
+  .session .nums b{font-size:24px;font-weight:600;color:var(--orange);line-height:1}
+  .session .nums span{font-size:10.5px;color:var(--muted);display:block;margin-top:3px}
+  .session .enter{height:34px;padding:0 13px;border-radius:7px;background:#232c37;border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:7px;font-size:12px;color:#e6edf6}
+  .session .enter svg{width:12px;height:12px}
+  /* workbench */
+  .wb-top{display:flex;align-items:center;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:14px;flex:none}
+  .back{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);display:grid;place-items:center;color:#cfd9e5;background:#171e27}
+  .back svg{width:15px;height:15px}
+  .crumb{font-size:11.5px;color:var(--dim);margin-bottom:3px}
+  .wb-title h2{font-size:18px;font-weight:650;letter-spacing:-.02em}
+  .wb-title .meta{display:flex;gap:10px;margin-top:4px;font-size:11.5px;color:var(--muted)}
+  .wb-title .meta b{color:var(--yellow);font-weight:600}
+  .wb-actions{margin-left:auto;display:flex;align-items:center;gap:9px}
+  .wb-body{flex:1;min-height:0;display:grid;grid-template-columns:536px 312px 244px;gap:14px}
+  .col{min-height:0;display:flex;flex-direction:column;gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:11px;overflow:hidden}
+  .player{position:relative;height:301px;flex:none;background:#000}
+  .player img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.92)}
+  .player:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(5,8,12,.62),transparent 42%)}
+  .p-num{position:absolute;left:12px;top:11px;z-index:2;display:flex;align-items:baseline;gap:6px;background:rgba(8,12,17,.65);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:5px 9px;font-family:var(--mono);backdrop-filter:blur(8px)}
+  .p-num b{font-size:18px}
+  .p-num span{font-size:10.5px;color:#a9b5c4}
+  .p-badge{position:absolute;right:11px;top:11px;z-index:2;height:26px;display:flex;align-items:center;gap:6px;padding:0 9px;border-radius:6px;font-size:11.5px;font-weight:600;color:#ffd58a;background:rgba(255,194,75,.13);border:1px solid rgba(255,194,75,.36);backdrop-filter:blur(8px)}
+  .p-badge i{width:6px;height:6px;border-radius:50%;background:var(--yellow)}
+  .controls{height:56px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-top:1px solid var(--line);background:#141a22}
+  .ctrl{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#1e2631;color:#d8e1ec;border:1px solid rgba(255,255,255,.07)}
+  .ctrl svg{width:14px;height:14px}
+  .ctrl.play{width:42px;height:42px;background:linear-gradient(180deg,#ff9f4b,#ef7418);border:none;color:#241104}
+  .ctrl.play svg{width:16px;height:16px;margin-left:1px}
+  .time{font:500 11px var(--mono);color:#aab6c5;white-space:nowrap}
+  .track{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.12);position:relative}
+  .track b{position:absolute;left:0;top:0;bottom:0;width:46%;background:var(--orange);border-radius:2px}
+  .speeds{display:flex;gap:3px;background:#0f141b;border:1px solid var(--line);border-radius:6px;padding:3px}
+  .speeds span{height:22px;padding:0 7px;display:flex;align-items:center;border-radius:4px;font:600 10px var(--mono);color:var(--muted)}
+  .speeds span.on{background:#2a3441;color:#fff}
+  .evidence{padding:12px 14px;flex:none}
+  .ev-k{font-size:10.5px;letter-spacing:.08em;color:var(--dim)}
+  .ev-t{font-size:12.5px;line-height:1.55;margin-top:6px;color:#d6dfe9}
+  .ev-t b{color:var(--yellow);font-weight:600}
+  .ev-row{display:flex;gap:7px;margin-top:9px}
+  .ev-tag{font-size:10.5px;padding:3px 7px;border-radius:4px;border:1px solid rgba(255,255,255,.09);color:var(--muted);background:#141a22}
+  .ev-tag.ok{color:#7ee8bd;border-color:rgba(79,214,160,.24);background:rgba(79,214,160,.06)}
+  .ev-tag.warn{color:#ffd27a;border-color:rgba(255,194,75,.24);background:rgba(255,194,75,.07)}
+  .tipcard{padding:12px 14px;font-size:11.5px;color:#aab7c6;line-height:1.6}
+  .tipcard b{color:#e6eef8}
+  .tipcard .keys{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .kbd{height:22px;padding:0 7px;border-radius:4px;border:1px solid var(--line);background:#0f141b;display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:#aebaca}
+  .kbd b{font:600 9.5px var(--mono);color:#e8eff7;border-right:1px solid var(--line);padding-right:5px}
+  .col-head{height:42px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;border-bottom:1px solid var(--line);font-size:11px;color:var(--dim)}
+  .col-head b{font-size:12.5px;color:#dbe4ef;font-weight:600}
+  .filters{display:flex;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .filter{height:26px;padding:0 8px;border-radius:5px;display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);background:#141a22;border:1px solid var(--line)}
+  .filter.on{background:rgba(255,138,42,.12);border-color:rgba(255,138,42,.35);color:#ffd0a4}
+  .filter i{width:5px;height:5px;border-radius:50%;background:var(--yellow)}
+  .rows{flex:1;overflow:hidden;padding:5px 6px}
+  .row{display:flex;align-items:center;gap:8px;height:42px;border-radius:6px;padding:0 6px}
+  .row.sel{background:rgba(255,138,42,.1);box-shadow:inset 2px 0 var(--orange)}
+  .row .n{font:600 10.5px var(--mono);color:var(--dim);width:23px;flex:none}
+  .row.sel .n{color:var(--orange)}
+  .row .th{width:46px;height:26px;border-radius:3px;object-fit:cover;flex:none;filter:saturate(.85)}
+  .row .who{font-size:11.5px;color:#cbd5e1;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .st{font-size:10px;padding:2px 5px;border-radius:3px;flex:none}
+  .st.made{color:#7ee8bd;background:rgba(79,214,160,.08)}
+  .st.amb{color:#ffd27a;background:rgba(255,194,75,.09)}
+  .st.ex{color:#8e9aa9;background:rgba(255,255,255,.05)}
+  .row .t{font:500 9.5px var(--mono);color:var(--dim);flex:none}
+  .addrow{margin:8px 12px 12px;height:32px;border-radius:6px;border:1px dashed rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;color:var(--muted)}
+  .addrow svg{width:12px;height:12px}
+  .overview{padding:13px 14px}
+  .overview .h{font-size:11px;color:var(--dim);letter-spacing:.05em}
+  .ov-grid{display:flex;justify-content:space-between;margin-top:10px}
+  .ov-grid div{text-align:center}
+  .ov-grid b{display:block;font:600 20px var(--mono);color:#eef4fb;line-height:1}
+  .ov-grid span{font-size:10px;color:var(--muted);display:block;margin-top:4px}
+  .ov-grid .warn b{color:var(--yellow)}
+  .p-list{padding:6px}
+  .p-row{height:38px;display:flex;align-items:center;gap:8px;padding:0 7px;border-radius:6px;position:relative}
+  .p-row.sel{background:rgba(255,138,42,.1)}
+  .p-row .key{width:18px;height:18px;border-radius:4px;background:#242d39;display:grid;place-items:center;font:600 9.5px var(--mono);color:#cfdae7;flex:none}
+  .p-row .av{width:24px;height:24px;border-radius:50%;object-fit:cover;flex:none;display:block;background:#2a211a}
+  .p-row .av.ph{display:grid;place-items:center;font-size:10px;font-weight:600;color:#c3cdd9;background:#2a3340}
+  .p-row .nm{font-size:11.5px;color:#dbe4ef;flex:1}
+  .p-row .ct{font:500 10.5px var(--mono);color:var(--muted)}
+  .p-row .mm{color:var(--dim);font-size:11px}
+  .merge-pop{position:absolute;right:2px;top:34px;z-index:5;width:158px;border-radius:8px;background:#232c37;border:1px solid rgba(255,255,255,.14);box-shadow:0 14px 34px rgba(0,0,0,.45);padding:6px}
+  .merge-pop .t{font-size:9.5px;color:var(--dim);padding:4px 6px 6px}
+  .merge-pop .o{height:28px;display:flex;align-items:center;gap:7px;padding:0 6px;border-radius:5px;font-size:11px;color:#dbe4ef}
+  .merge-pop .o:hover{background:rgba(255,255,255,.06)}
+  .merge-pop .o i{width:16px;height:16px;border-radius:3px;background:#2e3946;display:grid;place-items:center;font:600 9px var(--mono);color:#ffc08a;font-style:normal}
+  .merge-pop .o span{flex:1}
+  .merge-pop .o b{font:500 9.5px var(--mono);color:var(--muted)}
+  .export-mini{margin:0 6px 8px;padding:10px;border-radius:7px;background:#141a22;border:1px solid var(--line)}
+  .export-mini .l{font-size:10px;color:var(--dim)}
+  .export-mini .v{font-size:11.5px;color:#dce6f1;margin-top:4px}
+  .export-mini .btn{width:100%;height:30px;justify-content:center;margin-top:8px;font-size:11.5px}
+  .wb-bottom{flex:none;height:76px;margin-top:12px;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:9px}
+  .progress-line{display:flex;gap:4px;align-items:flex-end}
+  .seg{flex:1;height:30px;border-radius:4px;background:#1b222c;border:1px solid rgba(255,255,255,.06);position:relative;display:flex;align-items:center;justify-content:center;font:600 9.5px var(--mono);color:#8c98a8}
+  .seg.made{background:rgba(79,214,160,.16);border-color:rgba(79,214,160,.22);color:#8fe9c3}
+  .seg.amb{background:rgba(255,194,75,.13);border-color:rgba(255,194,75,.26);color:#ffd27a}
+  .seg.ex{background:#161c24;color:#5f6a79}
+  .seg.sel{outline:2px solid var(--orange);outline-offset:1px;color:#fff}
+  .bottom-hints{display:flex;align-items:center;gap:10px;font-size:10.5px;color:var(--dim);overflow:hidden}
+  .bottom-hints .label{color:#a9b6c5}
+  .bottom-hints .sep{width:1px;height:12px;background:var(--line)}
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="board-head">
+    <div>
+      <div class="dir-kicker">DIRECTION C</div>
+      <div class="dir-title">陪练 · 三栏同屏，按片段看完</div>
+    </div>
+    <div class="dir-note">form 来自内容的哪里：每个进球就是一个片段，所以进度按 12 个片段分段——审到哪、哪段待确认，一眼看到。</div>
+  </div>
+
+  <div class="screen-label"><b>01 · 场次列表</b><span></span>大行卡片，三步提示常驻；小白不点错</div>
+  <div class="window">
+    <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="t">HighlightMoment — 精彩库</div></div>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="logo">
+          <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3.5 9.5h17M3.5 14.5h17M12 3v18M7.5 4.2c2.6 4.4 2.6 11.2 0 15.6M16.5 4.2c-2.6 4.4-2.6 11.2 0 15.6"/></svg>
+          <b>Moment</b>
+        </div>
+        <nav class="nav">
+          <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>AI 工作台</a>
+          <a class="active" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg>精彩库</a>
+          <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>设置</a>
+        </nav>
+        <div class="side-foot">本地运行 · v0.4.2</div>
+      </aside>
+
+      <main class="main">
+        <div class="page-top">
+          <div><h1>精彩库</h1><div class="sub">6 场比赛 · 68 个进球 · 4 个待确认</div></div>
+          <div class="top-actions"><button class="btn primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>导入新视频</button></div>
+        </div>
+
+        <div class="hint">
+          <span class="step"><i>1</i><b>选一场比赛</b></span><span class="sep"></span>
+          <span class="step"><i>2</i><b>看片段、留或排除</b></span><span class="sep"></span>
+          <span class="step"><i>3</i><b>导出</b></span>
+          <span class="x">第一次用？按这三步来就行 · 收起</span>
+        </div>
+
+        <div class="list-head"><b>全部场次</b><span>最近导入 · 显示 4 / 6</span></div>
+        <div class="list">
+          <div class="session">
+            <div class="cover"><img src="assets/court-wide.jpg" alt="3月12日"><span class="pill"><i></i>已审核</span></div>
+            <div class="body">
+              <div class="name">3月12日 · 周三晚场</div>
+              <div class="meta"><span class="tag"><b>12</b>进球</span><span class="tag"><b>4</b>球员</span><span class="tag"><b>6</b>源视频</span><span class="tag amb"><b>3</b>待确认</span></div>
+              <div class="progress"><span>已审 9 / 12</span><span class="bar"><b style="width:62%"></b><i style="width:12%"></i></span></div>
+            </div>
+            <div class="right"><div class="nums"><b>12</b><span>进球 · 1:47:22</span></div><div class="enter">开始审核<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></div></div>
+          </div>
+
+          <div class="session">
+            <div class="cover"><img src="assets/court-s2.jpg" alt="3月08日"><span class="pill warn"><i></i>2 个待确认</span></div>
+            <div class="body">
+              <div class="name">3月08日 · 周六友谊赛</div>
+              <div class="meta"><span class="tag"><b>8</b>进球</span><span class="tag"><b>3</b>球员</span><span class="tag"><b>3</b>源视频</span><span class="tag amb"><b>2</b>待确认</span></div>
+              <div class="progress"><span>已审 4 / 8</span><span class="bar"><b style="width:42%"></b><i style="width:10%"></i></span></div>
+            </div>
+            <div class="right"><div class="nums"><b>8</b><span>进球 · 0:52:10</span></div><div class="enter">继续审核<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></div></div>
+          </div>
+
+          <div class="session">
+            <div class="cover"><img src="assets/court-s3.jpg" alt="2月27日"><span class="pill done"><i></i>已导出</span></div>
+            <div class="body">
+              <div class="name">2月27日 · 训练赛</div>
+              <div class="meta"><span class="tag"><b>15</b>进球</span><span class="tag"><b>5</b>球员</span><span class="tag"><b>4</b>源视频</span><span class="tag">全部已审</span></div>
+              <div class="progress"><span>已审 15 / 15</span><span class="bar"><b style="width:100%"></b></span></div>
+            </div>
+            <div class="right"><div class="nums"><b>15</b><span>进球 · 1:12:48</span></div><div class="enter">查看<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></div></div>
+          </div>
+
+          <div class="session">
+            <div class="cover"><img src="assets/court-s4.jpg" alt="2月20日"><span class="pill done"><i></i>未审核</span></div>
+            <div class="body">
+              <div class="name">2月20日 · 半场 3v3</div>
+              <div class="meta"><span class="tag"><b>6</b>进球</span><span class="tag"><b>3</b>球员</span><span class="tag"><b>1</b>源视频</span></div>
+              <div class="progress"><span>已审 0 / 6</span><span class="bar"><b style="width:0%"></b></span></div>
+            </div>
+            <div class="right"><div class="nums"><b>6</b><span>进球 · 0:28:33</span></div><div class="enter">开始审核<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></div></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div class="screen-label"><b>02 · 单场次审核台</b><span></span>播放器 / 片段 / 球员三栏同屏；底部 12 段审片进度</div>
+  <div class="window">
+    <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="t">HighlightMoment — 3月12日 · 周三晚场</div></div>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="logo">
+          <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3.5 9.5h17M3.5 14.5h17M12 3v18M7.5 4.2c2.6 4.4 2.6 11.2 0 15.6M16.5 4.2c-2.6 4.4-2.6 11.2 0 15.6"/></svg>
+          <b>Moment</b>
+        </div>
+        <nav class="nav">
+          <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>AI 工作台</a>
+          <a class="active" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/></svg>精彩库</a>
+          <a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>设置</a>
+        </nav>
+        <div class="side-foot">本地运行 · v0.4.2</div>
+      </aside>
+
+      <main class="main">
+        <div class="wb-top">
+          <div class="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 6-6 6 6 6"/></svg></div>
+          <div class="wb-title">
+            <div class="crumb">精彩库 / 3月12日</div>
+            <h2>3月12日 · 周三晚场</h2>
+            <div class="meta"><span>12 进球</span><span>4 球员</span><span><b>3 个待确认</b></span><span>已审 9 / 12</span></div>
+          </div>
+          <div class="wb-actions">
+            <button class="btn">按球员导出</button>
+            <button class="btn primary">导出本场</button>
+          </div>
+        </div>
+
+        <div class="wb-body">
+          <div class="col">
+            <div class="card player">
+              <img src="assets/court-wide.jpg" alt="当前片段">
+              <div class="p-num"><b>#03</b><span>/ 12</span></div>
+              <div class="p-badge"><i></i>待确认</div>
+            </div>
+            <div class="card controls">
+              <button class="ctrl"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14l-10-7z"/></svg></button>
+              <button class="ctrl play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+              <button class="ctrl"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 5h-2v14h2zM4 5v14l10-7z"/></svg></button>
+              <span class="time">00:12 / 00:24</span>
+              <div class="track"><b></b></div>
+              <div class="speeds"><span class="on">1×</span><span>1.5×</span><span>2×</span></div>
+            </div>
+            <div class="card evidence">
+              <div class="ev-k">判定依据</div>
+              <div class="ev-t">阶段 1 进筐成立；阶段 2 球在筐下区只出现 1 帧就丢失 → <b>待人工确认</b></div>
+              <div class="ev-row"><span class="ev-tag ok">进筐 0.21</span><span class="ev-tag warn">连续帧 1/3</span><span class="ev-tag">下落 0.18</span></div>
+            </div>
+            <div class="card tipcard">
+              <b>这次的判断：留，还是排除？</b><br>
+              确认进球会进入导出；排除只从本次导出里拿掉，随时可以撤销。
+              <div class="keys"><span class="kbd"><b>↩</b>确认</span><span class="kbd"><b>X</b>排除</span><span class="kbd"><b>⌘Z</b>撤销</span></div>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="card" style="display:flex;flex-direction:column;min-height:0;flex:1">
+              <div class="col-head"><b>片段</b><span>编号固定 · 12 段</span></div>
+              <div class="filters"><span class="filter on">全部</span><span class="filter"><i></i>待确认 3</span><span class="filter">已排除 1</span></div>
+              <div class="rows">
+                <div class="row"><span class="n">#01</span><img class="th" src="assets/clip-0.jpg"><span class="who">张三</span><span class="st made">进球</span><span class="t">02:14</span></div>
+                <div class="row"><span class="n">#02</span><img class="th" src="assets/clip-1.jpg"><span class="who">李四</span><span class="st made">进球</span><span class="t">04:37</span></div>
+                <div class="row sel"><span class="n">#03</span><img class="th" src="assets/clip-2.jpg"><span class="who">王五</span><span class="st amb">待确认</span><span class="t">07:05</span></div>
+                <div class="row"><span class="n">#04</span><img class="th" src="assets/clip-3.jpg"><span class="who">张三</span><span class="st made">进球</span><span class="t">11:42</span></div>
+                <div class="row"><span class="n">#05</span><img class="th" src="assets/clip-4.jpg"><span class="who">未分配</span><span class="st ex">已排除</span><span class="t">15:19</span></div>
+                <div class="row"><span class="n">#06</span><img class="th" src="assets/clip-5.jpg"><span class="who">李四</span><span class="st made">进球</span><span class="t">18:56</span></div>
+                <div class="row"><span class="n">#07</span><img class="th" src="assets/clip-0.jpg"><span class="who">张三</span><span class="st made">进球</span><span class="t">22:31</span></div>
+              </div>
+              <div class="addrow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>漏了一个？从原视频补一段</div>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="card overview">
+              <div class="h">本场概览</div>
+              <div class="ov-grid">
+                <div><b>12</b><span>进球</span></div>
+                <div><b>4</b><span>球员</span></div>
+                <div class="warn"><b>3</b><span>待确认</span></div>
+                <div><b>1</b><span>已排除</span></div>
+              </div>
+            </div>
+            <div class="card" style="flex:1;min-height:0;display:flex;flex-direction:column">
+              <div class="col-head"><b>球员</b><span>按数字改派</span></div>
+              <div class="p-list">
+                <div class="p-row"><span class="key">1</span><img class="av" src="assets/avatar-zhang.jpg" alt="张三"><span class="nm">张三</span><span class="ct">5</span><span class="mm">⋯</span></div>
+                <div class="p-row sel" style="position:relative"><span class="key">2</span><img class="av" src="assets/avatar-li.jpg" alt="李四"><span class="nm">李四</span><span class="ct">3</span><span class="mm">⋯</span>
+                  <div class="merge-pop">
+                    <div class="t">把李四合并到</div>
+                    <div class="o"><i>1</i><span>张三</span><b>5 球</b></div>
+                    <div class="o"><i>3</i><span>王五</span><b>2 球</b></div>
+                    <div class="o"><i>0</i><span>未分配</span><b>1 球</b></div>
+                  </div>
+                </div>
+                <div class="p-row"><span class="key">3</span><img class="av" src="assets/avatar-wang.jpg" alt="王五"><span class="nm">王五</span><span class="ct">2</span><span class="mm">⋯</span></div>
+                <div class="p-row"><span class="key">4</span><img class="av" src="assets/avatar-zhao.jpg" alt="赵六"><span class="nm">赵六</span><span class="ct">1</span><span class="mm">⋯</span></div>
+                <div class="p-row"><span class="key">0</span><span class="av ph">?</span><span class="nm">未分配</span><span class="ct">1</span><span class="mm">⋯</span></div>
+              </div>
+              <div class="export-mini" style="margin-top:auto">
+                <div class="l">按球员导出</div>
+                <div class="v">张三_01.mp4 · 李四_02.mp4 …</div>
+                <button class="btn">生成 4 个球员集锦</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="wb-bottom">
+          <div class="progress-line">
+            <div class="seg made">01</div><div class="seg made">02</div><div class="seg amb sel">03</div>
+            <div class="seg made">04</div><div class="seg ex">05</div><div class="seg made">06</div>
+            <div class="seg made">07</div><div class="seg amb">08</div><div class="seg made">09</div>
+            <div class="seg made">10</div><div class="seg amb">11</div><div class="seg made">12</div>
+          </div>
+          <div class="bottom-hints">
+            <span class="label">快捷键</span>
+            <span class="kbd"><b>空格</b>播放</span><span class="kbd"><b>↑↓</b>切片段</span><span class="kbd"><b>←→</b>快进退</span><span class="kbd"><b>X</b>排除</span><span class="kbd"><b>↩</b>确认</span><span class="kbd"><b>1–9</b>分配球员</span><span class="kbd"><b>M</b>合并球员</span><span class="kbd"><b>⌘Z</b>撤销</span>
+            <span class="sep"></span><span>点上方任意一段可跳转</span>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+</body>
+</html>

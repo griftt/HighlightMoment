@@ -81,7 +81,7 @@ func belowZoneDetectionExample() {
             print("✅ 校准完成，开始检测进球")
             print("   上方区域和下方区域已设置")
             
-        case .eventDetected(let timestamp, _):
+        case .eventDetected(let timestamp, _, _, _):
             print("🎉 检测到进球！时间: \\(timestamp)s")
             print("   球已穿过篮筐并出现在下方")
             

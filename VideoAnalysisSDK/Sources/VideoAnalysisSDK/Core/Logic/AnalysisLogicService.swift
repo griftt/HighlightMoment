@@ -81,7 +81,34 @@ public class AnalysisLogicService {
     // 目标球连续轨迹追踪
     private var lastBallPosition: CGPoint?
     private var lastBallTimestamp: TimeInterval = -10.0
-    
+
+    // 待判定进球（阶段1已通过、等待阶段2确认或超时兜底）
+    private struct PendingGoal {
+        let entryTime: TimeInterval
+        let entryPosition: CGPoint
+        var highestY: CGFloat
+        var minCoreU: CGFloat
+        var lastBallTime: TimeInterval
+        var belowZoneFrames: Int = 0
+        var movingUpStreak: Int = 0
+        var lateralExitStreak: Int = 0
+        var driftStreak: Int = 0
+        var maxDrop: CGFloat = 0
+        var maxDrift: CGFloat = 0
+    }
+
+    private var pendingGoal: PendingGoal?
+    private let ambiguousBallLossGrace: TimeInterval = 0.25
+    private let strongEvidenceFrames = 3
+    private let reboundDy: CGFloat = -0.008
+    private let lateralExitHalfWidthFactor: CGFloat = 0.9
+    private let driftExitHalfWidthFactor: CGFloat = 1.5
+
+    /// 最近一次判为未进的调试侧证据（不产生片段）
+    public private(set) var lastMissedEvidence: GoalEvidence?
+    /// 最近一次判为未进的时间戳
+    public private(set) var lastMissedAt: TimeInterval?
+
     // 标签配置（可扩展）
     private let targetLabels: Set<String>
     private let objectLabels: Set<String>
@@ -271,7 +298,23 @@ public class AnalysisLogicService {
               let netExitZone = self.belowTargetZone else {
             return nil
         }
-        
+
+        let maxPassThroughWindow = min(config.eventWindow, 0.90)
+
+        // 超时兜底：即使本帧没有球检测，也要结算已经进入 pending 的进球
+        if let pending = pendingGoal,
+           timestamp - pending.lastBallTime >= ambiguousBallLossGrace {
+            return finishPending(pending, outcome: .ballLost, now: timestamp)
+        }
+
+        if let pending = pendingGoal,
+           timestamp - pending.entryTime > maxPassThroughWindow {
+            let outcome: GoalStage2Outcome = pending.belowZoneFrames < strongEvidenceFrames
+                ? .insufficientFrames
+                : .insufficientDrop
+            return finishPending(pending, outcome: outcome, now: timestamp)
+        }
+
         // 冷却期内只重置状态，不触发新事件
         if timestamp - lastEventTime < config.eventCooldown {
             return nil
@@ -298,7 +341,6 @@ public class AnalysisLogicService {
         let isContinuous = lastBallPosition != nil && dt > 0 && dt < 0.5 && jumpDist < 0.18
         let dy: CGFloat = isContinuous ? (center.y - lastBallPosition!.y) : 0
         let currentU = abs(center.x - rim.midX) / max(rim.width, 1e-4)
-        let maxPassThroughWindow = min(config.eventWindow, 0.90)
         
         // 触发自适应逐帧采样：球靠近篮筐，或球正在画面上半部向上飞行（投篮出框前）
         if distToRim < 0.30 || (center.y < 0.38 && dy < -0.02) {
@@ -333,12 +375,25 @@ public class AnalysisLogicService {
         let risingIntoUnderside = isContinuous && (lastBallPosition!.y > rim.midY) && (center.y > rim.midY) && (dy < -0.008)
         
         if (enteredRimZone || crossedRimPlane) && !risingIntoUnderside {
-            if timestamp - lastRimEntryTime > maxPassThroughWindow {
+            if timestamp - lastRimEntryTime > maxPassThroughWindow || pendingGoal == nil {
                 minRimEntryNormalizedOffset = currentU
                 highestRimEntryY = center.y
+                pendingGoal = PendingGoal(
+                    entryTime: timestamp,
+                    entryPosition: center,
+                    highestY: center.y,
+                    minCoreU: currentU,
+                    lastBallTime: timestamp
+                )
             } else {
                 minRimEntryNormalizedOffset = min(minRimEntryNormalizedOffset, currentU)
                 highestRimEntryY = min(highestRimEntryY ?? center.y, center.y)
+                if var pending = pendingGoal {
+                    pending.minCoreU = min(pending.minCoreU, currentU)
+                    pending.highestY = min(pending.highestY, center.y)
+                    pending.lastBallTime = timestamp
+                    pendingGoal = pending
+                }
             }
             lastRimEntryTime = timestamp
             lastRimEntryPos = center
@@ -350,10 +405,63 @@ public class AnalysisLogicService {
             log("   ⚠️ 忽略自篮筐下方上弹擦框: lastY=\(String(format: "%.3f", lastBallPosition!.y)) dy=\(String(format: "%+.4f", dy))")
         }
         
+        let inNetZone = netExitZone.contains(center)
+
+        // 更新 pending 证据链，并在出现强反证时判定为未进（不生成片段）
+        if var pending = pendingGoal {
+            pending.lastBallTime = timestamp
+            if inNetZone {
+                pending.belowZoneFrames += 1
+            }
+
+            if isContinuous && dy < reboundDy && abs(center.x - rim.midX) <= rim.width * 1.5 {
+                pending.movingUpStreak += 1
+            } else {
+                pending.movingUpStreak = 0
+            }
+
+            // 篮筐中心到球心的距离超过 0.9 倍篮筐宽度（即 1.8 倍宽度带的一半）即视为横向飞出
+            if abs(center.x - rim.midX) > rim.width * lateralExitHalfWidthFactor {
+                pending.lateralExitStreak += 1
+            } else {
+                pending.lateralExitStreak = 0
+            }
+
+            let drift = abs(center.x - pending.entryPosition.x)
+            let maxDrift = rim.width * params.maxDriftFactor
+            if drift > maxDrift && abs(center.x - rim.midX) > rim.width * driftExitHalfWidthFactor {
+                pending.driftStreak += 1
+            } else {
+                pending.driftStreak = 0
+            }
+            pending.maxDrift = max(pending.maxDrift, drift)
+            pending.maxDrop = max(pending.maxDrop, center.y - pending.highestY)
+
+            if pending.movingUpStreak >= strongEvidenceFrames {
+                log("   ⚠️ 强反证：篮筐下方向上反弹，判为未进（不生成片段）")
+                recordMiss(pending, outcome: .rebound, at: timestamp)
+                resetStageTwoState()
+                return nil
+            }
+            if pending.lateralExitStreak >= strongEvidenceFrames {
+                log("   ⚠️ 强反证：横向飞出篮筐宽度带，判为未进（不生成片段）")
+                recordMiss(pending, outcome: .lateralExit, at: timestamp)
+                resetStageTwoState()
+                return nil
+            }
+            if pending.driftStreak >= strongEvidenceFrames {
+                log("   ⚠️ 强反证：水平漂移超出篮筐宽度，判为未进（不生成片段）")
+                recordMiss(pending, outcome: .driftExceeded, at: timestamp)
+                resetStageTwoState()
+                return nil
+            }
+
+            pendingGoal = pending
+        }
+
         // === 阶段 2：在短时间窗内从篮筐口垂直穿出进入篮网下方区 ===
         let sinceEntry = timestamp - lastRimEntryTime
-        let inNetZone = netExitZone.contains(center)
-        
+
         var goalTriggered = false
         if inNetZone,
            let entryPos = lastRimEntryPos,
@@ -419,18 +527,83 @@ public class AnalysisLogicService {
         
         if goalTriggered {
             lastEventTime = timestamp
-            lastRimEntryTime = -10.0
-            lastRimEntryPos = nil
-            highestRimEntryY = nil
-            minRimEntryNormalizedOffset = 1.0
-            netPlungeStreak = 0
+            let evidence = GoalEvidence(
+                stage1Passed: pendingGoal != nil,
+                entryOffset: pendingGoal != nil ? Double(minRimEntryNormalizedOffset) : nil,
+                stage2Outcome: .confirmed,
+                belowZoneFrames: pendingGoal?.belowZoneFrames,
+                dropDistance: pendingGoal.map { Double($0.maxDrop) },
+                horizontalDrift: pendingGoal.map { Double($0.maxDrift) }
+            )
             if config.debugMode {
                 log("   🎉 ✅ 进球判定成功！")
             }
-            return .eventDetected(timestamp: timestamp, metadata: nil)
+            resetStageTwoState()
+            return .eventDetected(timestamp: timestamp, metadata: nil, verdict: .made, evidence: evidence)
         }
-        
+
         return nil
+    }
+
+    /// 视频结束时结算仍未确认的 pending 进球
+    public func flushPendingGoal(at timestamp: TimeInterval) -> AnalysisEvent? {
+        guard let pending = pendingGoal else { return nil }
+        let outcome: GoalStage2Outcome = pending.belowZoneFrames < strongEvidenceFrames
+            ? .insufficientFrames
+            : .insufficientDrop
+        return finishPending(pending, outcome: outcome, now: timestamp)
+    }
+
+    /// 结算 pending：落成 ambiguous 片段或静默丢弃（强反证/正常确认另走分支）
+    private func finishPending(
+        _ pending: PendingGoal,
+        outcome: GoalStage2Outcome,
+        now: TimeInterval
+    ) -> AnalysisEvent? {
+        defer {
+            pendingGoal = nil
+            resetStageTwoState()
+        }
+        guard outcome == .insufficientFrames || outcome == .ballLost || outcome == .insufficientDrop
+                || outcome == .trackBroken else { return nil }
+        lastEventTime = now
+        let evidence = GoalEvidence(
+            stage1Passed: true,
+            entryOffset: Double(pending.minCoreU),
+            stage2Outcome: outcome,
+            belowZoneFrames: pending.belowZoneFrames,
+            dropDistance: Double(pending.maxDrop),
+            horizontalDrift: Double(pending.maxDrift)
+        )
+        return .eventDetected(
+            timestamp: pending.entryTime,
+            metadata: nil,
+            verdict: .ambiguous,
+            evidence: evidence
+        )
+    }
+
+    /// 记录强反证（仅调试侧证据，不产生片段）
+    private func recordMiss(_ pending: PendingGoal, outcome: GoalStage2Outcome, at timestamp: TimeInterval) {
+        lastMissedEvidence = GoalEvidence(
+            stage1Passed: true,
+            entryOffset: Double(pending.minCoreU),
+            stage2Outcome: outcome,
+            belowZoneFrames: pending.belowZoneFrames,
+            dropDistance: Double(pending.maxDrop),
+            horizontalDrift: Double(pending.maxDrift)
+        )
+        lastMissedAt = timestamp
+    }
+
+    /// 重置阶段 2 与 pending 状态
+    private func resetStageTwoState() {
+        pendingGoal = nil
+        lastRimEntryTime = -10.0
+        lastRimEntryPos = nil
+        highestRimEntryY = nil
+        minRimEntryNormalizedOffset = 1.0
+        netPlungeStreak = 0
     }
     
     // MARK: - 几何与追踪辅助

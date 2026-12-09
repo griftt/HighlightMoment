@@ -206,7 +206,7 @@ final class VideoAnalysisSDKTests: XCTestCase {
                 detectedEvents.append(event)
                 
                 // 检查是否是进球事件
-                if case .eventDetected(let timestamp, let metadata) = event {
+                if case .eventDetected(let timestamp, let metadata, _, _) = event {
                     print("⚽️ 检测到进球！时间: \(timestamp)秒")
                     if let metadata = metadata {
                         print("   元数据: \(metadata)")
@@ -318,7 +318,7 @@ final class VideoAnalysisSDKTests: XCTestCase {
         
         let callbacks = VideoAnalysisCallbacks(
             onEvent: { event in
-                if case .eventDetected(let timestamp, let metadata) = event {
+                if case .eventDetected(let timestamp, let metadata, _, _) = event {
                     detectedGoals.append((timestamp, metadata))
                     print("⚽️ 进球时间: \(timestamp)秒")
                 }

@@ -115,7 +115,7 @@ class GoalDetectionExample {
                     print("✅ 校准完成")
                     print("   位置: (\(String(format: "%.3f", box.origin.x)), \(String(format: "%.3f", box.origin.y)))")
                     print("   大小: \(String(format: "%.3f", box.size.width)) x \(String(format: "%.3f", box.size.height))")
-                case .eventDetected(let timestamp, _):
+                case .eventDetected(let timestamp, _, _, _):
                     let index = detectedGoals.count + 1
                     detectedGoals.append((timestamp, index))
                     let minutes = Int(timestamp) / 60
@@ -230,7 +230,7 @@ class GoalDetectionExample {
                 print("⏳ 进度: \(Int(progress * 100))%")
             },
             onEvent: { event in
-                if case .eventDetected(let timestamp, let metadata) = event {
+                if case .eventDetected(let timestamp, let metadata, _, _) = event {
                     print("⚽️ 检测到进球！时间: \(timestamp)秒")
                     if let metadata = metadata {
                         print("   详情: \(metadata)")
@@ -290,7 +290,7 @@ class GoalDetectionExample {
         
         let callbacks = VideoAnalysisCallbacks(
             onEvent: { event in
-                if case .eventDetected(let timestamp, _) = event {
+                if case .eventDetected(let timestamp, _, _, _) = event {
                     goalCount += 1
                     print("⚽️ 进球 #\(goalCount) - 时间: \(String(format: "%.2f", timestamp))秒")
                 }
@@ -360,7 +360,7 @@ class GoalDetectionExample {
         
         let callbacks = VideoAnalysisCallbacks(
             onEvent: { event in
-                if case .eventDetected(let timestamp, _) = event {
+                if case .eventDetected(let timestamp, _, _, _) = event {
                     goalTimestamps.append(timestamp)
                 }
             },
@@ -401,7 +401,7 @@ class GoalDetectionExample {
         
         let callbacks = VideoAnalysisCallbacks(
             onEvent: { event in
-                if case .eventDetected(let timestamp, _) = event {
+                if case .eventDetected(let timestamp, _, _, _) = event {
                     print("⚽️ 在指定时间段内检测到进球: \(timestamp)秒")
                 }
             }

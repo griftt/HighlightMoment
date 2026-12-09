@@ -302,6 +302,10 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             }
         }
 
+        if isRunning, let event = logicService.flushPendingGoal(at: endTime) {
+            handleEvent(event, videoURL: videoURL)
+        }
+
         reader.cancelReading()
         inferenceService.updateRegionOfInterest(nil)
 
@@ -356,18 +360,27 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             notifyLog("   • 目标大小: w=\(String(format: "%.3f", box.size.width)), h=\(String(format: "%.3f", box.size.height))")
             notifyLog("   • 已锁定篮筐位置，后续仅检测篮球\n")
 
-        case .eventDetected(let timestamp, let metadata):
+        case .eventDetected(let timestamp, let metadata, let verdict, let evidence):
             eventCount += 1
             let globalIndex = config.startingEventIndex + eventCount
-            var enrichedMetadata = metadata ?? [:]
-            enrichedMetadata["index"] = globalIndex
-            let enrichedEvent = AnalysisEvent.eventDetected(timestamp: timestamp, metadata: enrichedMetadata)
+            let enrichedMetadata = Self.enrichedMetadata(
+                base: metadata ?? [:],
+                verdict: verdict,
+                evidence: evidence,
+                index: globalIndex
+            )
+            let enrichedEvent = AnalysisEvent.eventDetected(
+                timestamp: timestamp,
+                metadata: enrichedMetadata,
+                verdict: verdict,
+                evidence: evidence
+            )
             detectedEvents.append(enrichedEvent)
             notifyEvent(enrichedEvent)
             let minutes = Int(timestamp) / 60
             let seconds = Int(timestamp) % 60
             let currentRimBox = logicService.lockedRimBox
-            notifyLog("\n🎯 检测到事件 #\(globalIndex)")
+            notifyLog("\n🎯 检测到事件 #\(globalIndex)（\(verdict == .made ? "进球" : "待确认")）")
             notifyLog("   • 时间戳: \(String(format: "%.2f", timestamp))秒 (\(minutes):\(String(format: "%02d", seconds)))")
 
             // 触发剪辑（纳入 exportGroup 生命周期屏障）
@@ -382,17 +395,12 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                     defer { self?.exportGroup.leave() }
                     switch result {
                     case .success(let clipResult):
-                        let enriched = ClipResult(
-                            url: clipResult.url,
-                            index: clipResult.index,
-                            timestamp: clipResult.timestamp,
-                            duration: clipResult.duration,
-                            fileSize: clipResult.fileSize,
-                            sourceVideoURL: clipResult.sourceVideoURL ?? videoURL,
-                            leadTime: clipResult.leadTime,
-                            trailTime: clipResult.trailTime,
+                        let enriched = Self.enrichedClipResult(
+                            from: clipResult,
+                            videoURL: videoURL,
                             rimBox: currentRimBox,
-                            rotate180: clipResult.rotate180
+                            verdict: verdict,
+                            evidence: evidence
                         )
                         self?.notifyClipCreated(enriched)
                     case .failure(let error):
@@ -431,7 +439,47 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     }
     
     // MARK: - 辅助方法
-    
+
+    /// 把判定与证据并入事件元数据：覆盖 index、写入 verdict，证据序列化为 UTF-8 JSON 字符串。
+    static func enrichedMetadata(
+        base: [String: Any],
+        verdict: GoalVerdict,
+        evidence: GoalEvidence?,
+        index: Int
+    ) -> [String: Any] {
+        var metadata = base
+        metadata["index"] = index
+        metadata["verdict"] = verdict.rawValue
+        if let evidence, let data = try? JSONEncoder().encode(evidence) {
+            metadata["evidence"] = String(data: data, encoding: .utf8)
+        }
+        return metadata
+    }
+
+    /// 复制切片结果并附加判定与证据；源视频 URL 缺失时回退到当前视频。
+    static func enrichedClipResult(
+        from source: ClipResult,
+        videoURL: URL,
+        rimBox: CGRect?,
+        verdict: GoalVerdict,
+        evidence: GoalEvidence?
+    ) -> ClipResult {
+        ClipResult(
+            url: source.url,
+            index: source.index,
+            timestamp: source.timestamp,
+            duration: source.duration,
+            fileSize: source.fileSize,
+            sourceVideoURL: source.sourceVideoURL ?? videoURL,
+            leadTime: source.leadTime,
+            trailTime: source.trailTime,
+            rimBox: rimBox,
+            rotate180: source.rotate180,
+            verdict: verdict,
+            evidence: evidence
+        )
+    }
+
     private func setRunningState(_ state: Bool) {
         runningLock.lock()
         _isRunning = state

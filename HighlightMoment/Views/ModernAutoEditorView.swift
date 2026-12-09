@@ -31,6 +31,7 @@ struct ModernAutoEditorView: View {
     @State private var syncTimer: Timer?
     @State private var showCameraGuide = false
     @State private var showSplash = true
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @ObservedObject private var settings = SettingsService.shared
 
     /// 是否已经看过首次启动的拍摄指南（独立 key，避免被旧标记影响）
@@ -47,7 +48,7 @@ struct ModernAutoEditorView: View {
             .ignoresSafeArea()
             
             // 2. 主布局
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: $columnVisibility) {
                 ModernSidebar(selectedTab: $selectedTab)
                     .background(
                         LinearGradient(
@@ -90,7 +91,9 @@ struct ModernAutoEditorView: View {
                                 }
                             )
                         } else if selectedTab == "results" {
-                            ModernResultsView()
+                            LibraryRootView { immersive in
+                                columnVisibility = immersive ? .detailOnly : .all
+                            }
                         } else {
                             SettingsView()
                         }

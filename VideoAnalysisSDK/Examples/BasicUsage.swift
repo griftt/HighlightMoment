@@ -66,7 +66,7 @@ class Example2_VideoAnalysis {
                         print("� 校准中: \(current)/\(target)")
                     case .calibrated:
                         print("✅ 校准完成")
-                    case .eventDetected(let timestamp, _):
+                    case .eventDetected(let timestamp, _, _, _):
                         print("🎯 检测到进球 @ \(String(format: "%.2f", timestamp))s")
                     case .custom(let name, _):
                         print("� 自定义事件: \(name)")

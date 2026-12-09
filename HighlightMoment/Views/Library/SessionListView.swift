@@ -1,0 +1,457 @@
+//
+//  SessionListView.swift
+//  HighlightMoment
+//
+//  精彩库首层：场次主推卡 + 其他场次片单
+//
+
+import SwiftUI
+
+struct SessionListView: View {
+    @ObservedObject var viewModel: ResultsViewModel
+    let onOpen: (String) -> Void
+    @State private var renamingSession: String?
+    @State private var renameDraft = ""
+    @State private var showAllSessions = false
+
+    init(viewModel: ResultsViewModel, onOpen: @escaping (String) -> Void) {
+        self.viewModel = viewModel
+        self.onOpen = onOpen
+    }
+
+    private var hero: SessionAggregate? {
+        viewModel.sessionAggregates.first { $0.pendingCount > 0 }
+            ?? viewModel.sessionAggregates.first
+    }
+
+    private var rest: [SessionAggregate] {
+        viewModel.sessionAggregates.filter { $0.id != hero?.id }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Text("library_title".localized).font(.system(size: 30, weight: .bold))
+                    Spacer()
+                    Text("library_sessions".localized(viewModel.sessionAggregates.count))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                if viewModel.sessionAggregates.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "film.stack")
+                            .font(.system(size: 28, weight: .light))
+                        Text("library_empty_title".localized)
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                        Button("library_empty_action".localized) {
+                            NotificationCenter.default.post(name: .switchAppTab, object: "dashboard")
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.orange)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 220)
+                }
+                if let hero {
+                    SessionHeroCard(
+                        session: hero,
+                        onOpen: { onOpen(hero.name) },
+                        onRename: { name in renamingSession = name; renameDraft = name }
+                    )
+                }
+                if !rest.isEmpty {
+                    HStack {
+                        Text("library_other_sessions".localized).font(.headline)
+                        Spacer()
+                        if rest.count > 4 {
+                            Button(showAllSessions
+                                   ? "library_collapse".localized
+                                   : "library_view_all_sessions".localized(rest.count)) {
+                                showAllSessions.toggle()
+                            }
+                            .buttonStyle(.plain)
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                        }
+                    }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
+                        ForEach(showAllSessions ? rest : Array(rest.prefix(4))) { item in
+                            SessionPosterCard(
+                                session: item,
+                                onOpen: { onOpen(item.name) },
+                                onRename: { name in renamingSession = name; renameDraft = name }
+                            )
+                        }
+                    }
+                }
+            }
+            .padding(22)
+        }
+        .background(Color.darkBg)
+        .alert("library_rename_session".localized, isPresented: Binding(
+            get: { renamingSession != nil },
+            set: { if !$0 { renamingSession = nil } }
+        )) {
+            TextField("library_session_name_placeholder".localized, text: $renameDraft)
+            Button("cancel".localized, role: .cancel) { renamingSession = nil }
+            Button("library_save".localized) {
+                let trimmed = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let old = renamingSession, !trimmed.isEmpty {
+                    ClipManager.shared.renameSession(from: old, to: trimmed)
+                }
+                renamingSession = nil
+            }
+        }
+    }
+}
+
+private func durationLabel(_ seconds: TimeInterval) -> String {
+    let total = Int(seconds.rounded())
+    if total >= 3600 {
+        return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+    }
+    return String(format: "%d:%02d", total / 60, total % 60)
+}
+
+private func groupingLabel(_ state: SessionGroupingState) -> String {
+    switch state {
+    case .notStarted(let manual):
+        return manual > 0
+            ? "library_grouping_manual".localized(manual)
+            : "library_grouping_not_started".localized
+    case .queued:
+        return "library_grouping_queued".localized
+    case .running(let done, let total):
+        return "library_grouping_running".localized(done, total)
+    case .done(let players, let review, _):
+        if players == 0 {
+            return "library_grouping_done_zero".localized
+        }
+        return review > 0
+            ? "library_grouping_done_review".localized(players, review)
+            : "library_grouping_done".localized(players)
+    }
+}
+
+private struct SessionCover: View {
+    let thumbnail: PlatformImage?
+    var body: some View {
+        ZStack {
+            Color.white.opacity(0.06)
+            if let thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "sportscourt")
+                    .font(.system(size: 26, weight: .light))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .clipped()
+    }
+}
+
+private struct SessionAvatar: View {
+    let path: String?
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image).resizable().scaledToFill()
+            } else {
+                Circle().fill(Color.white.opacity(0.10))
+            }
+        }
+        .frame(width: 24, height: 24)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(Color.darkBg, lineWidth: 2))
+        .onAppear(perform: loadImage)
+        .onChange(of: path) { _, _ in loadImage() }
+    }
+
+    /// 缓存到 @State，避免父视图每次发布（如识别进度）都重新从磁盘读取头像。
+    private func loadImage() {
+        image = path.flatMap { NSImage(contentsOfFile: $0) }
+    }
+}
+
+struct SessionHeroCard: View {
+    let session: SessionAggregate
+    let onOpen: () -> Void
+    let onRename: (String) -> Void
+
+    private let heroHeight: CGFloat = 340
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            SessionCover(thumbnail: session.coverClip?.thumbnail)
+                .frame(maxWidth: .infinity)
+                .frame(height: heroHeight)
+
+            // 与设计稿一致：左侧压暗给文字让位，底部再压一层让 CTA 站得住
+            LinearGradient(
+                colors: [Color.black.opacity(0.88), Color.black.opacity(0.48), Color.black.opacity(0.06)],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            LinearGradient(
+                colors: [Color.clear, Color.black.opacity(0.62)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            heroContent
+                .padding(.leading, 32)
+                .padding(.bottom, 28)
+                .padding(.trailing, 330)
+        }
+        .frame(height: heroHeight)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.orange.opacity(0.28), lineWidth: 1)
+        )
+        .overlay(alignment: .bottomTrailing) { heroActions.padding(28) }
+        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .onTapGesture(perform: onOpen)
+        .contextMenu {
+            Button("library_rename_session".localized) { onRename(session.name) }
+        }
+        .onAppear { loadCover() }
+    }
+
+    private var heroContent: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(Color.brandOrange)
+                    .frame(width: 6, height: 6)
+                Text(session.pendingCount > 0
+                     ? "library_hero_continue_tag".localized(session.pendingCount)
+                     : "library_hero_ready".localized)
+                    .font(.system(size: 11.5, weight: .medium))
+            }
+            .foregroundStyle(Color(red: 1.0, green: 0.77, blue: 0.61))
+            .padding(.horizontal, 9)
+            .frame(height: 25)
+            .background(Color.brandOrange.opacity(0.16))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color.brandOrange.opacity(0.34), lineWidth: 1)
+            )
+
+            Text(session.name)
+                .font(.system(size: 34, weight: .bold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .shadow(color: .black.opacity(0.35), radius: 12, y: 3)
+
+            HStack(spacing: 22) {
+                heroMetric(session.clipCount, "library_goal_count_short".localized)
+                heroMetric(session.playerCount, "library_player_count_short".localized)
+                heroMetric(session.sourceVideoCount, "library_source_video_count_short".localized)
+                if session.pendingCount > 0 {
+                    heroMetric(session.pendingCount, "library_pending_count_short".localized, highlight: true)
+                }
+            }
+
+            HStack(spacing: 9) {
+                HStack(spacing: -6) {
+                    ForEach(Array(session.playerAvatars.prefix(4)), id: \.self) { path in
+                        SessionAvatar(path: path)
+                    }
+                }
+                Text(groupingLabel(session.groupingState))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Color.white.opacity(0.66))
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: 640, alignment: .leading)
+    }
+
+    private func heroMetric(_ value: Int, _ label: String, highlight: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text("\(value)")
+                .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                .foregroundStyle(highlight ? Color.yellow : .white)
+            Text(label)
+                .font(.system(size: 12.5))
+                .foregroundStyle(Color.white.opacity(0.68))
+        }
+    }
+
+    private var heroActions: some View {
+        HStack(spacing: 10) {
+            Button(action: { onRename(session.name) }) {
+                Text("library_rename".localized)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .frame(height: 42)
+                    .background(Color.black.opacity(0.48))
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9)
+                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onOpen) {
+                HStack(spacing: 7) {
+                    Text("library_hero_enter".localized)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 18)
+                .frame(height: 42)
+                .background(
+                    LinearGradient(colors: [.brandOrange, .brandRed], startPoint: .top, endPoint: .bottom)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9)
+                        .stroke(Color.orange.opacity(0.45), lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    /// 只对可见封面按需加载缩略图/时长，避免首屏为所有场次解码。
+    private func loadCover() {
+        guard let clip = session.coverClip else { return }
+        if clip.thumbnail == nil {
+            ClipManager.shared.requestThumbnail(for: clip)
+        }
+        if clip.duration == 0 {
+            ClipManager.shared.requestDuration(for: clip)
+        }
+    }
+}
+
+struct SessionPosterCard: View {
+    let session: SessionAggregate
+    let onOpen: () -> Void
+    let onRename: (String) -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    SessionCover(thumbnail: session.coverClip?.thumbnail)
+                        .frame(height: 150)
+                    LinearGradient(
+                        colors: [Color.clear, Color.black.opacity(0.72)],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(statusDotColor)
+                            .frame(width: 6, height: 6)
+                        Text(groupingLabel(session.groupingState))
+                            .font(.system(size: 10.5, weight: .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(Color.white.opacity(0.86))
+                    .padding(.horizontal, 8)
+                    .frame(height: 22)
+                    .background(Color.black.opacity(0.55))
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 5)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                    )
+                    .padding(10)
+
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Color.white.opacity(0.16))
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .padding(12)
+                }
+                .frame(height: 150)
+                .clipped()
+
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(session.name)
+                            .font(.system(size: 15, weight: .semibold))
+                            .lineLimit(1)
+                        Text("library_source_videos_duration".localized(
+                            session.sourceVideoCount,
+                            durationLabel(session.totalDuration)
+                        ))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        if session.pendingCount > 0 {
+                            Text("library_pending_count".localized(session.pendingCount))
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("\(session.clipCount)")
+                            .font(.system(size: 22, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Color.brandOrange)
+                        Text("library_poster_score_subtitle".localized(session.playerCount))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .fixedSize()
+                }
+                .padding(.horizontal, 13)
+                .padding(.vertical, 12)
+            }
+            .background(Color.white.opacity(0.04))
+            .clipShape(RoundedRectangle(cornerRadius: 13))
+            .overlay(
+                RoundedRectangle(cornerRadius: 13)
+                    .stroke(Color.white.opacity(0.08), lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("library_rename_session".localized) { onRename(session.name) }
+        }
+        .onAppear { loadCover() }
+    }
+
+    private var statusDotColor: Color {
+        switch session.groupingState {
+        case .done:
+            return .green
+        case .running, .queued:
+            return .yellow
+        case .notStarted:
+            return Color.white.opacity(0.45)
+        }
+    }
+
+    /// 只对可见封面按需加载缩略图/时长，避免首屏为所有场次解码。
+    private func loadCover() {
+        guard let clip = session.coverClip else { return }
+        if clip.thumbnail == nil {
+            ClipManager.shared.requestThumbnail(for: clip)
+        }
+        if clip.duration == 0 {
+            ClipManager.shared.requestDuration(for: clip)
+        }
+    }
+}

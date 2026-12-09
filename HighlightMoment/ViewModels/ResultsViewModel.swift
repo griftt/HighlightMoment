@@ -10,27 +10,6 @@ import SwiftUI
 import Combine
 import VideoAnalysisSDK
 
-/// 全局进球人识别互斥锁，确保任意线程/页面切换下同一时间最多只有 1 个识别任务运行
-private final class GroupingExecutionLock: @unchecked Sendable {
-    static let shared = GroupingExecutionLock()
-    private let lock = NSLock()
-    private var isRunning = false
-
-    func tryAcquire() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !isRunning else { return false }
-        isRunning = true
-        return true
-    }
-
-    func release() {
-        lock.lock()
-        isRunning = false
-        lock.unlock()
-    }
-}
-
 @MainActor
 final class ResultsViewModel: ObservableObject {
     static let shared = ResultsViewModel()
@@ -47,11 +26,16 @@ final class ResultsViewModel: ObservableObject {
         let count: Int
         let needsReviewCount: Int
         let avatarPath: String?
+        var slot: Int? = nil
+        var isManual: Bool = false
         var id: String { groupId }
     }
 
     @Published private(set) var clips: [HighlightClip] = []
     @Published private(set) var sessionStats: [SessionStat] = []
+    @Published private(set) var sessionAggregates: [SessionAggregate] = []
+    // Task 9 会写入；先声明空数组，保证 Task 6 单独编译通过
+    @Published private(set) var queuedGroupingSessions: [String] = []
     @Published private(set) var playerStats: [PlayerStat] = []
     @Published private(set) var filteredClips: [HighlightClip] = []
 
@@ -59,10 +43,16 @@ final class ResultsViewModel: ObservableObject {
     @Published var groupingDoneCount: Int = 0
     @Published var groupingTotalCount: Int = 0
     @Published var groupingErrorMessage: String? = nil
+    /// 最近一次识别失败所属场次；用于只在对应审核台展示错误
+    @Published var groupingErrorSession: String? = nil
     /// 记忆精彩库当前是否停留在「人物相册」页，切走再回来时保持进度视图可见
     @Published var isPeopleWallActive: Bool = false
     /// 正在执行识别的场次范围（nil 表示「全部场次」）
     @Published private(set) var groupingTargetSession: String? = nil
+    /// 进度回调节流：每次重建聚合会遍历全部片段，最多每 0.25s 刷新一次
+    private var lastGroupingProgressRebuild = Date.distantPast
+    /// 排队时声明「覆盖人工指派」的场次；重复入队按 OR 合并。
+    private var replaceManualSessions = Set<String>()
 
     /// 当前选中的场次是否正在被识别（用于精准展示对应页面的 Loading 进度）
     var isGroupingCurrentScope: Bool {
@@ -74,6 +64,12 @@ final class ResultsViewModel: ObservableObject {
     var groupingProgress: Double {
         guard groupingTotalCount > 0 else { return 0 }
         return min(1.0, max(0.0, Double(groupingDoneCount) / Double(groupingTotalCount)))
+    }
+
+    /// 只在错误所属场次的审核台展示；未记录场次的旧错误保持全局可见。
+    var visibleGroupingErrorMessage: String? {
+        guard let groupingErrorSession else { return groupingErrorMessage }
+        return groupingErrorSession == selectedSession ? groupingErrorMessage : nil
     }
 
     @Published var selectedSession: String? = nil {
@@ -156,20 +152,39 @@ final class ResultsViewModel: ObservableObject {
             counts[clip.sessionName, default: 0] += 1
         }
         sessionStats = order.map { SessionStat(name: $0, count: counts[$0] ?? 0) }
+        rebuildSessionAggregates()
+    }
+
+    /// 手动球员/槽位等只改 SessionGroupingMeta 的操作没有 clips 发布，UI 需要显式调用。
+    func refreshGroupingDerivedState() {
+        rebuildSessionStats()
+        rebuildPlayerStats()
+    }
+
+    private func rebuildSessionAggregates() {
+        let metas = clipManager.groupingMetas(for: Set(clips.map(\.sessionName)))
+        var runningProgress: [String: (done: Int, total: Int)] = [:]
+        if isGroupingPlayers, let session = groupingTargetSession {
+            runningProgress[session] = (groupingDoneCount, groupingTotalCount)
+        }
+        sessionAggregates = SessionAggregator.aggregate(
+            clips: clips,
+            metas: metas,
+            running: runningProgress,
+            queued: Set(queuedGroupingSessions)
+        )
     }
 
     private func rebuildPlayerStats() {
+        var meta = clipManager.groupingMeta(for: selectedSession ?? "")
         var counts: [String: Int] = [:]
         var reviewCounts: [String: Int] = [:]
         var names: [String: String] = [:]
         var avatars: [String: String] = [:]
         var order: [String] = []
-
         for clip in sessionScopedClips {
             guard let gid = clip.playerGroupId else { continue }
-            if counts[gid] == nil {
-                order.append(gid)
-            }
+            if counts[gid] == nil { order.append(gid) }
             counts[gid, default: 0] += 1
             if clip.playerNeedsReview {
                 reviewCounts[gid, default: 0] += 1
@@ -181,21 +196,51 @@ final class ResultsViewModel: ObservableObject {
                 avatars[gid] = path
             }
         }
-
-        playerStats = order
-            .map { gid in
-                PlayerStat(
-                    groupId: gid,
-                    displayName: names[gid] ?? gid,
-                    count: counts[gid] ?? 0,
-                    needsReviewCount: reviewCounts[gid] ?? 0,
-                    avatarPath: avatars[gid]
+        var groups: [String: PlayerStat] = [:]
+        for gid in order {
+            groups[gid] = PlayerStat(
+                groupId: gid,
+                displayName: names[gid] ?? gid,
+                count: counts[gid] ?? 0,
+                needsReviewCount: reviewCounts[gid] ?? 0,
+                avatarPath: avatars[gid]
+            )
+        }
+        for manual in meta.manualGroups {
+            if groups[manual.groupId] == nil {
+                groups[manual.groupId] = PlayerStat(
+                    groupId: manual.groupId,
+                    displayName: manual.displayName,
+                    count: 0,
+                    needsReviewCount: 0,
+                    avatarPath: manual.avatarPath,
+                    slot: manual.slot,
+                    isManual: true
                 )
+            } else {
+                groups[manual.groupId]?.isManual = true
+                groups[manual.groupId]?.slot = manual.slot
             }
-            .sorted {
-                if $0.count != $1.count { return $0.count > $1.count }
-                return $0.groupId < $1.groupId
+        }
+        for (gid, slot) in meta.slots {
+            groups[gid]?.slot = slot
+        }
+        // 0.4.2 之前没有槽位：按 groupId 稳定排序补 1–9，保证老数据也能用数字键
+        var metaChanged = false
+        for gid in groups.keys.sorted() where groups[gid]?.slot == nil {
+            if let slot = meta.allocateSlot(for: gid) {
+                groups[gid]?.slot = slot
+                metaChanged = true
             }
+        }
+        if metaChanged, let session = selectedSession {
+            clipManager.saveGroupingMeta(meta, for: session)
+        }
+        playerStats = groups.values.sorted {
+            if $0.slot != $1.slot { return ($0.slot ?? 99) < ($1.slot ?? 99) }
+            if $0.count != $1.count { return $0.count > $1.count }
+            return $0.groupId < $1.groupId
+        }
     }
 
     private func rebuildFilteredClips() {
@@ -209,14 +254,46 @@ final class ResultsViewModel: ObservableObject {
         filteredClips = base
     }
 
-    // MARK: - 端侧 AI 识别并按进球人分组（路线 1：V4 基线，全局加锁防并发）
+    // MARK: - 端侧 AI 识别并按进球人分组（路线 1：V4 基线，全局互斥 + 场次排队）
 
-    func runPlayerGroupingForCurrentScope() {
-        guard GroupingExecutionLock.shared.tryAcquire() else { return }
+    func runPlayerGroupingForCurrentScope(replaceManual: Bool = false) {
+        guard let session = selectedSession else { return }
+        enqueueGrouping(for: session, replaceManual: replaceManual)
+    }
 
-        let targetClips = sessionScopedClips
+    /// 所有识别入口统一走队列：同一时间只跑一个场次，其余场次按触发顺序排队。
+    func enqueueGrouping(for session: String, replaceManual: Bool = false) {
+        guard !session.isEmpty else { return }
+        if isGroupingPlayers {
+            guard groupingTargetSession != session else { return }
+            if replaceManual { replaceManualSessions.insert(session) }
+            if !queuedGroupingSessions.contains(session) {
+                queuedGroupingSessions.append(session)
+                rebuildSessionStats()
+            }
+            return
+        }
+        if replaceManual { replaceManualSessions.insert(session) }
+        startGrouping(for: session)
+    }
+
+    private func startGrouping(for session: String) {
+        // 取出即清理；仅在重新入队时按原值放回
+        let replaceManual = replaceManualSessions.remove(session) != nil
+        guard SessionGroupingCoordinator.shared.tryAcquire() else {
+            if !queuedGroupingSessions.contains(session) {
+                queuedGroupingSessions.append(session)
+                rebuildSessionStats()
+            }
+            if replaceManual { replaceManualSessions.insert(session) }
+            return
+        }
+
+        let targetClips = clips.filter { $0.sessionName == session }
         guard !targetClips.isEmpty else {
-            GroupingExecutionLock.shared.release()
+            SessionGroupingCoordinator.shared.release()
+            rebuildSessionStats()
+            startNextQueuedGrouping()
             return
         }
 
@@ -224,15 +301,20 @@ final class ResultsViewModel: ObservableObject {
               let poseURL = resolveBundledModelURL(name: "yolo11n-pose"),
               let reidURL = resolveBundledModelURL(name: "osnet_x1_0_msmt17") else {
             groupingErrorMessage = "缺少内置 CoreML 模型文件（best / yolo11n-pose / osnet_x1_0_msmt17）"
-            GroupingExecutionLock.shared.release()
+            groupingErrorSession = session
+            SessionGroupingCoordinator.shared.release()
+            rebuildSessionStats()
+            startNextQueuedGrouping()
             return
         }
 
         isGroupingPlayers = true
-        groupingTargetSession = selectedSession
+        groupingTargetSession = session
         groupingErrorMessage = nil
+        groupingErrorSession = nil
         groupingDoneCount = 0
         groupingTotalCount = targetClips.count
+        rebuildSessionStats()
 
         let inputs = targetClips.map { clip in
             ClipGroupingInput(
@@ -243,33 +325,61 @@ final class ResultsViewModel: ObservableObject {
         }
 
         Task.detached(priority: .userInitiated) { [weak self] in
-            defer { GroupingExecutionLock.shared.release() }
+            // 绑定为强引用 let，避免 @Sendable 闭包捕获可变的 weak self
+            guard let self else { return }
             do {
                 let service = try ShooterGroupingService(
                     detectorModelURL: detectorURL,
                     poseModelURL: poseURL,
                     reidModelURL: reidURL,
-                    config: ShooterGroupingConfig(similarityThreshold: 0.78, frameStride: 2, overlapReviewThreshold: 0.15)
+                    config: ShooterGroupingConfig(
+                        similarityThreshold: 0.78,
+                        frameStride: 2,
+                        overlapReviewThreshold: 0.15
+                    )
                 )
                 let result = await service.groupClips(inputs) { done, total in
                     Task { @MainActor in
-                        self?.groupingDoneCount = done
-                        self?.groupingTotalCount = total
+                        self.groupingDoneCount = done
+                        self.groupingTotalCount = total
+                        self.throttledRebuildSessionStats()
                     }
                 }
                 await MainActor.run {
-                    ClipManager.shared.applyPlayerGroupingResults(result.items)
-                    self?.isGroupingPlayers = false
-                    self?.groupingTargetSession = nil
+                    ClipManager.shared.applyPlayerGroupingResults(result.items, replaceManual: replaceManual)
+                    SessionGroupingCoordinator.shared.release()
+                    self.isGroupingPlayers = false
+                    self.groupingTargetSession = nil
+                    self.rebuildSessionStats()
+                    self.startNextQueuedGrouping()
                 }
             } catch {
                 await MainActor.run {
-                    self?.groupingErrorMessage = error.localizedDescription
-                    self?.isGroupingPlayers = false
-                    self?.groupingTargetSession = nil
+                    self.groupingErrorMessage = error.localizedDescription
+                    self.groupingErrorSession = session
+                    SessionGroupingCoordinator.shared.release()
+                    self.isGroupingPlayers = false
+                    self.groupingTargetSession = nil
+                    self.rebuildSessionStats()
+                    self.startNextQueuedGrouping()
                 }
             }
         }
+    }
+
+    private func startNextQueuedGrouping() {
+        guard !isGroupingPlayers, !queuedGroupingSessions.isEmpty else { return }
+        let next = queuedGroupingSessions.removeFirst()
+        startGrouping(for: next)
+    }
+
+    /// 识别进度每 tick 都会回调；聚合全量重算较贵，最多每 0.25s 刷新一次。
+    private func throttledRebuildSessionStats() {
+        let now = Date()
+        let finished = groupingTotalCount > 0 && groupingDoneCount >= groupingTotalCount
+        guard finished || now.timeIntervalSince(lastGroupingProgressRebuild) >= 0.25 else { return }
+        lastGroupingProgressRebuild = now
+        rebuildSessionStats()
     }
 
     private func resolveBundledModelURL(name: String) -> URL? {

@@ -70,6 +70,73 @@ final class ShooterGroupingTests: XCTestCase {
         XCTAssertEqual(matches.first?.raised, true)
     }
 
+    // MARK: - 射手定位：最后一手优先
+
+    private func event(
+        _ timestamp: TimeInterval,
+        score: Double,
+        trackId: Int,
+        raised: Bool,
+        ballRising: Bool = true,
+        ballApproachingRim: Bool = true
+    ) -> ShooterEvent {
+        ShooterEvent(
+            timestamp: timestamp,
+            score: score,
+            trackId: trackId,
+            raised: raised,
+            ballRising: ballRising,
+            ballApproachingRim: ballApproachingRim
+        )
+    }
+
+    /// A 传给 B、B 进球：A 在窗口里帧数再多也不能靠累计票数抢走分组。
+    func testShooterFinderPrefersLastReleaseOverAccumulatedPasserVotes() {
+        var events: [ShooterEvent] = []
+        // 传球人 A：进球前 1.0–1.6s 大量靠近球的举手帧（模拟高吊传球）
+        for i in 0..<10 {
+            events.append(event(3.4 + Double(i) * 0.066, score: 1.0, trackId: 1, raised: true))
+        }
+        // 射手 B：进球前 0.5s 才真正出手
+        events.append(event(4.5, score: 1.4, trackId: 2, raised: true))
+
+        let selection = ShooterFinder.selectShooter(events: events, goalTimestamp: 5.0)
+
+        XCTAssertEqual(selection?.trackId, 2)
+        XCTAssertEqual(selection?.shotTimestamp ?? 0, 4.5, accuracy: 0.001)
+        XCTAssertEqual(selection?.raised, true)
+    }
+
+    /// 没有明确的“最后一手”时，退回带时间衰减的投票：近期帧应压过更早的大量帧。
+    func testShooterFinderFallsBackToTimeDecayedVotesWithoutRelease() {
+        var events: [ShooterEvent] = []
+        for _ in 0..<10 {
+            events.append(event(3.5, score: 1.0, trackId: 1, raised: false, ballRising: false, ballApproachingRim: false))
+        }
+        events.append(event(4.7, score: 1.0, trackId: 2, raised: false, ballRising: false, ballApproachingRim: false))
+
+        let selection = ShooterFinder.selectShooter(events: events, goalTimestamp: 5.0)
+
+        XCTAssertEqual(selection?.trackId, 2)
+    }
+
+    /// 同一人连续两次出手时，取离进球最近的那一次作为出手时刻。
+    func testShooterFinderUsesLatestReleaseTimestampOfWinningTrack() {
+        let events = [
+            event(4.2, score: 1.5, trackId: 2, raised: true),
+            event(4.6, score: 1.2, trackId: 2, raised: true)
+        ]
+
+        let selection = ShooterFinder.selectShooter(events: events, goalTimestamp: 5.0)
+
+        XCTAssertEqual(selection?.trackId, 2)
+        XCTAssertEqual(selection?.shotTimestamp ?? 0, 4.6, accuracy: 0.001)
+    }
+
+    func testShooterFinderReturnsNilForEmptyEvents() {
+        XCTAssertNil(ShooterFinder.selectShooter(events: [], goalTimestamp: 5.0))
+    }
+
     func testAverageLinkageClusteringSeparatesDistinctPlayers() {
         let a1 = ShooterClusterer.l2Normalize([1.0, 0.1, 0.0, 0.0])
         let a2 = ShooterClusterer.l2Normalize([0.98, 0.15, 0.02, 0.0])

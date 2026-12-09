@@ -7,6 +7,7 @@
 
 import Foundation
 import AVFoundation
+import CryptoKit
 import VideoAnalysisSDK
 #if os(macOS)
 import AppKit
@@ -44,6 +45,14 @@ struct ClipMetadataEntry: Codable, Equatable {
     var playerGroupName: String?
     var playerNeedsReview: Bool = false
     var playerAvatarPath: String?
+    var clipNumber: Int?
+    var verdict: GoalVerdict = .made
+    var selectionStatus: ClipSelectionStatus = .keep
+    var selectionStatusBeforeExclusion: ClipSelectionStatus?
+    var evidence: GoalEvidence?
+    var playerAssignmentSource: PlayerAssignmentSource = .auto
+    var sessionNameOverride: String?
+    var duration: TimeInterval?
 
     var rimBox: CGRect? {
         guard let x = rimX, let y = rimY, let w = rimW, let h = rimH, w > 0.005, h > 0.005 else {
@@ -62,7 +71,15 @@ struct ClipMetadataEntry: Codable, Equatable {
         playerGroupId: String? = nil,
         playerGroupName: String? = nil,
         playerNeedsReview: Bool = false,
-        playerAvatarPath: String? = nil
+        playerAvatarPath: String? = nil,
+        clipNumber: Int? = nil,
+        verdict: GoalVerdict = .made,
+        selectionStatus: ClipSelectionStatus = .keep,
+        selectionStatusBeforeExclusion: ClipSelectionStatus? = nil,
+        evidence: GoalEvidence? = nil,
+        playerAssignmentSource: PlayerAssignmentSource = .auto,
+        sessionNameOverride: String? = nil,
+        duration: TimeInterval? = nil
     ) {
         self.sourceVideoPath = sourceVideoPath
         self.goalTimestamp = goalTimestamp
@@ -79,6 +96,14 @@ struct ClipMetadataEntry: Codable, Equatable {
         self.playerGroupName = playerGroupName
         self.playerNeedsReview = playerNeedsReview
         self.playerAvatarPath = playerAvatarPath
+        self.clipNumber = clipNumber
+        self.verdict = verdict
+        self.selectionStatus = selectionStatus
+        self.selectionStatusBeforeExclusion = selectionStatusBeforeExclusion
+        self.evidence = evidence
+        self.playerAssignmentSource = playerAssignmentSource
+        self.sessionNameOverride = sessionNameOverride
+        self.duration = duration
     }
 
     init(from decoder: Decoder) throws {
@@ -96,6 +121,14 @@ struct ClipMetadataEntry: Codable, Equatable {
         playerGroupName = try c.decodeIfPresent(String.self, forKey: .playerGroupName)
         playerNeedsReview = try c.decodeIfPresent(Bool.self, forKey: .playerNeedsReview) ?? false
         playerAvatarPath = try c.decodeIfPresent(String.self, forKey: .playerAvatarPath)
+        clipNumber = try c.decodeIfPresent(Int.self, forKey: .clipNumber)
+        verdict = try c.decodeIfPresent(GoalVerdict.self, forKey: .verdict) ?? .made
+        selectionStatus = try c.decodeIfPresent(ClipSelectionStatus.self, forKey: .selectionStatus) ?? .keep
+        selectionStatusBeforeExclusion = try c.decodeIfPresent(ClipSelectionStatus.self, forKey: .selectionStatusBeforeExclusion)
+        evidence = try c.decodeIfPresent(GoalEvidence.self, forKey: .evidence)
+        playerAssignmentSource = try c.decodeIfPresent(PlayerAssignmentSource.self, forKey: .playerAssignmentSource) ?? .auto
+        sessionNameOverride = try c.decodeIfPresent(String.self, forKey: .sessionNameOverride)
+        duration = try c.decodeIfPresent(TimeInterval.self, forKey: .duration)
     }
 }
 
@@ -119,6 +152,12 @@ struct HighlightClip: Identifiable, Equatable {
     let playerGroupName: String?
     let playerNeedsReview: Bool
     let playerAvatarPath: String?
+    let clipNumber: Int?
+    let verdict: GoalVerdict
+    let selectionStatus: ClipSelectionStatus
+    let selectionStatusBeforeExclusion: ClipSelectionStatus?
+    let evidence: GoalEvidence?
+    let playerAssignmentSource: PlayerAssignmentSource
 
     var displayPlayerName: String? {
         if let custom = playerGroupName?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
@@ -149,6 +188,12 @@ struct HighlightClip: Identifiable, Equatable {
                lhs.playerGroupName == rhs.playerGroupName &&
                lhs.playerNeedsReview == rhs.playerNeedsReview &&
                lhs.playerAvatarPath == rhs.playerAvatarPath &&
+               lhs.clipNumber == rhs.clipNumber &&
+               lhs.verdict == rhs.verdict &&
+               lhs.selectionStatus == rhs.selectionStatus &&
+               lhs.selectionStatusBeforeExclusion == rhs.selectionStatusBeforeExclusion &&
+               lhs.evidence == rhs.evidence &&
+               lhs.playerAssignmentSource == rhs.playerAssignmentSource &&
                (lhs.thumbnail === rhs.thumbnail)
     }
 
@@ -170,7 +215,13 @@ struct HighlightClip: Identifiable, Equatable {
         playerGroupId: String? = nil,
         playerGroupName: String? = nil,
         playerNeedsReview: Bool = false,
-        playerAvatarPath: String? = nil
+        playerAvatarPath: String? = nil,
+        clipNumber: Int? = nil,
+        verdict: GoalVerdict = .made,
+        selectionStatus: ClipSelectionStatus = .keep,
+        selectionStatusBeforeExclusion: ClipSelectionStatus? = nil,
+        evidence: GoalEvidence? = nil,
+        playerAssignmentSource: PlayerAssignmentSource = .auto
     ) {
         self.id = id
         self.title = title
@@ -190,6 +241,12 @@ struct HighlightClip: Identifiable, Equatable {
         self.playerGroupName = playerGroupName
         self.playerNeedsReview = playerNeedsReview
         self.playerAvatarPath = playerAvatarPath
+        self.clipNumber = clipNumber
+        self.verdict = verdict
+        self.selectionStatus = selectionStatus
+        self.selectionStatusBeforeExclusion = selectionStatusBeforeExclusion
+        self.evidence = evidence
+        self.playerAssignmentSource = playerAssignmentSource
     }
 
     func withThumbnail(_ newThumbnail: PlatformImage?) -> HighlightClip {
@@ -211,7 +268,13 @@ struct HighlightClip: Identifiable, Equatable {
             playerGroupId: playerGroupId,
             playerGroupName: playerGroupName,
             playerNeedsReview: playerNeedsReview,
-            playerAvatarPath: playerAvatarPath
+            playerAvatarPath: playerAvatarPath,
+            clipNumber: clipNumber,
+            verdict: verdict,
+            selectionStatus: selectionStatus,
+            selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
+            evidence: evidence,
+            playerAssignmentSource: playerAssignmentSource
         )
     }
 
@@ -219,7 +282,8 @@ struct HighlightClip: Identifiable, Equatable {
         groupId: String?,
         groupName: String?,
         needsReview: Bool,
-        avatarPath: String?
+        avatarPath: String?,
+        source: PlayerAssignmentSource = .auto
     ) -> HighlightClip {
         HighlightClip(
             id: id,
@@ -239,34 +303,142 @@ struct HighlightClip: Identifiable, Equatable {
             playerGroupId: groupId,
             playerGroupName: groupName,
             playerNeedsReview: needsReview,
-            playerAvatarPath: avatarPath
+            playerAvatarPath: avatarPath,
+            clipNumber: clipNumber,
+            verdict: verdict,
+            selectionStatus: selectionStatus,
+            selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
+            evidence: evidence,
+            playerAssignmentSource: source
         )
+    }
+
+    func withClipNumber(_ value: Int?) -> HighlightClip {
+        HighlightClip(
+            id: id, title: title, videoURL: videoURL, thumbnail: thumbnail,
+            duration: duration, timestamp: timestamp, goalsCount: goalsCount,
+            sessionName: sessionName, sourceVideoURL: sourceVideoURL,
+            goalTimestamp: goalTimestamp, leadTime: leadTime, trailTime: trailTime,
+            rimBox: rimBox, rotate180: rotate180, playerGroupId: playerGroupId,
+            playerGroupName: playerGroupName, playerNeedsReview: playerNeedsReview,
+            playerAvatarPath: playerAvatarPath, clipNumber: value, verdict: verdict,
+            selectionStatus: selectionStatus,
+            selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
+            evidence: evidence, playerAssignmentSource: playerAssignmentSource
+        )
+    }
+
+    func withSelectionStatus(_ value: ClipSelectionStatus, before: ClipSelectionStatus?) -> HighlightClip {
+        HighlightClip(
+            id: id, title: title, videoURL: videoURL, thumbnail: thumbnail,
+            duration: duration, timestamp: timestamp, goalsCount: goalsCount,
+            sessionName: sessionName, sourceVideoURL: sourceVideoURL,
+            goalTimestamp: goalTimestamp, leadTime: leadTime, trailTime: trailTime,
+            rimBox: rimBox, rotate180: rotate180, playerGroupId: playerGroupId,
+            playerGroupName: playerGroupName, playerNeedsReview: playerNeedsReview,
+            playerAvatarPath: playerAvatarPath, clipNumber: clipNumber, verdict: verdict,
+            selectionStatus: value, selectionStatusBeforeExclusion: before,
+            evidence: evidence, playerAssignmentSource: playerAssignmentSource
+        )
+    }
+
+    func withDuration(_ value: TimeInterval) -> HighlightClip {
+        HighlightClip(
+            id: id, title: title, videoURL: videoURL, thumbnail: thumbnail,
+            duration: value, timestamp: timestamp, goalsCount: goalsCount,
+            sessionName: sessionName, sourceVideoURL: sourceVideoURL,
+            goalTimestamp: goalTimestamp, leadTime: leadTime, trailTime: trailTime,
+            rimBox: rimBox, rotate180: rotate180, playerGroupId: playerGroupId,
+            playerGroupName: playerGroupName, playerNeedsReview: playerNeedsReview,
+            playerAvatarPath: playerAvatarPath, clipNumber: clipNumber, verdict: verdict,
+            selectionStatus: selectionStatus,
+            selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
+            evidence: evidence, playerAssignmentSource: playerAssignmentSource
+        )
+    }
+
+    func withSessionName(_ value: String) -> HighlightClip {
+        HighlightClip(
+            id: id, title: title, videoURL: videoURL, thumbnail: thumbnail,
+            duration: duration, timestamp: timestamp, goalsCount: goalsCount,
+            sessionName: value, sourceVideoURL: sourceVideoURL,
+            goalTimestamp: goalTimestamp, leadTime: leadTime, trailTime: trailTime,
+            rimBox: rimBox, rotate180: rotate180, playerGroupId: playerGroupId,
+            playerGroupName: playerGroupName, playerNeedsReview: playerNeedsReview,
+            playerAvatarPath: playerAvatarPath, clipNumber: clipNumber, verdict: verdict,
+            selectionStatus: selectionStatus,
+            selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
+            evidence: evidence, playerAssignmentSource: playerAssignmentSource
+        )
+    }
+}
+
+/// 有上限的缩略图内存缓存：滚完 1000 个片段也不会让解码图无限常驻内存。
+/// 该缓存不做内部加锁，所有访问必须在主线程 / 主 actor 上进行。
+final class ThumbnailMemoryCache {
+    private var storage: [URL: PlatformImage] = [:]
+    private var order: [URL] = []
+    private let limit = 200
+
+    subscript(_ url: URL) -> PlatformImage? {
+        get { storage[url] }
+        set {
+            if let image = newValue {
+                if storage[url] == nil { order.append(url) }
+                storage[url] = image
+                if order.count > limit {
+                    storage[order.removeFirst()] = nil
+                }
+            } else {
+                storage[url] = nil
+                order.removeAll { $0 == url }
+            }
+        }
+    }
+
+    func removeAll() {
+        storage.removeAll()
+        order.removeAll()
+    }
+
+    /// 返回缓存的只读值拷贝；只能在主 actor 上调用（loadExistingClips 在 MainActor.run 内取快照）。
+    func snapshot() -> [URL: PlatformImage] {
+        storage
     }
 }
 
 class ClipManager: ObservableObject {
     static let shared = ClipManager()
-    
+
     @Published var clips: [HighlightClip] = []
-    
+
     // 内存缓存：避免切 tab 时重复解码缩略图和时长导致全 App 卡顿
-    private var thumbnailCache: [URL: PlatformImage] = [:]
+    private let thumbnailCache = ThumbnailMemoryCache()
     private var durationCache: [URL: TimeInterval] = [:]
     private var clipIDCache: [URL: UUID] = [:]
     private var inFlightThumbnails: Set<URL> = []
+    private var inFlightDurations: Set<URL> = []
+    /// 清缓存代数：主 actor 上递增，用于丢弃清理前排队、清理后才回写的缩略图结果。
+    @MainActor private var thumbnailCacheGeneration = 0
     private var pendingThumbUpdates: [URL: PlatformImage] = [:]
     private var pendingFlushWorkItem: DispatchWorkItem?
     private let thumbnailQueue: OperationQueue = {
         let q = OperationQueue()
         q.name = "com.highlightmoment.thumbnail"
         q.qualityOfService = .utility
-        q.maxConcurrentOperationCount = 2
+        q.maxConcurrentOperationCount = 3
         return q
     }()
     private var isReloading = false
     private let metadataLock = NSLock()
     private var metadataStore: [String: ClipMetadataEntry] = [:]
     private let metadataFileName = ".clip_metadata.json"
+    private let metadataWriteQueue = DispatchQueue(
+        label: "com.highlightmoment.metadata-write",
+        qos: .utility
+    )
+    private let groupingFileName = ".session_grouping.json"
+    private var groupingMetaCache: [String: SessionGroupingMeta] = [:]
     
     private let defaultDocumentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
     private let clipsDirectoryName = "HighlightClips"
@@ -344,7 +516,25 @@ class ClipManager: ObservableObject {
         let snapshot = metadataStore
         metadataLock.unlock()
 
-        DispatchQueue.global(qos: .utility).async {
+        metadataWriteQueue.async {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: fileURL, options: .atomic)
+            }
+        }
+    }
+
+    /// 批量更新多条元数据，只编码/写盘一次
+    private func saveMetadataEntries(_ updates: [(url: URL, entry: ClipMetadataEntry)]) {
+        guard !updates.isEmpty else { return }
+        let fileURL = metadataFileURL
+        metadataLock.lock()
+        for update in updates {
+            metadataStore[metadataKey(for: update.url)] = update.entry
+        }
+        let snapshot = metadataStore
+        metadataLock.unlock()
+
+        metadataWriteQueue.async {
             if let data = try? JSONEncoder().encode(snapshot) {
                 try? data.write(to: fileURL, options: .atomic)
             }
@@ -361,7 +551,7 @@ class ClipManager: ObservableObject {
         let snapshot = metadataStore
         metadataLock.unlock()
 
-        DispatchQueue.global(qos: .utility).async {
+        metadataWriteQueue.async {
             if let data = try? JSONEncoder().encode(snapshot) {
                 try? data.write(to: fileURL, options: .atomic)
             }
@@ -376,6 +566,7 @@ class ClipManager: ObservableObject {
         loadExistingClips()
     }
 
+    @MainActor
     func addClip(
         videoURL: URL,
         title: String = "",
@@ -385,44 +576,75 @@ class ClipManager: ObservableObject {
         leadTime: TimeInterval? = nil,
         trailTime: TimeInterval? = nil,
         rimBox: CGRect? = nil,
-        rotate180: Bool = false
+        rotate180: Bool = false,
+        verdict: GoalVerdict = .made,
+        evidence: GoalEvidence? = nil
     ) {
+        let duration = durationCache[videoURL] ?? 0
+        let fileName = videoURL.deletingPathExtension().lastPathComponent
+        let folderName = extractSessionName(for: videoURL)
+        // 场次被重命名过：同目录已有片段带 override，新片段要跟过去，不能按文件夹名拆回旧场次
+        let renamedSession = clips.first {
+            extractSessionName(for: $0.videoURL) == folderName && $0.sessionName != folderName
+        }?.sessionName
+        let sessionName = renamedSession ?? folderName
+        let initialStatus: ClipSelectionStatus = verdict == .ambiguous ? .pending : .keep
+        let newClip = HighlightClip(
+            title: title.isEmpty ? extractTitle(from: fileName) : title,
+            videoURL: videoURL,
+            thumbnail: thumbnailCache[videoURL],
+            duration: duration,
+            timestamp: Date(),
+            goalsCount: goalsCount,
+            sessionName: sessionName,
+            sourceVideoURL: sourceVideoURL,
+            goalTimestamp: goalTimestamp,
+            leadTime: leadTime,
+            trailTime: trailTime,
+            rimBox: rimBox,
+            rotate180: rotate180,
+            verdict: verdict,
+            selectionStatus: initialStatus,
+            evidence: evidence
+        )
+
+        clips.removeAll { $0.videoURL == videoURL }
+        clips.insert(newClip, at: 0)
+
         if sourceVideoURL != nil || goalTimestamp != nil || rimBox != nil {
-            let entry = ClipMetadataEntry(
-                sourceVideoPath: sourceVideoURL?.path,
-                goalTimestamp: goalTimestamp,
-                leadTime: leadTime,
-                trailTime: trailTime,
-                rimBox: rimBox,
-                rotate180: rotate180
-            )
+            var entry = getMetadataEntry(for: videoURL) ?? ClipMetadataEntry()
+            entry.sourceVideoPath = sourceVideoURL?.path
+            entry.goalTimestamp = goalTimestamp
+            entry.leadTime = leadTime
+            entry.trailTime = trailTime
+            if let rimBox {
+                entry.rimX = Double(rimBox.origin.x)
+                entry.rimY = Double(rimBox.origin.y)
+                entry.rimW = Double(rimBox.size.width)
+                entry.rimH = Double(rimBox.size.height)
+            }
+            entry.rotate180 = rotate180
+            entry.verdict = verdict
+            entry.selectionStatus = initialStatus
+            entry.evidence = evidence
+            entry.duration = duration
+            entry.sessionNameOverride = renamedSession
             saveMetadataEntry(entry, for: videoURL)
         }
 
+        renumberSession(sessionName)
+        updateThumbnail(for: videoURL)
         Task { @MainActor in
-            let duration = await getVideoDuration(from: videoURL)
-            self.durationCache[videoURL] = duration
-            let fileName = videoURL.deletingPathExtension().lastPathComponent
-            let sessionName = extractSessionName(for: videoURL)
-            let newClip = HighlightClip(
-                title: title.isEmpty ? extractTitle(from: fileName) : title,
-                videoURL: videoURL,
-                thumbnail: self.thumbnailCache[videoURL],
-                duration: duration,
-                timestamp: Date(),
-                goalsCount: goalsCount,
-                sessionName: sessionName,
-                sourceVideoURL: sourceVideoURL,
-                goalTimestamp: goalTimestamp,
-                leadTime: leadTime,
-                trailTime: trailTime,
-                rimBox: rimBox,
-                rotate180: rotate180
-            )
-
-            clips.removeAll { $0.videoURL == videoURL }
-            clips.insert(newClip, at: 0)
-            updateThumbnail(for: videoURL)
+            let realDuration = await self.getVideoDuration(from: videoURL)
+            // 探测失败（0/非有限值）不写缓存和元数据，留给 requestDuration 稍后重试。
+            guard realDuration.isFinite, realDuration > 0 else { return }
+            self.durationCache[videoURL] = realDuration
+            if let idx = self.clips.firstIndex(where: { $0.videoURL == videoURL }) {
+                self.clips[idx] = self.clips[idx].withDuration(realDuration)
+            }
+            var entry = self.getMetadataEntry(for: videoURL) ?? ClipMetadataEntry()
+            entry.duration = realDuration
+            self.saveMetadataEntry(entry, for: videoURL)
         }
     }
 
@@ -536,26 +758,51 @@ class ClipManager: ObservableObject {
 
         let actualLead = goalTime - start
         let actualTrail = end - goalTime
-        let newEntry = ClipMetadataEntry(
+        let oldEntry = getMetadataEntry(for: clip.videoURL)
+        // 重切不应清掉球员归属：优先沿用磁盘上的旧元数据，缺失时回落到内存片段
+        let resolvedPlayerGroupId = oldEntry?.playerGroupId ?? clip.playerGroupId
+        let resolvedPlayerGroupName = oldEntry?.playerGroupName ?? clip.playerGroupName
+        let resolvedPlayerNeedsReview = oldEntry?.playerNeedsReview ?? clip.playerNeedsReview
+        let resolvedPlayerAvatarPath = oldEntry?.playerAvatarPath ?? clip.playerAvatarPath
+
+        var newEntry = ClipMetadataEntry(
             sourceVideoPath: sourceURL.path,
             goalTimestamp: goalTime,
             leadTime: actualLead,
             trailTime: actualTrail,
             rimBox: clip.rimBox,
-            rotate180: clip.rotate180
+            rotate180: clip.rotate180,
+            playerGroupId: resolvedPlayerGroupId,
+            playerGroupName: resolvedPlayerGroupName,
+            playerNeedsReview: resolvedPlayerNeedsReview,
+            playerAvatarPath: resolvedPlayerAvatarPath,
+            clipNumber: oldEntry?.clipNumber ?? clip.clipNumber,
+            verdict: oldEntry?.verdict ?? clip.verdict,
+            selectionStatus: oldEntry?.selectionStatus ?? clip.selectionStatus,
+            selectionStatusBeforeExclusion: oldEntry?.selectionStatusBeforeExclusion
+                ?? clip.selectionStatusBeforeExclusion,
+            evidence: oldEntry?.evidence ?? clip.evidence,
+            playerAssignmentSource: oldEntry?.playerAssignmentSource
+                ?? clip.playerAssignmentSource,
+            sessionNameOverride: oldEntry?.sessionNameOverride
         )
-        saveMetadataEntry(newEntry, for: clip.videoURL)
 
         let measuredDuration = await getVideoDuration(from: clip.videoURL)
         let finalDuration = measuredDuration > 0.1 ? measuredDuration : clipDuration
+        newEntry.duration = finalDuration
+        saveMetadataEntry(newEntry, for: clip.videoURL)
         let newThumb = await generateThumbnail(for: clip.videoURL)
+        if let newThumb {
+            // 重切后视频 mtime 变化，磁盘缓存键随之变化；这里补写新键，避免下次重新解码。
+            saveThumbnailToDisk(newThumb, videoURL: clip.videoURL)
+        }
 
         return await MainActor.run {
             self.durationCache[clip.videoURL] = finalDuration
             if let newThumb = newThumb {
                 self.thumbnailCache[clip.videoURL] = newThumb
             } else {
-                self.thumbnailCache.removeValue(forKey: clip.videoURL)
+                self.thumbnailCache[clip.videoURL] = nil
             }
 
             let updatedClip = HighlightClip(
@@ -573,10 +820,16 @@ class ClipManager: ObservableObject {
                 trailTime: actualTrail,
                 rimBox: clip.rimBox,
                 rotate180: clip.rotate180,
-                playerGroupId: clip.playerGroupId,
-                playerGroupName: clip.playerGroupName,
-                playerNeedsReview: clip.playerNeedsReview,
-                playerAvatarPath: clip.playerAvatarPath
+                playerGroupId: resolvedPlayerGroupId,
+                playerGroupName: resolvedPlayerGroupName,
+                playerNeedsReview: resolvedPlayerNeedsReview,
+                playerAvatarPath: resolvedPlayerAvatarPath,
+                clipNumber: clip.clipNumber,
+                verdict: clip.verdict,
+                selectionStatus: clip.selectionStatus,
+                selectionStatusBeforeExclusion: clip.selectionStatusBeforeExclusion,
+                evidence: clip.evidence,
+                playerAssignmentSource: clip.playerAssignmentSource
             )
 
             if let idx = self.clips.firstIndex(where: { $0.id == clip.id || $0.videoURL == clip.videoURL }) {
@@ -1005,10 +1258,131 @@ class ClipManager: ObservableObject {
         }
     }
 
+    @MainActor
     func ensureThumbnail(for videoURL: URL) {
         updateThumbnail(for: videoURL)
     }
 
+    /// 只对可见卡片调用；内部去重，已在缓存或生成中会直接返回。
+    @MainActor
+    func requestThumbnail(for clip: HighlightClip) {
+        updateThumbnail(for: clip.videoURL)
+    }
+
+    /// 旧数据 duration 为 0 时按需补测并落盘；失败不写 0，下次出现可重试。
+    @MainActor
+    func requestDuration(for clip: HighlightClip) {
+        let videoURL = clip.videoURL
+        guard (durationCache[videoURL] ?? 0) <= 0, !inFlightDurations.contains(videoURL) else { return }
+        inFlightDurations.insert(videoURL)
+
+        Task { @MainActor in
+            let real = await self.getVideoDuration(from: videoURL)
+            self.inFlightDurations.remove(videoURL)
+            guard real.isFinite, real > 0 else { return }
+
+            self.durationCache[videoURL] = real
+            if let idx = self.clips.firstIndex(where: { $0.videoURL == videoURL }) {
+                self.clips[idx] = self.clips[idx].withDuration(real)
+            }
+            var entry = self.getMetadataEntry(for: videoURL) ?? ClipMetadataEntry()
+            entry.duration = real
+            self.saveMetadataEntry(entry, for: videoURL)
+        }
+    }
+
+    // MARK: - 缩略图磁盘缓存
+
+    private var thumbnailCacheDirectory: URL {
+        clipsDirectory.appendingPathComponent(".thumbnails", isDirectory: true)
+    }
+
+    /// 稳定键：视频标准化路径的 SHA-256，冷启动/重新分配 clip UUID 都不变。
+    private func thumbnailCacheKey(for videoURL: URL) -> String {
+        let path = videoURL.standardizedFileURL.path
+        let digest = SHA256.hash(data: Data(path.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// 缓存文件名 = 稳定路径键 + 视频 mtime；重切改变 mtime 后自然失效。
+    private func thumbnailCacheFileName(for videoURL: URL) -> String {
+        let attrs = try? FileManager.default.attributesOfItem(atPath: videoURL.path)
+        let mtime = (attrs?[.modificationDate] as? Date).map { Int($0.timeIntervalSince1970) } ?? 0
+        return "\(thumbnailCacheKey(for: videoURL))-\(mtime).jpg"
+    }
+
+    /// 只认稳定键格式（64 位小写十六进制 + mtime + .jpg），
+    /// 用于把原子写入的临时文件、目录和其它文件排除在清理之外。
+    private func isThumbnailCacheFileName(_ name: String) -> Bool {
+        name.range(of: "^[0-9a-f]{64}-\\d+\\.jpg$", options: .regularExpression) != nil
+    }
+
+    private func thumbnailCacheURL(for videoURL: URL) -> URL {
+        thumbnailCacheDirectory.appendingPathComponent(thumbnailCacheFileName(for: videoURL))
+    }
+
+    private func loadThumbnailFromDisk(videoURL: URL) -> PlatformImage? {
+        guard let data = try? Data(contentsOf: thumbnailCacheURL(for: videoURL)) else { return nil }
+        guard let image = PlatformImage(data: data) else { return nil }
+        #if os(macOS)
+        // NSImage(data:) 延迟解码 JPEG，首次绘制会在主线程解码；这里在缩略图后台队列强制解码，
+        // 避免滚动经过新卡片时主线程掉帧。
+        var rect = CGRect(origin: .zero, size: image.size)
+        _ = image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        #endif
+        return image
+    }
+
+    private func saveThumbnailToDisk(_ image: PlatformImage, videoURL: URL) {
+        try? FileManager.default.createDirectory(at: thumbnailCacheDirectory, withIntermediateDirectories: true)
+        #if os(macOS)
+        guard let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.82]) else { return }
+        #else
+        guard let data = image.jpegData(compressionQuality: 0.82) else { return }
+        #endif
+        try? data.write(to: thumbnailCacheURL(for: videoURL), options: .atomic)
+    }
+
+    /// 启动后后台清理：只保留当前片段的稳定键，顺带清掉重切/删除产生的孤儿文件。
+    private func pruneThumbnailCache(in rootDir: URL, liveVideoURLs: [URL]) {
+        let directory = rootDir.appendingPathComponent(".thumbnails", isDirectory: true)
+        let fileManager = FileManager.default
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsSubdirectoryDescendants]
+        ) else {
+            return
+        }
+        // 与写入路径共用同一个文件名生成函数，避免键格式漂移；同样只接受稳定键格式。
+        let liveNames = Set(
+            liveVideoURLs
+                .map { thumbnailCacheFileName(for: $0) }
+                .filter { isThumbnailCacheFileName($0) }
+        )
+        for entry in entries {
+            let name = entry.lastPathComponent
+            guard isThumbnailCacheFileName(name) else { continue }
+            guard !liveNames.contains(name) else { continue }
+            try? fileManager.removeItem(at: entry)
+        }
+    }
+
+    /// 清理内存缩略图缓存与磁盘缓存目录（供设置页「清理缓存」调用）。
+    @MainActor
+    func clearThumbnailCaches() {
+        // 先取消排队中的缩略图任务并推进代数，避免清完后旧任务把目录/内存缓存写回来。
+        thumbnailCacheGeneration &+= 1
+        thumbnailQueue.cancelAllOperations()
+        inFlightThumbnails.removeAll()
+        pendingThumbUpdates.removeAll()
+        thumbnailCache.removeAll()
+        try? FileManager.default.removeItem(at: thumbnailCacheDirectory)
+    }
+
+    @MainActor
     private func updateThumbnail(for videoURL: URL) {
         if let cached = thumbnailCache[videoURL] {
             if let index = self.clips.firstIndex(where: { $0.videoURL == videoURL }), self.clips[index].thumbnail == nil {
@@ -1020,11 +1394,39 @@ class ClipManager: ObservableObject {
         guard !inFlightThumbnails.contains(videoURL) else { return }
         inFlightThumbnails.insert(videoURL)
 
-        // 使用专用限流 OperationQueue，避免在 Swift 协作线程池上调用 DispatchSemaphore.wait 导致全 App 卡死
-        thumbnailQueue.addOperation { [weak self] in
-            guard let self = self else { return }
+        // 使用专用限流 OperationQueue，避免在 Swift 协作线程池上调用 DispatchSemaphore.wait 导致全 App 卡死。
+        // 显式检查取消状态，并在主线程回写前核对清缓存代数：
+        // clearThumbnailCaches() 取消/清理后，旧任务的结果必须丢弃。
+        let generation = thumbnailCacheGeneration
+        let operation = BlockOperation()
+        operation.addExecutionBlock { [weak self, weak operation] in
+            guard let self = self, operation?.isCancelled != true else { return }
+
+            // 磁盘命中时直接复用，跳过视频解码
+            if let disk = self.loadThumbnailFromDisk(videoURL: videoURL) {
+                Task { @MainActor in
+                    guard self.thumbnailCacheGeneration == generation else {
+                        self.inFlightThumbnails.remove(videoURL)
+                        return
+                    }
+                    self.inFlightThumbnails.remove(videoURL)
+                    self.thumbnailCache[videoURL] = disk
+                    self.pendingThumbUpdates[videoURL] = disk
+                    self.scheduleThumbnailFlush()
+                }
+                return
+            }
+
             let thumbnail = self.generateThumbnailSync(for: videoURL)
-            DispatchQueue.main.async {
+            guard operation?.isCancelled != true else { return }
+            if let thumbnail {
+                self.saveThumbnailToDisk(thumbnail, videoURL: videoURL)
+            }
+            Task { @MainActor in
+                guard self.thumbnailCacheGeneration == generation else {
+                    self.inFlightThumbnails.remove(videoURL)
+                    return
+                }
                 self.inFlightThumbnails.remove(videoURL)
                 guard let thumbnail = thumbnail else { return }
                 self.thumbnailCache[videoURL] = thumbnail
@@ -1032,28 +1434,35 @@ class ClipManager: ObservableObject {
                 self.scheduleThumbnailFlush()
             }
         }
+        thumbnailQueue.addOperation(operation)
     }
 
+    @MainActor
     private func scheduleThumbnailFlush() {
         guard pendingFlushWorkItem == nil else { return }
+        let generation = thumbnailCacheGeneration
         let work = DispatchWorkItem { [weak self] in
-            guard let self = self else { return }
-            self.pendingFlushWorkItem = nil
-            guard !self.pendingThumbUpdates.isEmpty else { return }
-            let updates = self.pendingThumbUpdates
-            self.pendingThumbUpdates.removeAll()
+            // 该 work item 由 DispatchQueue.main.asyncAfter 执行，隔离在主线程上。
+            MainActor.assumeIsolated {
+                guard let self = self else { return }
+                self.pendingFlushWorkItem = nil
+                guard self.thumbnailCacheGeneration == generation else { return }
+                guard !self.pendingThumbUpdates.isEmpty else { return }
+                let updates = self.pendingThumbUpdates
+                self.pendingThumbUpdates.removeAll()
 
-            var updatedClips = self.clips
-            var changed = false
-            for idx in updatedClips.indices {
-                let url = updatedClips[idx].videoURL
-                if let thumb = updates[url] {
-                    updatedClips[idx] = updatedClips[idx].withThumbnail(thumb)
-                    changed = true
+                var updatedClips = self.clips
+                var changed = false
+                for idx in updatedClips.indices {
+                    let url = updatedClips[idx].videoURL
+                    if let thumb = updates[url] {
+                        updatedClips[idx] = updatedClips[idx].withThumbnail(thumb)
+                        changed = true
+                    }
                 }
-            }
-            if changed {
-                self.clips = updatedClips
+                if changed {
+                    self.clips = updatedClips
+                }
             }
         }
         pendingFlushWorkItem = work
@@ -1094,24 +1503,14 @@ class ClipManager: ObservableObject {
                 return date1 > date2
             }
 
-            let filesToLoad = Array(videoFiles.prefix(200))
             let (cachedThumbs, cachedDurs, cachedIDs) = await MainActor.run {
-                (self.thumbnailCache, self.durationCache, self.clipIDCache)
+                (self.thumbnailCache.snapshot(), self.durationCache, self.clipIDCache)
             }
 
             var loadedClips: [HighlightClip] = []
-            var newDurations: [URL: TimeInterval] = [:]
             var newIDs: [URL: UUID] = [:]
 
-            for videoURL in filesToLoad {
-                let duration: TimeInterval
-                if let cached = cachedDurs[videoURL] {
-                    duration = cached
-                } else {
-                    duration = await self.getVideoDuration(from: videoURL)
-                    newDurations[videoURL] = duration
-                }
-
+            for videoURL in videoFiles {
                 let clipID: UUID
                 if let existingID = cachedIDs[videoURL] {
                     clipID = existingID
@@ -1124,9 +1523,13 @@ class ClipManager: ObservableObject {
                 let fileName = videoURL.deletingPathExtension().lastPathComponent
                 let goalsCount = self.extractGoalsCount(from: fileName)
                 let creationDate = (try? videoURL.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
-                let sessionName = self.extractSessionName(for: videoURL)
                 let meta = self.getMetadataEntry(for: videoURL)
+                let sessionName = SessionNameResolver.resolve(
+                    sessionOverride: meta?.sessionNameOverride,
+                    folderName: self.extractSessionName(for: videoURL)
+                )
                 let sourceURL = meta?.sourceVideoPath.map { URL(fileURLWithPath: $0) }
+                let duration = cachedDurs[videoURL] ?? meta?.duration ?? 0
 
                 loadedClips.append(HighlightClip(
                     id: clipID,
@@ -1146,26 +1549,101 @@ class ClipManager: ObservableObject {
                     playerGroupId: meta?.playerGroupId,
                     playerGroupName: meta?.playerGroupName,
                     playerNeedsReview: meta?.playerNeedsReview ?? false,
-                    playerAvatarPath: meta?.playerAvatarPath
+                    playerAvatarPath: meta?.playerAvatarPath,
+                    clipNumber: meta?.clipNumber,
+                    verdict: meta?.verdict ?? .made,
+                    selectionStatus: meta?.selectionStatus ?? .keep,
+                    selectionStatusBeforeExclusion: meta?.selectionStatusBeforeExclusion,
+                    evidence: meta?.evidence,
+                    playerAssignmentSource: meta?.playerAssignmentSource ?? .auto
                 ))
             }
 
             loadedClips.sort { $0.timestamp > $1.timestamp }
 
             await MainActor.run {
-                for (k, v) in newDurations { self.durationCache[k] = v }
                 for (k, v) in newIDs { self.clipIDCache[k] = v }
                 if self.clips != loadedClips {
                     self.clips = loadedClips
                 }
-                // 仅对尚未缓存缩略图的前 24 个片段低并发补齐缩略图
-                for clip in loadedClips.prefix(24) where clip.thumbnail == nil {
+                self.migrateMetadataIfNeeded()
+                // 仅对尚未缓存缩略图的片段低并发补齐，最多预取 ClipLoadingPolicy.thumbnailLimit 张
+                for clip in loadedClips.prefix(ClipLoadingPolicy.prefetchThumbnailCount(for: loadedClips.count))
+                where clip.thumbnail == nil {
                     self.updateThumbnail(for: clip.videoURL)
                 }
+            }
+
+            // 首屏发布后再在后台清理孤儿缩略图，不阻塞加载。
+            let liveURLs = loadedClips.map(\.videoURL)
+            Task.detached(priority: .background) { [weak self] in
+                self?.pruneThumbnailCache(in: rootDir, liveVideoURLs: liveURLs)
             }
         }
     }
     
+    // MARK: - 场次内重编号与旧数据迁移
+
+    @MainActor
+    private func renumberSession(_ session: String) {
+        let sessionClips = clips.filter { $0.sessionName == session }
+        var seenSources = Set<String>()
+        let sourceVideoOrder = sessionClips
+            .sorted { $0.timestamp < $1.timestamp }
+            .compactMap { $0.sourceVideoURL?.path }
+            .filter { seenSources.insert($0).inserted }
+        let numbers = ClipNumbering.numbers(
+            for: sessionClips,
+            sourceVideoOrder: sourceVideoOrder
+        )
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
+        for idx in clips.indices where clips[idx].sessionName == session {
+            guard let number = numbers[clips[idx].id] else { continue }
+            let clip = clips[idx]
+            guard clip.clipNumber != number else { continue }
+            clips[idx] = clip.withClipNumber(number)
+            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
+            entry.clipNumber = number
+            updates.append((clip.videoURL, entry))
+        }
+        saveMetadataEntries(updates)
+    }
+
+    @MainActor
+    private func migrateMetadataIfNeeded() {
+        let grouped = Dictionary(grouping: clips, by: \.sessionName)
+        var changed = false
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
+        for (_, sessionClips) in grouped {
+            guard sessionClips.contains(where: { $0.clipNumber == nil }) else { continue }
+            // 旧数据没有 taskQueue 顺序，用「该源视频最早片段创建时间」近似源视频顺序；
+            // 批量分析按队列顺序逐条落盘，创建时间与源视频顺序一致。
+            var seenSources = Set<String>()
+            let sourceVideoOrder = sessionClips
+                .sorted { $0.timestamp < $1.timestamp }
+                .compactMap { $0.sourceVideoURL?.path }
+                .filter { seenSources.insert($0).inserted }
+            let numbers = ClipNumbering.numbers(
+                for: sessionClips,
+                sourceVideoOrder: sourceVideoOrder
+            )
+            for clip in sessionClips {
+                guard let number = numbers[clip.id] else { continue }
+                if let idx = clips.firstIndex(where: { $0.id == clip.id }) {
+                    clips[idx] = clips[idx].withClipNumber(number)
+                }
+                var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
+                entry.clipNumber = number
+                updates.append((clip.videoURL, entry))
+                changed = true
+            }
+        }
+        saveMetadataEntries(updates)
+        if changed {
+            objectWillChange.send()
+        }
+    }
+
     private func extractSessionName(for videoURL: URL) -> String {
         let parent = videoURL.deletingLastPathComponent().standardizedFileURL
         let root = clipsDirectory.standardizedFileURL
@@ -1193,16 +1671,157 @@ class ClipManager: ObservableObject {
         clipsDirectory.appendingPathComponent(".player_avatars", isDirectory: true)
     }
 
+    private var groupingStore: SessionGroupingStore {
+        SessionGroupingStore(fileURL: clipsDirectory.appendingPathComponent(groupingFileName))
+    }
+
+    func groupingMeta(for session: String) -> SessionGroupingMeta {
+        if let cached = groupingMetaCache[session] { return cached }
+        let loaded = groupingStore.load()[session] ?? SessionGroupingMeta()
+        groupingMetaCache[session] = loaded
+        return loaded
+    }
+
+    func groupingMetas(for sessions: Set<String>) -> [String: SessionGroupingMeta] {
+        let missing = sessions.filter { groupingMetaCache[$0] == nil }
+        if !missing.isEmpty {
+            let all = groupingStore.load()
+            for session in missing {
+                groupingMetaCache[session] = all[session] ?? SessionGroupingMeta()
+            }
+        }
+        return Dictionary(uniqueKeysWithValues: sessions.map { ($0, groupingMeta(for: $0)) })
+    }
+
+    func saveGroupingMeta(_ meta: SessionGroupingMeta, for session: String) {
+        groupingMetaCache[session] = meta
+        var all = groupingStore.load()
+        all[session] = meta
+        groupingStore.save(all)
+    }
+
+    private func manualGroupAvatar(groupId: String, inSession session: String) -> String? {
+        groupingMeta(for: session).manualGroups.first(where: { $0.groupId == groupId })?.avatarPath
+    }
+
+    /// 头像优先取显式路径；未显式给出时，手动组从分组元数据补齐，否则保留片段当前头像。
+    private func resolvedAvatarPath(for clip: HighlightClip, groupId: String?, explicit: String?) -> String? {
+        if let explicit { return explicit }
+        if let groupId, let avatar = manualGroupAvatar(groupId: groupId, inSession: clip.sessionName) {
+            return avatar
+        }
+        return clip.playerAvatarPath
+    }
+
+    private func targetAvatarPath(groupId: String, sessionName: String?) -> String? {
+        let targetClips = clips.filter {
+            (sessionName == nil || $0.sessionName == sessionName) && $0.playerGroupId == groupId
+        }
+        if let avatar = targetClips.compactMap(\.playerAvatarPath).first(where: { !$0.isEmpty }) {
+            return avatar
+        }
+        var sessions = Set(targetClips.map(\.sessionName))
+        if let sessionName { sessions.insert(sessionName) }
+        if sessionName == nil { sessions.formUnion(groupingStore.load().keys) }
+        for session in sessions {
+            if let avatar = manualGroupAvatar(groupId: groupId, inSession: session) {
+                return avatar
+            }
+        }
+        return nil
+    }
+
+    private func targetDisplayName(groupId: String, sessionName: String?) -> String {
+        if let name = clips.first(where: {
+            (sessionName == nil || $0.sessionName == sessionName) && $0.playerGroupId == groupId
+        })?.displayPlayerName {
+            return name
+        }
+        var sessions = Set(clips.filter {
+            sessionName == nil || $0.sessionName == sessionName
+        }.map(\.sessionName))
+        if let sessionName { sessions.insert(sessionName) }
+        for session in sessions {
+            if let group = groupingMeta(for: session).manualGroups.first(where: { $0.groupId == groupId }) {
+                return group.displayName
+            }
+        }
+        return groupId
+    }
+
+    /// 合并后清理来源手动组。组本身可零片段存在，这里只在确认是手动组时移除。
+    private func removeManualGroups(_ groupIds: Set<String>, inSessions sessions: Set<String>) {
+        guard !groupIds.isEmpty, !sessions.isEmpty else { return }
+        var all = groupingStore.load()
+        var changed = false
+        for session in sessions {
+            guard var meta = all[session] ?? groupingMetaCache[session] else { continue }
+            var sessionChanged = false
+            for gid in groupIds where meta.manualGroups.contains(where: { $0.groupId == gid }) {
+                meta.removeManualGroup(gid)
+                sessionChanged = true
+            }
+            if sessionChanged {
+                all[session] = meta
+                groupingMetaCache[session] = meta
+                changed = true
+            }
+        }
+        if changed { groupingStore.save(all) }
+    }
+
     @MainActor
-    func applyPlayerGroupingResults(_ items: [ShooterGroupingItemResult]) {
+    func applyPlayerGroupingResults(_ items: [ShooterGroupingItemResult], replaceManual: Bool = false) {
         try? FileManager.default.createDirectory(at: playerAvatarsDirectory, withIntermediateDirectories: true)
         let byClipId = Dictionary(uniqueKeysWithValues: items.map { ($0.clipId, $0) })
 
+        // 重新识别前按场次、片段重叠率计算旧组槽位/展示名的继承关系。
+        // 自动组 ID（如 Player_1）会在各场次重复，必须按场次隔离，避免跨场次串名/串槽位。
+        let clipByPath = Dictionary(uniqueKeysWithValues: clips.map { ($0.videoURL.path, $0) })
+        let sessions = Set(items.compactMap { clipByPath[$0.clipId]?.sessionName })
+        var inheritedBySession: [String: [String: String]] = [:]
+        var oldNamesBySession: [String: [String: String]] = [:]
+        for session in sessions {
+            let sessionClips = clips.filter { $0.sessionName == session }
+            let eligibleSessionClips = sessionClips.filter {
+                $0.playerGroupId != nil && PlayerGroupingPolicy.shouldApply(
+                    source: $0.playerAssignmentSource,
+                    replaceManual: replaceManual
+                )
+            }
+            let oldGroups = Dictionary(grouping: eligibleSessionClips) {
+                $0.playerGroupId!
+            }.mapValues { Set($0.map(\.id)) }
+            let oldGroupNames: [String: String] = oldGroups.keys.reduce(into: [:]) { result, groupId in
+                if let name = sessionClips.first(where: { $0.playerGroupId == groupId })?.displayPlayerName {
+                    result[groupId] = name
+                }
+            }
+            // 只统计真正会被写入的片段（过滤掉保留的人工指派），否则重叠率会被稀释、槽位会被虚占
+            let newGroups = Dictionary(grouping: items.compactMap { item -> (String, UUID)? in
+                guard let clip = clipByPath[item.clipId],
+                      clip.sessionName == session,
+                      let groupId = item.groupId,
+                      PlayerGroupingPolicy.shouldApply(
+                        source: clip.playerAssignmentSource,
+                        replaceManual: replaceManual
+                      ) else { return nil }
+                return (groupId, clip.id)
+            }, by: { $0.0 }).mapValues { Set($0.map(\.1)) }
+            inheritedBySession[session] = SlotInheritance.matches(old: oldGroups, new: newGroups)
+            oldNamesBySession[session] = oldGroupNames
+        }
+
         var updated = clips
         var changed = false
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
         for idx in updated.indices {
             let clip = updated[idx]
             guard let res = byClipId[clip.videoURL.path] else { continue }
+            guard PlayerGroupingPolicy.shouldApply(
+                source: clip.playerAssignmentSource,
+                replaceManual: replaceManual
+            ) else { continue }
 
             var avatarPath = clip.playerAvatarPath
             if let jpeg = res.avatarJPEGData {
@@ -1214,12 +1833,20 @@ class ClipManager: ObservableObject {
             }
 
             let newGroupId = res.groupId
-            let newGroupName: String? = (newGroupId != nil) ? newGroupId : nil
+            var newGroupName: String? = newGroupId
+            let inherited = inheritedBySession[clip.sessionName] ?? [:]
+            let sessionOldNames = oldNamesBySession[clip.sessionName] ?? [:]
+            if let newGroupId,
+               let inheritedOldId = inherited[newGroupId],
+               let inheritedName = sessionOldNames[inheritedOldId] {
+                newGroupName = inheritedName
+            }
             updated[idx] = clip.withPlayerInfo(
                 groupId: newGroupId,
                 groupName: newGroupName,
                 needsReview: res.needsReview,
-                avatarPath: avatarPath
+                avatarPath: avatarPath,
+                source: .auto
             )
 
             var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry(
@@ -1234,39 +1861,83 @@ class ClipManager: ObservableObject {
             entry.playerGroupName = newGroupName
             entry.playerNeedsReview = res.needsReview
             entry.playerAvatarPath = avatarPath
-            saveMetadataEntry(entry, for: clip.videoURL)
+            entry.playerAssignmentSource = .auto
+            updates.append((clip.videoURL, entry))
             changed = true
         }
+        saveMetadataEntries(updates)
         if changed {
             clips = updated
+        }
+
+        // 应用完成后按场次为新 groupId 分配槽位；被保留的人工指派不参与分配
+        for session in sessions {
+            var meta = groupingMeta(for: session)
+            let inherited = inheritedBySession[session] ?? [:]
+            let previousSlots = meta.slots
+            let sessionGroupIds = Set(items.compactMap { item -> String? in
+                guard let clip = clipByPath[item.clipId],
+                      clip.sessionName == session,
+                      let gid = item.groupId,
+                      PlayerGroupingPolicy.shouldApply(
+                        source: clip.playerAssignmentSource,
+                        replaceManual: replaceManual
+                      ) else { return nil }
+                return gid
+            })
+            // 先算好全部槽位再一次性应用，排序保证新建槽位号的确定性
+            var assignedSlots: [String: Int] = [:]
+            for gid in sessionGroupIds.sorted() {
+                if let old = inherited[gid], let slot = previousSlots[old] {
+                    assignedSlots[gid] = slot
+                } else if let existing = previousSlots[gid] {
+                    assignedSlots[gid] = existing
+                } else if let allocated = meta.allocateSlot(for: gid) {
+                    assignedSlots[gid] = allocated
+                }
+            }
+            for (gid, slot) in assignedSlots.sorted(by: { $0.key < $1.key }) {
+                meta.slots[gid] = slot
+                meta.nextSlot = max(meta.nextSlot, slot + 1)
+            }
+            // 旧键仍是本轮活跃组时不删除，避免同一轮内被再次使用
+            for (gid, old) in inherited.sorted(by: { $0.key < $1.key })
+            where old != gid && !sessionGroupIds.contains(old) {
+                guard assignedSlots[gid] != nil else { continue }
+                meta.slots.removeValue(forKey: old)
+            }
+            // 兜底清理本轮没有匹配上、也不再活跃的自动组槽位
+            let preserved = Set(
+                clips.filter {
+                    $0.sessionName == session &&
+                    !PlayerGroupingPolicy.shouldApply(
+                        source: $0.playerAssignmentSource,
+                        replaceManual: replaceManual
+                    )
+                }.compactMap(\.playerGroupId)
+            )
+            let active = sessionGroupIds.union(preserved).union(meta.manualGroups.map(\.groupId))
+            meta.pruneSlots(keeping: active)
+            meta.lastGroupedAt = Date()
+            saveGroupingMeta(meta, for: session)
         }
     }
 
     @MainActor
-    func assignPlayerGroup(for clip: HighlightClip, groupId: String?, groupName: String?) {
-        guard let idx = clips.firstIndex(where: { $0.id == clip.id || $0.videoURL == clip.videoURL }) else { return }
-        let current = clips[idx]
-        let updatedClip = current.withPlayerInfo(
+    func assignPlayerGroup(
+        for clip: HighlightClip,
+        groupId: String?,
+        groupName: String?,
+        avatarPath: String? = nil,
+        source: PlayerAssignmentSource = .manual
+    ) {
+        assignPlayerGroup(
+            for: [clip],
             groupId: groupId,
-            groupName: groupName ?? groupId,
-            needsReview: false,
-            avatarPath: current.playerAvatarPath
+            groupName: groupName,
+            avatarPath: avatarPath,
+            source: source
         )
-        clips[idx] = updatedClip
-
-        var entry = getMetadataEntry(for: current.videoURL) ?? ClipMetadataEntry(
-            sourceVideoPath: current.sourceVideoURL?.path,
-            goalTimestamp: current.goalTimestamp,
-            leadTime: current.leadTime,
-            trailTime: current.trailTime,
-            rimBox: current.rimBox,
-            rotate180: current.rotate180
-        )
-        entry.playerGroupId = groupId
-        entry.playerGroupName = groupName ?? groupId
-        entry.playerNeedsReview = false
-        entry.playerAvatarPath = current.playerAvatarPath
-        saveMetadataEntry(entry, for: current.videoURL)
     }
 
     @MainActor
@@ -1275,19 +1946,31 @@ class ClipManager: ObservableObject {
     }
 
     @MainActor
-    func assignPlayerGroup(for targetClips: [HighlightClip], groupId: String?, groupName: String?) {
+    func assignPlayerGroup(
+        for targetClips: [HighlightClip],
+        groupId: String?,
+        groupName: String?,
+        avatarPath: String? = nil,
+        source: PlayerAssignmentSource = .manual
+    ) {
         guard !targetClips.isEmpty else { return }
+        // 清除归属一律视为自动状态，避免下次重新识别被人工标记挡住
+        let effectiveSource: PlayerAssignmentSource = groupId == nil ? .auto : source
+        let resolvedGroupName = groupId == nil ? nil : (groupName ?? groupId)
         let targetURLs = Set(targetClips.map(\.videoURL))
         var updated = clips
         var changed = false
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
         for idx in updated.indices {
             let current = updated[idx]
             guard targetURLs.contains(current.videoURL) else { continue }
+            let resolvedAvatar = resolvedAvatarPath(for: current, groupId: groupId, explicit: avatarPath)
             updated[idx] = current.withPlayerInfo(
                 groupId: groupId,
-                groupName: groupName ?? groupId,
+                groupName: resolvedGroupName,
                 needsReview: false,
-                avatarPath: current.playerAvatarPath
+                avatarPath: resolvedAvatar,
+                source: effectiveSource
             )
             var entry = getMetadataEntry(for: current.videoURL) ?? ClipMetadataEntry(
                 sourceVideoPath: current.sourceVideoURL?.path,
@@ -1298,44 +1981,91 @@ class ClipManager: ObservableObject {
                 rotate180: current.rotate180
             )
             entry.playerGroupId = groupId
-            entry.playerGroupName = groupName ?? groupId
+            entry.playerGroupName = resolvedGroupName
             entry.playerNeedsReview = false
-            entry.playerAvatarPath = current.playerAvatarPath
-            saveMetadataEntry(entry, for: current.videoURL)
+            entry.playerAvatarPath = resolvedAvatar
+            entry.playerAssignmentSource = effectiveSource
+            updates.append((current.videoURL, entry))
             changed = true
         }
+        saveMetadataEntries(updates)
         if changed { clips = updated }
+    }
+
+    /// 重新识别前清空指定场次的人工指派（手动球员组本身保留）
+    @MainActor
+    func clearManualAssignments(inSession session: String) {
+        let targets = clips.filter {
+            $0.sessionName == session && $0.playerAssignmentSource == .manual
+        }
+        guard !targets.isEmpty else { return }
+        assignPlayerGroup(
+            for: targets,
+            groupId: nil,
+            groupName: nil,
+            avatarPath: nil,
+            source: .auto
+        )
     }
 
     @MainActor
     func mergeMultiplePlayerGroups(inSession sessionName: String?, groupIds: [String], into targetGroupId: String) {
         let sources = Set(groupIds).subtracting([targetGroupId])
         guard !sources.isEmpty else { return }
-        let targetName = clips.first(where: {
-            (sessionName == nil || $0.sessionName == sessionName) && $0.playerGroupId == targetGroupId
-        })?.displayPlayerName ?? targetGroupId
+        let targetName = targetDisplayName(groupId: targetGroupId, sessionName: sessionName)
+        let targetAvatar = targetAvatarPath(groupId: targetGroupId, sessionName: sessionName)
 
         var updated = clips
         var changed = false
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
+        var mergedSessions = Set<String>()
         for idx in updated.indices {
             let clip = updated[idx]
             if let sess = sessionName, clip.sessionName != sess { continue }
             guard let gid = clip.playerGroupId, sources.contains(gid) else { continue }
+            mergedSessions.insert(clip.sessionName)
             updated[idx] = clip.withPlayerInfo(
                 groupId: targetGroupId,
                 groupName: targetName,
                 needsReview: false,
-                avatarPath: clip.playerAvatarPath
+                avatarPath: targetAvatar ?? clip.playerAvatarPath,
+                source: .manual
             )
             var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
             entry.playerGroupId = targetGroupId
             entry.playerGroupName = targetName
             entry.playerNeedsReview = false
-            entry.playerAvatarPath = clip.playerAvatarPath
-            saveMetadataEntry(entry, for: clip.videoURL)
+            entry.playerAvatarPath = targetAvatar ?? clip.playerAvatarPath
+            entry.playerAssignmentSource = .manual
+            updates.append((clip.videoURL, entry))
             changed = true
         }
+        // 合并是人工决定：目标组内原有片段也一并标记为人工指派并清除待确认
+        for idx in updated.indices {
+            let clip = updated[idx]
+            if let sess = sessionName, clip.sessionName != sess { continue }
+            guard clip.playerGroupId == targetGroupId else { continue }
+            guard clip.playerAssignmentSource != .manual || clip.playerNeedsReview else { continue }
+            let avatar = targetAvatar ?? clip.playerAvatarPath
+            updated[idx] = clip.withPlayerInfo(
+                groupId: targetGroupId,
+                groupName: targetName,
+                needsReview: false,
+                avatarPath: avatar,
+                source: .manual
+            )
+            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
+            entry.playerGroupId = targetGroupId
+            entry.playerGroupName = targetName
+            entry.playerNeedsReview = false
+            entry.playerAvatarPath = avatar
+            entry.playerAssignmentSource = .manual
+            updates.append((clip.videoURL, entry))
+            changed = true
+        }
+        saveMetadataEntries(updates)
         if changed { clips = updated }
+        removeManualGroups(sources, inSessions: mergedSessions)
     }
 
     @MainActor
@@ -1344,6 +2074,7 @@ class ClipManager: ObservableObject {
         guard !trimmed.isEmpty else { return }
         var updated = clips
         var changed = false
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
         for idx in updated.indices {
             let clip = updated[idx]
             if let sess = sessionName, clip.sessionName != sess { continue }
@@ -1352,47 +2083,46 @@ class ClipManager: ObservableObject {
                 groupId: groupId,
                 groupName: trimmed,
                 needsReview: clip.playerNeedsReview,
-                avatarPath: clip.playerAvatarPath
+                avatarPath: clip.playerAvatarPath,
+                source: .manual
             )
             var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
             entry.playerGroupId = groupId
             entry.playerGroupName = trimmed
             entry.playerNeedsReview = clip.playerNeedsReview
             entry.playerAvatarPath = clip.playerAvatarPath
-            saveMetadataEntry(entry, for: clip.videoURL)
+            entry.playerAssignmentSource = .manual
+            updates.append((clip.videoURL, entry))
             changed = true
         }
+        saveMetadataEntries(updates)
         if changed { clips = updated }
+
+        // 手动球员组即使零片段也要同步展示名，避免 updateManualPlayer 从旧 meta 回填旧名
+        let resolvedSessions: [String]
+        if let sessionName {
+            resolvedSessions = [sessionName]
+        } else if let first = clips.first(where: { $0.playerGroupId == groupId })?.sessionName {
+            resolvedSessions = [first]
+        } else {
+            resolvedSessions = []
+        }
+        for session in resolvedSessions {
+            var meta = groupingMeta(for: session)
+            guard let groupIndex = meta.manualGroups.firstIndex(where: { $0.groupId == groupId }) else { continue }
+            guard meta.manualGroups[groupIndex].displayName != trimmed else { continue }
+            meta.manualGroups[groupIndex].displayName = trimmed
+            saveGroupingMeta(meta, for: session)
+        }
     }
 
     @MainActor
     func mergePlayerGroup(inSession sessionName: String?, from sourceGroupId: String, into targetGroupId: String) {
-        guard sourceGroupId != targetGroupId else { return }
-        let targetName = clips.first(where: {
-            (sessionName == nil || $0.sessionName == sessionName) && $0.playerGroupId == targetGroupId
-        })?.displayPlayerName ?? targetGroupId
-
-        var updated = clips
-        var changed = false
-        for idx in updated.indices {
-            let clip = updated[idx]
-            if let sess = sessionName, clip.sessionName != sess { continue }
-            guard clip.playerGroupId == sourceGroupId else { continue }
-            updated[idx] = clip.withPlayerInfo(
-                groupId: targetGroupId,
-                groupName: targetName,
-                needsReview: false,
-                avatarPath: clip.playerAvatarPath
-            )
-            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
-            entry.playerGroupId = targetGroupId
-            entry.playerGroupName = targetName
-            entry.playerNeedsReview = false
-            entry.playerAvatarPath = clip.playerAvatarPath
-            saveMetadataEntry(entry, for: clip.videoURL)
-            changed = true
-        }
-        if changed { clips = updated }
+        mergeMultiplePlayerGroups(
+            inSession: sessionName,
+            groupIds: [sourceGroupId],
+            into: targetGroupId
+        )
     }
 
     /// 删除指定球员分组：不删除视频文件，将该组内所有视频移入「待确认」且清除球员归属
@@ -1400,15 +2130,20 @@ class ClipManager: ObservableObject {
     func deletePlayerGroup(inSession sessionName: String?, groupId: String) {
         var updated = clips
         var changed = false
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
+        var affectedSessions = Set<String>()
         for idx in updated.indices {
             let clip = updated[idx]
             if let sess = sessionName, clip.sessionName != sess { continue }
             guard clip.playerGroupId == groupId else { continue }
+            affectedSessions.insert(clip.sessionName)
+            // 删除分组后允许下次识别重新分配，因此写回自动来源
             updated[idx] = clip.withPlayerInfo(
                 groupId: nil,
                 groupName: nil,
                 needsReview: true,
-                avatarPath: clip.playerAvatarPath
+                avatarPath: clip.playerAvatarPath,
+                source: .auto
             )
             var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry(
                 sourceVideoPath: clip.sourceVideoURL?.path,
@@ -1422,13 +2157,410 @@ class ClipManager: ObservableObject {
             entry.playerGroupName = nil
             entry.playerNeedsReview = true
             entry.playerAvatarPath = clip.playerAvatarPath
-            saveMetadataEntry(entry, for: clip.videoURL)
+            entry.playerAssignmentSource = .auto
+            updates.append((clip.videoURL, entry))
             changed = true
         }
+        saveMetadataEntries(updates)
         if changed { clips = updated }
+        if let sessionName { affectedSessions.insert(sessionName) }
+        removeManualGroups([groupId], inSessions: affectedSessions)
+    }
+
+    // MARK: - 场次元数据、手动球员与场次重命名
+
+    @MainActor
+    func renameSession(from oldName: String, to newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != oldName else { return }
+        // 不允许改成已有场次名，否则两场会被合并；元数据里已有同名场次（可能暂时零片段）也不覆盖
+        guard !clips.contains(where: { $0.sessionName == trimmed }) else { return }
+        guard !groupingStore.load().keys.contains(trimmed) else { return }
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
+        for idx in clips.indices where clips[idx].sessionName == oldName {
+            let clip = clips[idx]
+            clips[idx] = clip.withSessionName(trimmed)
+            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry(
+                sourceVideoPath: clip.sourceVideoURL?.path,
+                goalTimestamp: clip.goalTimestamp,
+                leadTime: clip.leadTime,
+                trailTime: clip.trailTime,
+                rimBox: clip.rimBox,
+                rotate180: clip.rotate180
+            )
+            entry.sessionNameOverride = trimmed
+            updates.append((clip.videoURL, entry))
+        }
+        saveMetadataEntries(updates)
+
+        var allMeta = groupingStore.load()
+        if let meta = allMeta.removeValue(forKey: oldName) {
+            allMeta[trimmed] = meta
+            groupingStore.save(allMeta)
+        }
+        groupingMetaCache.removeValue(forKey: oldName)
+        groupingMetaCache[trimmed] = allMeta[trimmed] ?? SessionGroupingMeta()
+    }
+
+    @MainActor
+    func createManualPlayer(
+        inSession session: String,
+        name: String,
+        avatarSourceURL: URL?,
+        assignClip: HighlightClip?
+    ) -> ManualPlayerGroup? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var meta = groupingMeta(for: session)
+        let groupId = "manual-\(UUID().uuidString)"
+        var avatarPath: String?
+        if let source = avatarSourceURL {
+            try? FileManager.default.createDirectory(at: playerAvatarsDirectory, withIntermediateDirectories: true)
+            let dst = playerAvatarsDirectory.appendingPathComponent("\(groupId).jpg")
+            if (try? FileManager.default.copyItem(at: source, to: dst)) != nil {
+                avatarPath = dst.path
+            }
+        }
+        let slot = meta.allocateSlot(for: groupId)
+        let group = ManualPlayerGroup(
+            groupId: groupId,
+            displayName: trimmed,
+            avatarPath: avatarPath,
+            slot: slot
+        )
+        meta.manualGroups.append(group)
+        saveGroupingMeta(meta, for: session)
+        if let clip = assignClip {
+            assignPlayerGroup(
+                for: clip,
+                groupId: groupId,
+                groupName: trimmed,
+                avatarPath: avatarPath,
+                source: .manual
+            )
+        }
+        return group
+    }
+
+    @MainActor
+    func updateManualPlayer(
+        inSession session: String,
+        groupId: String,
+        name: String? = nil,
+        avatarSourceURL: URL? = nil
+    ) {
+        var meta = groupingMeta(for: session)
+        guard let groupIndex = meta.manualGroups.firstIndex(where: { $0.groupId == groupId }) else { return }
+
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newName = (trimmed?.isEmpty == false) ? trimmed : nil
+        var newAvatarPath: String?
+        if let source = avatarSourceURL {
+            try? FileManager.default.createDirectory(at: playerAvatarsDirectory, withIntermediateDirectories: true)
+            let dst = playerAvatarsDirectory.appendingPathComponent("\(groupId).jpg")
+            // 先复制到临时文件，安装成功后才替换旧头像，失败时保留原路径
+            let staged = playerAvatarsDirectory.appendingPathComponent("\(groupId)-\(UUID().uuidString).tmp.jpg")
+            if (try? FileManager.default.copyItem(at: source, to: staged)) != nil {
+                var installed = false
+                if FileManager.default.fileExists(atPath: dst.path) {
+                    installed = (try? FileManager.default.replaceItemAt(dst, withItemAt: staged)) != nil
+                } else {
+                    installed = (try? FileManager.default.moveItem(at: staged, to: dst)) != nil
+                }
+                if installed && FileManager.default.fileExists(atPath: dst.path) {
+                    newAvatarPath = dst.path
+                } else {
+                    try? FileManager.default.removeItem(at: staged)
+                }
+            }
+        }
+        guard newName != nil || newAvatarPath != nil else { return }
+
+        if let newName { meta.manualGroups[groupIndex].displayName = newName }
+        if let newAvatarPath { meta.manualGroups[groupIndex].avatarPath = newAvatarPath }
+        let effectiveName = meta.manualGroups[groupIndex].displayName
+        let effectiveAvatar = meta.manualGroups[groupIndex].avatarPath
+
+        var updated = clips
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
+        for idx in updated.indices where updated[idx].sessionName == session && updated[idx].playerGroupId == groupId {
+            let clip = updated[idx]
+            updated[idx] = clip.withPlayerInfo(
+                groupId: groupId,
+                groupName: effectiveName,
+                needsReview: clip.playerNeedsReview,
+                avatarPath: effectiveAvatar,
+                source: .manual
+            )
+            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry(
+                sourceVideoPath: clip.sourceVideoURL?.path,
+                goalTimestamp: clip.goalTimestamp,
+                leadTime: clip.leadTime,
+                trailTime: clip.trailTime,
+                rimBox: clip.rimBox,
+                rotate180: clip.rotate180
+            )
+            entry.playerGroupId = groupId
+            entry.playerGroupName = effectiveName
+            entry.playerAvatarPath = effectiveAvatar
+            entry.playerAssignmentSource = .manual
+            updates.append((clip.videoURL, entry))
+        }
+        saveGroupingMeta(meta, for: session)
+        saveMetadataEntries(updates)
+        if !updates.isEmpty { clips = updated }
+    }
+
+    @MainActor
+    func deleteEmptyManualPlayer(inSession session: String, groupId: String) {
+        guard !clips.contains(where: { $0.playerGroupId == groupId }) else { return }
+        var meta = groupingMeta(for: session)
+        meta.removeManualGroup(groupId)
+        saveGroupingMeta(meta, for: session)
+    }
+
+    /// 撤销分配后回收「自动组」残留的槽位：组已无片段且不是手动组时释放槽位。
+    /// 手动组即使零片段也保留，不能在此清理。
+    @MainActor
+    func pruneEmptyAutoSlots(inSession session: String) {
+        var meta = groupingMeta(for: session)
+        let manualIds = Set(meta.manualGroups.map(\.groupId))
+        let usedGroupIds = Set(
+            clips.lazy
+                .filter { $0.sessionName == session }
+                .compactMap(\.playerGroupId)
+        )
+        let staleGroupIds = meta.slots.keys.filter {
+            !manualIds.contains($0) && !usedGroupIds.contains($0)
+        }
+        guard !staleGroupIds.isEmpty else { return }
+        for groupId in staleGroupIds {
+            meta.releaseSlot(for: groupId)
+        }
+        saveGroupingMeta(meta, for: session)
+    }
+
+    @MainActor
+    func restoreManualPlayer(inSession session: String, group: ManualPlayerGroup) {
+        var meta = groupingMeta(for: session)
+        var restored = group
+        restored.slot = nil
+        if let existing = meta.slots[group.groupId] {
+            restored.slot = existing
+        } else if let requested = group.slot {
+            if (1...9).contains(requested), !meta.slots.values.contains(requested) {
+                meta.slots[group.groupId] = requested
+                meta.nextSlot = max(meta.nextSlot, requested + 1)
+                restored.slot = requested
+            } else if (1...9).contains(requested) {
+                // 请求的槽位已被占用时改分配最低空闲槽位
+                if let allocated = meta.allocateSlot(for: group.groupId) {
+                    restored.slot = allocated
+                }
+            }
+        }
+        if !meta.manualGroups.contains(where: { $0.groupId == group.groupId }) {
+            meta.manualGroups.append(restored)
+        } else if let index = meta.manualGroups.firstIndex(where: { $0.groupId == group.groupId }) {
+            meta.manualGroups[index].slot = restored.slot
+        }
+        saveGroupingMeta(meta, for: session)
     }
     
+    // MARK: - 审核台选择状态与撤销还原
+
+    /// 修改片段的保留/待确认/已排除状态。立即写盘，保证内存与磁盘一致，
+    /// 避免撤销时读到的元数据落后于 UI。
+    @MainActor
+    func setSelectionStatus(
+        _ status: ClipSelectionStatus,
+        for clip: HighlightClip,
+        before: ClipSelectionStatus?
+    ) {
+        guard let idx = clips.firstIndex(where: { $0.id == clip.id }) else { return }
+        clips[idx] = clips[idx].withSelectionStatus(status, before: before)
+        var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
+        entry.selectionStatus = status
+        entry.selectionStatusBeforeExclusion = before
+        saveMetadataEntry(entry, for: clip.videoURL)
+    }
+
+    /// 撤销球员分配：把整条归属快照（含来源、待确认、槽位）原样写回并立即持久化。
+    @MainActor
+    func restoreAssignment(_ snapshot: AssignmentSnapshot, inSession session: String) {
+        guard let idx = clips.firstIndex(where: { $0.id == snapshot.clipId }) else { return }
+        let clip = clips[idx]
+        clips[idx] = clip.withPlayerInfo(
+            groupId: snapshot.groupId,
+            groupName: snapshot.groupName,
+            needsReview: snapshot.needsReview,
+            avatarPath: snapshot.avatarPath,
+            source: snapshot.source
+        )
+        var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
+        entry.playerGroupId = snapshot.groupId
+        entry.playerGroupName = snapshot.groupName
+        entry.playerNeedsReview = snapshot.needsReview
+        entry.playerAvatarPath = snapshot.avatarPath
+        entry.playerAssignmentSource = snapshot.source
+        saveMetadataEntry(entry, for: clip.videoURL)
+
+        var meta = groupingMeta(for: session)
+        if let groupId = snapshot.groupId, let slot = snapshot.slot {
+            meta.slots[groupId] = slot
+            meta.nextSlot = max(meta.nextSlot, slot + 1)
+            saveGroupingMeta(meta, for: session)
+        }
+    }
+
+    /// 撤销合并：一次性恢复槽位与来源手动组，再批量写回片段归属。
+    @MainActor
+    func restoreMerge(
+        snapshot: [AssignmentSnapshot],
+        removedManualGroups: [ManualPlayerGroup],
+        previousSlots: [String: Int],
+        inSession session: String
+    ) {
+        var meta = groupingMeta(for: session)
+        meta.slots = previousSlots
+        meta.nextSlot = max(meta.nextSlot, (previousSlots.values.max() ?? 0) + 1)
+        for group in removedManualGroups
+        where !meta.manualGroups.contains(where: { $0.groupId == group.groupId }) {
+            meta.manualGroups.append(group)
+        }
+        saveGroupingMeta(meta, for: session)
+
+        guard !snapshot.isEmpty else { return }
+        var updated = clips
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
+        for item in snapshot {
+            guard let idx = updated.firstIndex(where: { $0.id == item.clipId }) else { continue }
+            let clip = updated[idx]
+            updated[idx] = clip.withPlayerInfo(
+                groupId: item.groupId,
+                groupName: item.groupName,
+                needsReview: item.needsReview,
+                avatarPath: item.avatarPath,
+                source: item.source
+            )
+            var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
+            entry.playerGroupId = item.groupId
+            entry.playerGroupName = item.groupName
+            entry.playerNeedsReview = item.needsReview
+            entry.playerAvatarPath = item.avatarPath
+            entry.playerAssignmentSource = item.source
+            updates.append((clip.videoURL, entry))
+        }
+        saveMetadataEntries(updates)
+        if !updates.isEmpty { clips = updated }
+    }
+
+    /// 撤销「新建球员」：只删手动组，不把组内片段标成待确认；
+    /// 创建时若分配过片段，由调用方用快照再还原整条归属。
+    @MainActor
+    func removeManualPlayerGroup(inSession session: String, groupId: String) {
+        let targets = clips.filter { $0.playerGroupId == groupId }
+        if !targets.isEmpty {
+            assignPlayerGroup(
+                for: targets,
+                groupId: nil,
+                groupName: nil,
+                avatarPath: nil,
+                source: .auto
+            )
+        }
+        var meta = groupingMeta(for: session)
+        meta.removeManualGroup(groupId)
+        saveGroupingMeta(meta, for: session)
+        // 撤销新建时顺手删掉创建时复制的头像，避免留下孤儿文件
+        try? FileManager.default.removeItem(
+            at: playerAvatarsDirectory.appendingPathComponent("\(groupId).jpg")
+        )
+    }
+
     // MARK: - 导出功能
+
+    /// 导出结果：保留原始跳过编号，测试与调用方不再依赖本地化摘要文本。
+    struct ExportResult: Equatable {
+        let produced: Int
+        /// nil 表示该片段没有编号。
+        let skippedNumbers: [Int?]
+        let summary: String
+    }
+
+    /// 按导出计划生成文件；不覆盖已有同名文件，缺失源视频的片段会跳过并在摘要里列出编号。
+    func export(
+        plan: ExportPlan,
+        to directory: URL,
+        onProgress: @escaping (Double) -> Void
+    ) async throws -> ExportResult {
+        let fileManager = FileManager.default
+        let sessionDir = directory.appendingPathComponent(plan.sessionName, isDirectory: true)
+        try fileManager.createDirectory(at: sessionDir, withIntermediateDirectories: true)
+        var produced = 0
+        var skippedNumbers: [Int?] = []
+        for (index, file) in plan.files.enumerated() {
+            defer { onProgress(Double(index + 1) / Double(max(1, plan.files.count))) }
+            // 防御性过滤：计划里若混入待确认/已排除片段，既不导出也不计跳过。
+            let keepClips = file.clips.filter { $0.selectionStatus == .keep }
+            guard !keepClips.isEmpty else { continue }
+            let playable = keepClips.filter { fileManager.fileExists(atPath: $0.videoURL.path) }
+            skippedNumbers.append(contentsOf: keepClips.filter { !playable.contains($0) }.map(\.clipNumber))
+            guard !playable.isEmpty else { continue }
+
+            let finalURL = uniqueOutputURL(
+                for: file.name,
+                in: sessionDir,
+                fileManager: fileManager
+            )
+            // 先写临时文件，成功后再改名，失败不会留下半截成品。
+            let tempURL = sessionDir.appendingPathComponent(".tmp-\(UUID().uuidString).mp4")
+            do {
+                if playable.count == 1 {
+                    try fileManager.copyItem(at: playable[0].videoURL, to: tempURL)
+                } else {
+                    _ = try await mergeClips(
+                        playable,
+                        aspectMode: .original,
+                        outputURL: tempURL,
+                        onProgress: { _ in }
+                    )
+                }
+                try fileManager.moveItem(at: tempURL, to: finalURL)
+            } catch {
+                try? fileManager.removeItem(at: tempURL)
+                throw error
+            }
+            produced += 1
+        }
+        let skippedText = skippedNumbers.isEmpty
+            ? ""
+            : "library_export_skipped".localized(
+                skippedNumbers
+                    .map { $0.map { String(format: "#%02d", $0) } ?? "library_export_unnumbered".localized }
+                    .joined(separator: " ")
+            )
+        let summary = "library_export_summary".localized(produced) + skippedText
+        return ExportResult(produced: produced, skippedNumbers: skippedNumbers, summary: summary)
+    }
+
+    /// 目标目录已有同名文件（或本次已写过）时，依次改用 `_2`、`_3`。
+    private func uniqueOutputURL(
+        for name: String,
+        in directory: URL,
+        fileManager: FileManager
+    ) -> URL {
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        var candidate = name
+        var index = 2
+        while fileManager.fileExists(atPath: directory.appendingPathComponent(candidate).path) {
+            candidate = ext.isEmpty ? "\(base)_\(index)" : "\(base)_\(index).\(ext)"
+            index += 1
+        }
+        return directory.appendingPathComponent(candidate)
+    }
+
     func exportAllClips(to destinationURL: URL) async throws {
         try await withCheckedThrowingContinuation { continuation in
             Task.detached {
@@ -1436,7 +2568,8 @@ class ClipManager: ObservableObject {
                     if !FileManager.default.fileExists(atPath: destinationURL.path) {
                         try FileManager.default.createDirectory(at: destinationURL, withIntermediateDirectories: true)
                     }
-                    for (index, clip) in self.clips.enumerated() {
+                    let keepClips = self.clips.filter { $0.selectionStatus == .keep }
+                    for (index, clip) in keepClips.enumerated() {
                         let destinationFileURL = destinationURL.appendingPathComponent(
                             "highlight_\(index + 1)_\(clip.title.replacingOccurrences(of: "/", with: "_")).mp4"
                         )

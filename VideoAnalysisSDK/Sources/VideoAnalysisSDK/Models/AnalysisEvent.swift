@@ -16,7 +16,12 @@ public enum AnalysisEvent {
     case calibrated(box: CGRect)
     
     /// 检测到目标事件（如进球）
-    case eventDetected(timestamp: TimeInterval, metadata: [String: Any]?)
+    case eventDetected(
+        timestamp: TimeInterval,
+        metadata: [String: Any]?,
+        verdict: GoalVerdict,
+        evidence: GoalEvidence?
+    )
     
     /// 自定义事件
     case custom(name: String, data: [String: Any])
@@ -77,6 +82,12 @@ public struct ClipResult {
     /// 是否应用了 180° 翻转
     public let rotate180: Bool
 
+    /// 判定结果（默认按进球生成）
+    public let verdict: GoalVerdict
+
+    /// 判定依据
+    public let evidence: GoalEvidence?
+
     public init(
         url: URL,
         index: Int,
@@ -87,7 +98,9 @@ public struct ClipResult {
         leadTime: TimeInterval = 4.0,
         trailTime: TimeInterval = 2.0,
         rimBox: CGRect? = nil,
-        rotate180: Bool = false
+        rotate180: Bool = false,
+        verdict: GoalVerdict = .made,
+        evidence: GoalEvidence? = nil
     ) {
         self.url = url
         self.index = index
@@ -99,5 +112,7 @@ public struct ClipResult {
         self.trailTime = trailTime
         self.rimBox = rimBox
         self.rotate180 = rotate180
+        self.verdict = verdict
+        self.evidence = evidence
     }
 }
