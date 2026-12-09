@@ -2,8 +2,8 @@
 //  ShooterGroupingService.swift
 //  VideoAnalysisSDK
 //
-//  端侧离线按进球人识别与分组服务（路线 1：V4 基线 + 待确认标记）
-//  流程：检测与追踪(YOLO26s) -> 篮球上升起飞判断 + 轻量 Pose 举手手腕匹配 -> 局部干净帧 OSNet 聚类
+//  端侧离线按进球人识别与分组服务（路线 1：V4 基线 + 出手前持球连续性 + 透视身高/体型融合 + 待确认标记）
+//  流程：检测与追踪(YOLO26s) -> 篮球上升/朝筐判断 + 轻量 Pose 举手手腕匹配与持球连续性 -> 局部干净帧 OSNet + 身高/体型融合聚类
 //
 
 import Foundation
@@ -72,7 +72,7 @@ public final class ShooterGroupingService {
 
     // MARK: - 公开批量分组入口
 
-    /// 对同一场次的一批已切好进球片段执行端侧射手识别与 OSNet 聚类分组
+    /// 对同一场次的一批已切好进球片段执行端侧射手识别与 OSNet + 身高/体型融合聚类分组
     public func groupClips(
         _ inputs: [ClipGroupingInput],
         onProgress: (@Sendable (Int, Int) -> Void)? = nil
@@ -88,10 +88,13 @@ public final class ShooterGroupingService {
             let shotTimestamp: TimeInterval?
             let bestOverlap: Double
             let avatarJPEG: Data?
+            let shooterStandingBoxes: [CGRect]
+            let shooterSkeletonRatios: [Double]
         }
 
         var intermediates: [Intermediate] = []
         intermediates.reserveCapacity(inputs.count)
+        var allSceneHeightSamples: [PerspectiveHeightSample] = []
 
         for (index, input) in inputs.enumerated() {
             let result = autoreleasepool {
@@ -104,20 +107,35 @@ public final class ShooterGroupingService {
                     needsReview: result.needsReview,
                     shotTimestamp: result.shotTimestamp,
                     bestOverlap: result.bestOverlap,
-                    avatarJPEG: result.avatarJPEG
+                    avatarJPEG: result.avatarJPEG,
+                    shooterStandingBoxes: result.shooterStandingBoxes,
+                    shooterSkeletonRatios: result.shooterSkeletonRatios
                 )
             )
+            allSceneHeightSamples.append(contentsOf: result.sceneHeightSamples)
             onProgress?(index + 1, inputs.count)
         }
 
-        let validEmbeddings: [(clipId: String, vector: [Float])] = intermediates.compactMap { item in
+        // 用整场所有站立人物样本拟合固定机位透视身高标尺
+        let heightModel = PerspectiveHeightModel.fit(samples: allSceneHeightSamples)
+
+        let validItems: [ClusterInput] = intermediates.compactMap { item in
             guard let vec = item.embedding, !vec.isEmpty else { return nil }
-            return (item.clipId, vec)
+            let profile = BodyProfile.buildFromSamples(
+                boxes: item.shooterStandingBoxes,
+                skeletonRatios: item.shooterSkeletonRatios,
+                heightModel: heightModel
+            )
+            return ClusterInput(clipId: item.clipId, vector: vec, bodyProfile: profile)
         }
 
         let (assignments, groupCount) = ShooterClusterer.cluster(
-            embeddings: validEmbeddings,
-            threshold: config.similarityThreshold
+            items: validItems,
+            threshold: config.similarityThreshold,
+            heightTolerance: config.heightTolerance,
+            heightPenaltyWeight: config.heightPenaltyWeight,
+            buildTolerance: config.buildTolerance,
+            buildPenaltyWeight: config.buildPenaltyWeight
         )
 
         let items = intermediates.map { item in
@@ -135,7 +153,7 @@ public final class ShooterGroupingService {
         return ShooterGroupingResult(items: items, groupCount: groupCount)
     }
 
-    // MARK: - 单片段分析（V4 策略）
+    // MARK: - 单片段分析（V4 策略 + 持球连续性 + 体型采集）
 
     private struct FrameDetectionRecord {
         let timestamp: TimeInterval
@@ -152,19 +170,43 @@ public final class ShooterGroupingService {
         let shotTimestamp: TimeInterval?
         let bestOverlap: Double
         let avatarJPEG: Data?
+        let shooterStandingBoxes: [CGRect]
+        let shooterSkeletonRatios: [Double]
+        let sceneHeightSamples: [PerspectiveHeightSample]
     }
 
     private func analyzeSingleClip(_ input: ClipGroupingInput) -> SingleClipOutput {
         let asset = AVURLAsset(url: input.videoURL)
         guard let videoTrack = asset.tracks(withMediaType: .video).first else {
-            return SingleClipOutput(embedding: nil, needsReview: true, shotTimestamp: nil, bestOverlap: 1.0, avatarJPEG: nil)
+            return SingleClipOutput(
+                embedding: nil,
+                needsReview: true,
+                shotTimestamp: nil,
+                bestOverlap: 1.0,
+                avatarJPEG: nil,
+                shooterStandingBoxes: [],
+                shooterSkeletonRatios: [],
+                sceneHeightSamples: []
+            )
         }
 
         // 1. 顺序解码视频并跑 YOLO26s 检测 + SimpleIoUTracker（不缓存像素，内存恒定低占用）
         var records = decodeAndTrack(asset: asset, videoTrack: videoTrack)
         guard !records.isEmpty else {
-            return SingleClipOutput(embedding: nil, needsReview: true, shotTimestamp: nil, bestOverlap: 1.0, avatarJPEG: nil)
+            return SingleClipOutput(
+                embedding: nil,
+                needsReview: true,
+                shotTimestamp: nil,
+                bestOverlap: 1.0,
+                avatarJPEG: nil,
+                shooterStandingBoxes: [],
+                shooterSkeletonRatios: [],
+                sceneHeightSamples: []
+            )
         }
+
+        // 采集本切片中干净站立人物样本，供整场拟合透视身高模型
+        let sceneHeightSamples = collectSceneHeightSamples(from: records)
 
         // 2. 确定进球时刻 t_goal
         let tGoal = input.goalTimestampInClip ?? estimateGoalTimestamp(records: records)
@@ -194,12 +236,15 @@ public final class ShooterGroupingService {
             }
         }
 
-        // 4. 在 [t_goal - 2.6s, t_goal - 0.35s] 窗口内倒推，按需抽帧跑 Pose 锁定真正举手射手
+        // 4. 在 [t_goal - 2.6s, t_goal - 0.15s] 窗口内倒推，按需抽帧跑 Pose 锁定真正举手射手
         let winStart = max(0.3, tGoal - 2.6)
         // 放宽窗口末端，避免上篮/快速出手的释放点被切掉
         let winEnd = max(0.6, tGoal - 0.15)
-        let candidateRecords = records
-            .filter { $0.timestamp >= winStart && $0.timestamp <= winEnd && $0.bestBall != nil && !$0.persons.isEmpty }
+        let candidateIndices = records.indices
+            .filter { idx in
+                let rec = records[idx]
+                return rec.timestamp >= winStart && rec.timestamp <= winEnd && rec.bestBall != nil && !rec.persons.isEmpty
+            }
             .reversed()
 
         let generator = AVAssetImageGenerator(asset: asset)
@@ -208,9 +253,11 @@ public final class ShooterGroupingService {
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.04, preferredTimescale: 600)
 
         var shotEvents: [ShooterEvent] = []
-        var firstRaisedTime: TimeInterval?
+        var firstReleaseTime: TimeInterval?
+        var skeletonRatiosByTrack: [Int: [Double]] = [:]
 
-        for rec in candidateRecords {
+        for recIdx in candidateIndices {
+            let rec = records[recIdx]
             guard let ballBox = rec.bestBall else { continue }
             let ballCenter = CGPoint(x: ballBox.midX, y: ballBox.midY)
             if ballCenter.y < 0.14 { continue }
@@ -225,32 +272,69 @@ public final class ShooterGroupingService {
             )
             guard let top = matches.first else { continue }
 
-            if top.raised && firstRaisedTime == nil {
-                firstRaisedTime = rec.timestamp
+            // 缓存本帧匹配到的人物骨架体型比，避免后续重复推理
+            for person in rec.persons {
+                if let matchedPose = bestMatchingPose(for: person.box, in: poses),
+                   let ratio = BodyProfile.extractSkeletonBuildRatio(from: matchedPose) {
+                    skeletonRatiosByTrack[person.trackId, default: []].append(ratio)
+                }
             }
-            if let frt = firstRaisedTime, (frt - rec.timestamp) > 0.55 {
+
+            // 同帧保留前 2 名分数接近的候选（避免扑防防守人手腕略近一点就把真正射手直接丢掉）
+            let frameCandidates = matches.prefix(2).filter { top.score - $0.score <= 0.45 }
+            for cand in frameCandidates {
+                let prePossession = countPrePossessionFrames(
+                    records: records,
+                    beforeIndex: recIdx,
+                    trackId: cand.trackId,
+                    lookbackSeconds: 0.45
+                )
+                let ev = ShooterEvent(
+                    timestamp: rec.timestamp,
+                    score: cand.score,
+                    trackId: cand.trackId,
+                    raised: cand.raised,
+                    ballRising: rec.ballRising,
+                    ballApproachingRim: rec.ballApproachingRim,
+                    prePossessionFrames: prePossession
+                )
+                shotEvents.append(ev)
+
+                // 只有出现明确出手（举手 + 球上升 + 朝筐）时才启动早停倒计时，防止篮下防守人干扰截断三分射手
+                if ShooterFinder.isRelease(ev) && firstReleaseTime == nil {
+                    firstReleaseTime = rec.timestamp
+                }
+            }
+
+            if let frt = firstReleaseTime, (frt - rec.timestamp) > 0.85 {
                 break
             }
-            shotEvents.append(
-                ShooterEvent(
-                    timestamp: rec.timestamp,
-                    score: top.score,
-                    trackId: top.trackId,
-                    raised: top.raised,
-                    ballRising: rec.ballRising,
-                    ballApproachingRim: rec.ballApproachingRim
-                )
-            )
         }
 
         guard let selection = ShooterFinder.selectShooter(events: shotEvents, goalTimestamp: tGoal) else {
-            return SingleClipOutput(embedding: nil, needsReview: true, shotTimestamp: nil, bestOverlap: 1.0, avatarJPEG: nil)
+            return SingleClipOutput(
+                embedding: nil,
+                needsReview: true,
+                shotTimestamp: nil,
+                bestOverlap: 1.0,
+                avatarJPEG: nil,
+                shooterStandingBoxes: [],
+                shooterSkeletonRatios: [],
+                sceneHeightSamples: sceneHeightSamples
+            )
         }
         let shooterTid = selection.trackId
         let tShot = selection.shotTimestamp
         let shotRaised = selection.raised
 
-        // 5. 仅在 tShot ± 1.0s 局部窗口内挑出最干净的最多 3 帧（防全片 ID Switch）
+        // 记录出手时刻射手的参考框，用于在干净帧挑选阶段抑制 ID Switch 串到防守人
+        let shotRefBox: CGRect? = records
+            .min(by: { abs($0.timestamp - tShot) < abs($1.timestamp - tShot) })?
+            .persons
+            .first(where: { $0.trackId == shooterTid })?
+            .box
+
+        // 5. 仅在 tShot ± 0.75s 局部窗口内挑出最干净的最多 3 帧（缩窄窗口 + 尺寸一致性惩罚，防 ID Switch 截错头像）
         struct CleanCandidate {
             let cleanScore: Double
             let overlap: Double
@@ -259,22 +343,33 @@ public final class ShooterGroupingService {
         }
 
         var cleanCandidates: [CleanCandidate] = []
-        for rec in records where abs(rec.timestamp - tShot) <= 1.0 {
+        for rec in records where abs(rec.timestamp - tShot) <= 0.75 {
             guard let shooter = rec.persons.first(where: { $0.trackId == shooterTid }) else { continue }
             let others = rec.persons.filter { $0.trackId != shooterTid }.map(\.box)
             let maxOverlap = others.map { SimpleIoUTracker.overlapRatio(subject: shooter.box, other: $0) }.max() ?? 0.0
             let isNearEdge = shooter.box.minX < 0.01 || shooter.box.maxX > 0.99 || shooter.box.minY < 0.01 || shooter.box.maxY > 0.99
             let edgePenalty = isNearEdge ? 0.15 : 0.0
-            let timePenalty = abs(rec.timestamp - tShot) * 0.25
+            let timePenalty = abs(rec.timestamp - tShot) * 0.35
             let phRatio = Double(min(shooter.box.height, 0.5))
-            let cleanScore = maxOverlap * 2.5 + edgePenalty + timePenalty - 0.3 * Double(shooter.confidence) - 0.4 * phRatio
+
+            // 若脚底深度变化不大但身高突变 >25%，大概率发生了 ID Switch，施加重罚避免选作头像/外观特征
+            var sizeJumpPenalty = 0.0
+            if let refBox = shotRefBox, refBox.height > 0.04 {
+                let footDelta = abs(shooter.box.maxY - refBox.maxY)
+                let heightRelDiff = abs(shooter.box.height - refBox.height) / refBox.height
+                if footDelta < 0.08 && heightRelDiff > 0.25 {
+                    sizeJumpPenalty = 0.80
+                }
+            }
+
+            let cleanScore = maxOverlap * 2.5 + edgePenalty + timePenalty + sizeJumpPenalty - 0.3 * Double(shooter.confidence) - 0.4 * phRatio
             cleanCandidates.append(CleanCandidate(cleanScore: cleanScore, overlap: maxOverlap, timestamp: rec.timestamp, box: shooter.box))
         }
         cleanCandidates.sort { $0.cleanScore < $1.cleanScore }
 
         var picked: [CleanCandidate] = []
         for cand in cleanCandidates {
-            if picked.allSatisfy({ abs($0.timestamp - cand.timestamp) >= 0.25 }) {
+            if picked.allSatisfy({ abs($0.timestamp - cand.timestamp) >= 0.22 }) {
                 picked.append(cand)
             }
             if picked.count >= 3 { break }
@@ -286,15 +381,28 @@ public final class ShooterGroupingService {
         let bestOverlap = picked.first?.overlap ?? 1.0
         let needsReview = (!shotRaised) || (bestOverlap > config.overlapReviewThreshold)
 
-        // 6. 裁剪干净全身图 -> 提取 OSNet 多帧平均特征 + 生成代表头像 JPEG
+        // 6. 裁剪干净全身图 -> 提取 OSNet 多帧平均特征 + 生成代表头像 JPEG + 补采干净帧骨架体型比
         var cropVectors: [[Float]] = []
         var avatarJPEG: Data?
+        var shooterStandingBoxes: [CGRect] = []
+        var shooterSkeletonRatios = skeletonRatiosByTrack[shooterTid] ?? []
 
         for (idx, item) in picked.enumerated() {
+            if item.overlap <= 0.20 {
+                shooterStandingBoxes.append(item.box)
+            }
             guard let fullImg = extractCGImage(generator: generator, at: item.timestamp) else { continue }
             guard let croppedImg = cropCGImage(fullImg, normalizedTopLeftRect: item.box) else { continue }
             if idx == 0 {
                 avatarJPEG = encodeJPEG(cgImage: croppedImg, quality: 0.78)
+                // 若出手阶段未采集到骨架比，在最干净的代表帧上补跑一次 Pose 提取体型比
+                if shooterSkeletonRatios.isEmpty {
+                    let cleanPoses = runPoseInference(cgImage: fullImg)
+                    if let matchedPose = bestMatchingPose(for: item.box, in: cleanPoses),
+                       let ratio = BodyProfile.extractSkeletonBuildRatio(from: matchedPose) {
+                        shooterSkeletonRatios.append(ratio)
+                    }
+                }
             }
             if let feat = runOSNetEmbedding(croppedImage: croppedImg) {
                 cropVectors.append(feat)
@@ -307,8 +415,75 @@ public final class ShooterGroupingService {
             needsReview: needsReview || finalEmbedding == nil,
             shotTimestamp: tShot,
             bestOverlap: bestOverlap,
-            avatarJPEG: avatarJPEG
+            avatarJPEG: avatarJPEG,
+            shooterStandingBoxes: shooterStandingBoxes,
+            shooterSkeletonRatios: shooterSkeletonRatios,
+            sceneHeightSamples: sceneHeightSamples
         )
+    }
+
+    // MARK: - 持球连续性与透视身高样本辅助
+
+    /// 统计在 `beforeIndex` 之前 `lookbackSeconds` 内，篮球持续靠近指定 trackId 身体的帧数
+    private func countPrePossessionFrames(
+        records: [FrameDetectionRecord],
+        beforeIndex: Int,
+        trackId: Int,
+        lookbackSeconds: TimeInterval
+    ) -> Int {
+        guard beforeIndex > 0 else { return 0 }
+        let targetTime = records[beforeIndex].timestamp
+        var count = 0
+        var idx = beforeIndex - 1
+        while idx >= 0 {
+            let rec = records[idx]
+            if targetTime - rec.timestamp > lookbackSeconds { break }
+            if let ball = rec.bestBall,
+               let person = rec.persons.first(where: { $0.trackId == trackId }) {
+                let expanded = person.box.insetBy(
+                    dx: -person.box.width * 0.35,
+                    dy: -person.box.height * 0.25
+                )
+                let ballPt = CGPoint(x: ball.midX, y: ball.midY)
+                if expanded.contains(ballPt) {
+                    count += 1
+                }
+            }
+            idx -= 1
+        }
+        return count
+    }
+
+    /// 从切片检测记录中抽样干净站立人物，用于拟合整场透视身高标尺
+    private func collectSceneHeightSamples(from records: [FrameDetectionRecord]) -> [PerspectiveHeightSample] {
+        var samples: [PerspectiveHeightSample] = []
+        for (idx, rec) in records.enumerated() where idx % 3 == 0 {
+            for person in rec.persons {
+                let box = person.box
+                guard box.minX > 0.02 && box.maxX < 0.98 && box.minY > 0.02 && box.maxY < 0.98 else { continue }
+                guard box.height >= 0.08 && box.height <= 0.85 else { continue }
+                let ar = Double(box.width / box.height)
+                guard ar >= 0.18 && ar <= 0.65 else { continue }
+                let others = rec.persons.filter { $0.trackId != person.trackId }.map(\.box)
+                let maxOverlap = others.map { SimpleIoUTracker.overlapRatio(subject: box, other: $0) }.max() ?? 0.0
+                guard maxOverlap < 0.12 else { continue }
+                samples.append(PerspectiveHeightSample(footY: Double(box.maxY), height: Double(box.height)))
+            }
+        }
+        return samples
+    }
+
+    private func bestMatchingPose(for box: CGRect, in poses: [PoseDetection]) -> PoseDetection? {
+        var bestPose: PoseDetection?
+        var bestIoU: CGFloat = 0.25
+        for pose in poses {
+            let iou = SimpleIoUTracker.iou(box, pose.box)
+            if iou > bestIoU {
+                bestIoU = iou
+                bestPose = pose
+            }
+        }
+        return bestPose
     }
 
     // MARK: - 视频顺序解码与检测

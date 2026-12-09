@@ -8,7 +8,7 @@
 import Foundation
 import CoreGraphics
 
-/// 进球人识别与分组配置（路线 1：V4 基线 + 待确认标记）
+/// 进球人识别与分组配置（路线 1：V4 基线 + 身高/体型辅助 + 待确认标记）
 public struct ShooterGroupingConfig: Sendable {
     /// OSNet 平均链接层次聚类余弦相似度阈值（默认 0.78）
     public var similarityThreshold: Float
@@ -22,16 +22,36 @@ public struct ShooterGroupingConfig: Sendable {
     /// 检测框置信度阈值
     public var detectionConfidence: Float
 
+    /// 相对身高差异容差（低于此比例不扣分，默认 0.06 即 6%）
+    public var heightTolerance: Float
+
+    /// 相对身高差异惩罚权重（默认 0.85）
+    public var heightPenaltyWeight: Float
+
+    /// 体型比例（骨架肩宽/躯干比或站立宽高比）差异容差（默认 0.12 即 12%）
+    public var buildTolerance: Float
+
+    /// 体型比例差异惩罚权重（默认 0.35）
+    public var buildPenaltyWeight: Float
+
     public init(
         similarityThreshold: Float = 0.78,
         frameStride: Int = 2,
         overlapReviewThreshold: Double = 0.15,
-        detectionConfidence: Float = 0.20
+        detectionConfidence: Float = 0.20,
+        heightTolerance: Float = 0.06,
+        heightPenaltyWeight: Float = 0.85,
+        buildTolerance: Float = 0.12,
+        buildPenaltyWeight: Float = 0.35
     ) {
         self.similarityThreshold = similarityThreshold
         self.frameStride = max(1, frameStride)
         self.overlapReviewThreshold = overlapReviewThreshold
         self.detectionConfidence = detectionConfidence
+        self.heightTolerance = max(0, heightTolerance)
+        self.heightPenaltyWeight = max(0, heightPenaltyWeight)
+        self.buildTolerance = max(0, buildTolerance)
+        self.buildPenaltyWeight = max(0, buildPenaltyWeight)
     }
 }
 
