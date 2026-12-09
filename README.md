@@ -344,6 +344,7 @@ docs/                       设计与配置文档
 - [发布与分发](DISTRIBUTION_GUIDE.md)
 - [编码规范](CODING_STANDARDS.md)
 - [UI 设计风格](docs/ui-design-style.md)
+- [进球检测与审核工作台参考](docs/进球检测与审核工作台参考.md)
 
 ## 当前状态
 
