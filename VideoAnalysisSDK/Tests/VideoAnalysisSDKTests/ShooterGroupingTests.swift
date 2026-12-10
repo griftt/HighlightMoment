@@ -266,4 +266,265 @@ final class ShooterGroupingTests: XCTestCase {
         XCTAssertEqual(assignments["c2"], "Player_B")
         XCTAssertEqual(assignments["c4"], "Player_B")
     }
+
+    // MARK: - 方案 1：抛物线轨迹拟合与反推出手点
+
+    /// 运球/传球离群点 + 真实空中抛物线混合时，RANSAC 应只拟合飞向篮筐的真实抛物线，并能准确回溯出手点。
+    func testBallTrajectoryModelFitsArcAndIgnoresDribbleOutliers() {
+        let tGoal = 5.0
+        let rim = CGPoint(x: 0.50, y: 0.16)
+        // 真实投篮抛物线：tau = t - 5.0，x(tau) = 0.50 + 0.30 * tau，y(tau) = 0.80 * tau^2 + 0.45 * tau + 0.16
+        // 在 t = 4.0 (tau = -1.0) 时，x = 0.20, y = 0.80 - 0.45 + 0.16 = 0.51
+        var samples: [BallSample] = [
+            // 早期运球离群点（不在抛物线上）
+            BallSample(timestamp: 3.1, position: CGPoint(x: 0.18, y: 0.78)),
+            BallSample(timestamp: 3.3, position: CGPoint(x: 0.19, y: 0.62)),
+            BallSample(timestamp: 3.5, position: CGPoint(x: 0.20, y: 0.80)),
+            BallSample(timestamp: 3.7, position: CGPoint(x: 0.21, y: 0.64))
+        ]
+        // 空中飞行段（t = 4.15 ... 4.90，故意省略 t = 4.0 出手瞬间模拟手部遮挡漏检）
+        for t in stride(from: 4.15, through: 4.90, by: 0.125) {
+            let tau = t - tGoal
+            let x = 0.50 + 0.30 * tau
+            let y = 0.80 * tau * tau + 0.45 * tau + 0.16
+            samples.append(BallSample(timestamp: t, position: CGPoint(x: x, y: y)))
+        }
+
+        let model = BallTrajectoryModel.fit(samples: samples, goalTimestamp: tGoal, rimAnchor: rim)
+        XCTAssertNotNil(model)
+        guard let model else { return }
+
+        XCTAssertEqual(model.halfG, 0.80, accuracy: 0.05)
+        XCTAssertGreaterThanOrEqual(model.inlierCount, 6)
+        // 反推漏检的出手点 t = 4.0 应精确落在 (0.20, 0.51) 附近
+        let launchPred = model.predict(at: 4.0)
+        XCTAssertEqual(launchPred.x, 0.20, accuracy: 0.025)
+        XCTAssertEqual(launchPred.y, 0.51, accuracy: 0.025)
+        XCTAssertTrue(model.isInLaunchBacktrackWindow(4.0))
+        XCTAssertTrue(model.isAfterLaunchPhase(4.65))
+
+        // 真正射手手腕在 t = 4.0 附近应得到高吻合分，而空中中后段防守人应为 0
+        let shooterBonus = model.launchAlignmentBonus(at: 4.0, wristPoint: CGPoint(x: 0.21, y: 0.50), personHeight: 0.30)
+        let lateDefenderBonus = model.launchAlignmentBonus(at: 4.65, wristPoint: model.predict(at: 4.65), personHeight: 0.30)
+        XCTAssertGreaterThan(shooterBonus, 0.6)
+        XCTAssertEqual(lateDefenderBonus, 0.0, accuracy: 0.001)
+    }
+
+    // MARK: - 方案 2：多帧投篮动作时序几何评分
+
+    private func makePoseSample(
+        t: TimeInterval,
+        box: CGRect,
+        nose: CGPoint,
+        shoulder: CGPoint,
+        elbow: CGPoint,
+        wrist: CGPoint
+    ) -> TrackedPoseSample {
+        var kpts = Array(repeating: (x: CGFloat(0), y: CGFloat(0), conf: Float(0)), count: 17)
+        kpts[0] = (nose.x, nose.y, 0.9)
+        // 右侧投篮臂：6=右肩, 8=右肘, 10=右腕；同时补左肩 5
+        kpts[5] = (shoulder.x - 0.03, shoulder.y, 0.9)
+        kpts[6] = (shoulder.x, shoulder.y, 0.9)
+        kpts[8] = (elbow.x, elbow.y, 0.9)
+        kpts[10] = (wrist.x, wrist.y, 0.9)
+        kpts[11] = (shoulder.x - 0.02, box.minY + box.height * 0.55, 0.9)
+        kpts[12] = (shoulder.x, box.minY + box.height * 0.55, 0.9)
+        return TrackedPoseSample(
+            timestamp: t,
+            box: box,
+            pose: PoseDetection(box: box, confidence: 0.9, keypoints: kpts)
+        )
+    }
+
+    /// 完整投篮动作（蓄力弯肘 -> 伸臂推射 + 手腕上冲 + 起跳 + 面向篮筐 + 压腕跟随）得分应显著高于静止背对篮筐举手的防守人。
+    func testShootingMotionAnalyzerScoresRealShotHigherThanBackFacingDefender() {
+        let rim = CGPoint(x: 0.70, y: 0.15)
+        let ballAtRelease = CGPoint(x: 0.30, y: 0.28)
+
+        // 真正射手（位于左侧 x≈0.25，面向右侧篮筐，t=4.20 出手）
+        let shooterSamples: [TrackedPoseSample] = [
+            // t=3.95：站立蓄力，肘弯曲约 85°
+            makePoseSample(
+                t: 3.95,
+                box: CGRect(x: 0.20, y: 0.42, width: 0.10, height: 0.32),
+                nose: CGPoint(x: 0.26, y: 0.45),
+                shoulder: CGPoint(x: 0.25, y: 0.50),
+                elbow: CGPoint(x: 0.28, y: 0.53),
+                wrist: CGPoint(x: 0.28, y: 0.46)
+            ),
+            // t=4.20：起跳出手（footY 从 0.74 抬升到 0.69），肘高抬且手臂伸展至 >150°，手腕上冲指向篮筐
+            makePoseSample(
+                t: 4.20,
+                box: CGRect(x: 0.20, y: 0.37, width: 0.10, height: 0.32),
+                nose: CGPoint(x: 0.265, y: 0.40),
+                shoulder: CGPoint(x: 0.25, y: 0.44),
+                elbow: CGPoint(x: 0.275, y: 0.37),
+                wrist: CGPoint(x: 0.295, y: 0.29)
+            ),
+            // t=4.35：压腕跟随滞留
+            makePoseSample(
+                t: 4.35,
+                box: CGRect(x: 0.20, y: 0.40, width: 0.10, height: 0.32),
+                nose: CGPoint(x: 0.265, y: 0.43),
+                shoulder: CGPoint(x: 0.25, y: 0.47),
+                elbow: CGPoint(x: 0.275, y: 0.40),
+                wrist: CGPoint(x: 0.295, y: 0.32)
+            )
+        ]
+
+        // 防守人（位于 x≈0.36，背对右侧篮筐面向左侧射手，手臂一直僵直举高，出手后才补防起跳）
+        let defenderSamples: [TrackedPoseSample] = [
+            makePoseSample(
+                t: 3.95,
+                box: CGRect(x: 0.32, y: 0.42, width: 0.10, height: 0.32),
+                nose: CGPoint(x: 0.34, y: 0.45),
+                shoulder: CGPoint(x: 0.37, y: 0.50),
+                elbow: CGPoint(x: 0.35, y: 0.42),
+                wrist: CGPoint(x: 0.33, y: 0.33)
+            ),
+            makePoseSample(
+                t: 4.20,
+                box: CGRect(x: 0.32, y: 0.42, width: 0.10, height: 0.32),
+                nose: CGPoint(x: 0.34, y: 0.45),
+                shoulder: CGPoint(x: 0.37, y: 0.50),
+                elbow: CGPoint(x: 0.35, y: 0.42),
+                wrist: CGPoint(x: 0.33, y: 0.33)
+            ),
+            // 滞后起跳补防
+            makePoseSample(
+                t: 4.45,
+                box: CGRect(x: 0.32, y: 0.36, width: 0.10, height: 0.32),
+                nose: CGPoint(x: 0.34, y: 0.39),
+                shoulder: CGPoint(x: 0.37, y: 0.44),
+                elbow: CGPoint(x: 0.35, y: 0.36),
+                wrist: CGPoint(x: 0.33, y: 0.27)
+            )
+        ]
+
+        let shooterScore = ShootingMotionAnalyzer.evaluate(
+            at: 4.20,
+            ballCenter: ballAtRelease,
+            samples: shooterSamples,
+            rimAnchor: rim,
+            baselineFootY: 0.74
+        )
+        let defenderScore = ShootingMotionAnalyzer.evaluate(
+            at: 4.20,
+            ballCenter: ballAtRelease,
+            samples: defenderSamples,
+            rimAnchor: rim,
+            baselineFootY: 0.74
+        )
+
+        XCTAssertGreaterThan(shooterScore.armExtensionScore, 0.35)
+        XCTAssertGreaterThan(shooterScore.wristImpulseScore, 0.25)
+        XCTAssertGreaterThan(shooterScore.jumpLiftScore, 0.15)
+        XCTAssertGreaterThan(shooterScore.facingRimScore, 0.15)
+        XCTAssertLessThan(defenderScore.facingRimScore, 0.0)
+        XCTAssertLessThan(defenderScore.jumpLiftScore, 0.0)
+        XCTAssertGreaterThan(shooterScore.total, defenderScore.total + 0.8)
+    }
+
+    /// 接球即投（prePossessionFrames == 0）时，抛物线起飞吻合度 + 投篮动作分仍能击败更晚发生的篮下空中防守干扰。
+    func testShooterFinderUsesTrajectoryAndMotionToBeatLateAirDefender() {
+        let events = [
+            ShooterEvent(
+                timestamp: 4.10,
+                score: 1.25,
+                trackId: 7,
+                raised: true,
+                ballRising: true,
+                ballApproachingRim: true,
+                prePossessionFrames: 0,
+                shootingActionScore: 1.05,
+                trajectoryBonus: 0.85,
+                isAfterTrajectoryLaunch: false
+            ),
+            ShooterEvent(
+                timestamp: 4.65,
+                score: 1.45,
+                trackId: 9,
+                raised: true,
+                ballRising: true,
+                ballApproachingRim: true,
+                prePossessionFrames: 0,
+                shootingActionScore: -0.10,
+                trajectoryBonus: 0.0,
+                isAfterTrajectoryLaunch: true
+            )
+        ]
+
+        let selection = ShooterFinder.selectShooter(events: events, goalTimestamp: 5.0)
+        XCTAssertEqual(selection?.trackId, 7)
+        XCTAssertEqual(selection?.shotTimestamp ?? 0, 4.10, accuracy: 0.001)
+    }
+
+    // MARK: - 方案 3：端侧轻量骨架时序动作分类器特征提取与概率融合
+
+    func testShootingActionFeatureExtractorProducesNormalized12x40Tensor() {
+        let rim = CGPoint(x: 0.70, y: 0.15)
+        let box = CGRect(x: 0.20, y: 0.37, width: 0.10, height: 0.32)
+        let sample = makePoseSample(
+            t: 4.20,
+            box: box,
+            nose: CGPoint(x: 0.26, y: 0.40),
+            shoulder: CGPoint(x: 0.25, y: 0.44),
+            elbow: CGPoint(x: 0.275, y: 0.37),
+            wrist: CGPoint(x: 0.295, y: 0.29)
+        )
+        let ball = BallSample(timestamp: 4.20, position: CGPoint(x: 0.30, y: 0.28))
+
+        let features = ShootingActionFeatureExtractor.extract(
+            at: 4.20,
+            samples: [sample],
+            ballSamples: [ball],
+            rimAnchor: rim,
+            baselineFootY: 0.74
+        )
+
+        XCTAssertEqual(
+            features.count,
+            ShootingActionFeatureExtractor.sequenceLength * ShootingActionFeatureExtractor.featureDim
+        )
+        // t=4.20 位于 [3.65, 4.45] 中的第 7~8 帧，球可见标志应为 1.0，起跳抬升量 > 0，且篮筐方向 x > 0
+        let frameIdx = 7
+        let base = frameIdx * ShootingActionFeatureExtractor.featureDim
+        XCTAssertEqual(features[base + 36], 1.0, accuracy: 0.001)
+        XCTAssertGreaterThan(features[base + 37], 0.5) // 篮筐在右侧 -> dir_rim_x > 0
+        XCTAssertGreaterThan(features[base + 39], 0.1) // footY 0.69 < baseline 0.74 -> lift > 0
+    }
+
+    func testShooterFinderFusesActionClassifierProbability() {
+        let events = [
+            // 候选 1：外观/几何分数略低，但动作分类器高度确认在投篮 (0.94)
+            ShooterEvent(
+                timestamp: 4.30,
+                score: 1.15,
+                trackId: 11,
+                raised: true,
+                ballRising: true,
+                ballApproachingRim: true,
+                prePossessionFrames: 1,
+                shootingActionScore: 0.30,
+                trajectoryBonus: 0.40,
+                shootingActionProbability: 0.94
+            ),
+            // 候选 2：单帧分数略高，但动作分类器判定不是投篮动作 (0.08)
+            ShooterEvent(
+                timestamp: 4.32,
+                score: 1.30,
+                trackId: 22,
+                raised: true,
+                ballRising: true,
+                ballApproachingRim: true,
+                prePossessionFrames: 1,
+                shootingActionScore: 0.30,
+                trajectoryBonus: 0.40,
+                shootingActionProbability: 0.08
+            )
+        ]
+
+        let selection = ShooterFinder.selectShooter(events: events, goalTimestamp: 5.0)
+        XCTAssertEqual(selection?.trackId, 11)
+    }
 }

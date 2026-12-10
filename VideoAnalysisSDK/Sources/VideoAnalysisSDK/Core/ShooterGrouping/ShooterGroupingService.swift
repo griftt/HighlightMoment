@@ -31,6 +31,8 @@ public final class ShooterGroupingService {
     private let detectorService: CoreMLInferenceService
     private let poseModel: MLModel
     private let reidModel: MLModel
+    /// 可选：端侧轻量骨架时序动作分类器（shooting_action.mlpackage / .mlmodelc）
+    private let actionModel: MLModel?
     private let config: ShooterGroupingConfig
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
@@ -38,6 +40,7 @@ public final class ShooterGroupingService {
         detectorModelURL: URL,
         poseModelURL: URL,
         reidModelURL: URL,
+        actionModelURL: URL? = nil,
         config: ShooterGroupingConfig = ShooterGroupingConfig()
     ) throws {
         self.config = config
@@ -56,6 +59,11 @@ public final class ShooterGroupingService {
         self.detectorService = CoreMLInferenceService(model: detMLModel, config: detConfig)
         self.poseModel = try Self.loadMLModel(at: poseModelURL, configuration: mlConfig)
         self.reidModel = try Self.loadMLModel(at: reidModelURL, configuration: mlConfig)
+        if let actionModelURL {
+            self.actionModel = try? Self.loadMLModel(at: actionModelURL, configuration: mlConfig)
+        } else {
+            self.actionModel = nil
+        }
     }
 
     private static func loadMLModel(at url: URL, configuration: MLModelConfiguration) throws -> MLModel {
@@ -236,6 +244,17 @@ public final class ShooterGroupingService {
             }
         }
 
+        // 3.5 方案 1：拟合进球前空中篮球 2D 抛物线，用于反推出手点、补全出手瞬间漏检、排除空中中后段干扰
+        let ballSamples: [BallSample] = records.compactMap { rec in
+            guard let ball = rec.bestBall else { return nil }
+            return BallSample(timestamp: rec.timestamp, position: CGPoint(x: ball.midX, y: ball.midY))
+        }
+        let trajectory = BallTrajectoryModel.fit(
+            samples: ballSamples,
+            goalTimestamp: tGoal,
+            rimAnchor: rimAnchor
+        )
+
         // 4. 在 [t_goal - 2.6s, t_goal - 0.15s] 窗口内倒推，按需抽帧跑 Pose 锁定真正举手射手
         let winStart = max(0.3, tGoal - 2.6)
         // 放宽窗口末端，避免上篮/快速出手的释放点被切掉
@@ -243,7 +262,12 @@ public final class ShooterGroupingService {
         let candidateIndices = records.indices
             .filter { idx in
                 let rec = records[idx]
-                return rec.timestamp >= winStart && rec.timestamp <= winEnd && rec.bestBall != nil && !rec.persons.isEmpty
+                guard rec.timestamp >= winStart && rec.timestamp <= winEnd && !rec.persons.isEmpty else {
+                    return false
+                }
+                if rec.bestBall != nil { return true }
+                // 若出手瞬间球被手遮挡漏检，借助抛物线起飞回溯窗口仍纳入扫描
+                return trajectory?.isInLaunchBacktrackWindow(rec.timestamp) ?? false
             }
             .reversed()
 
@@ -252,14 +276,49 @@ public final class ShooterGroupingService {
         generator.requestedTimeToleranceBefore = CMTime(seconds: 0.04, preferredTimescale: 600)
         generator.requestedTimeToleranceAfter = CMTime(seconds: 0.04, preferredTimescale: 600)
 
-        var shotEvents: [ShooterEvent] = []
+        struct RawCandidateEvent {
+            let timestamp: TimeInterval
+            let score: Double
+            let trackId: Int
+            let raised: Bool
+            let ballRising: Bool
+            let ballApproachingRim: Bool
+            let prePossessionFrames: Int
+            let ballCenter: CGPoint
+            let wristPoint: CGPoint
+            let personHeight: CGFloat
+        }
+
+        var rawEvents: [RawCandidateEvent] = []
         var firstReleaseTime: TimeInterval?
         var skeletonRatiosByTrack: [Int: [Double]] = [:]
+        var posesByTrack: [Int: [TrackedPoseSample]] = [:]
 
         for recIdx in candidateIndices {
             let rec = records[recIdx]
-            guard let ballBox = rec.bestBall else { continue }
-            let ballCenter = CGPoint(x: ballBox.midX, y: ballBox.midY)
+            let ballCenter: CGPoint
+            let effectiveBallRising: Bool
+            let effectiveBallApproachingRim: Bool
+
+            if let ballBox = rec.bestBall {
+                ballCenter = CGPoint(x: ballBox.midX, y: ballBox.midY)
+                effectiveBallRising = rec.ballRising
+                effectiveBallApproachingRim = rec.ballApproachingRim
+            } else if let traj = trajectory, traj.isInLaunchBacktrackWindow(rec.timestamp) {
+                let predicted = traj.predict(at: rec.timestamp)
+                guard predicted.x >= 0.0 && predicted.x <= 1.0 && predicted.y >= 0.14 && predicted.y <= 0.98 else {
+                    continue
+                }
+                ballCenter = predicted
+                // 由抛物线导数 dy/dt = 2*halfG*tau + vy 判断是否处于上升段
+                let tau = rec.timestamp - traj.referenceTime
+                let dydt = 2.0 * traj.halfG * tau + traj.vy
+                effectiveBallRising = dydt < -0.05
+                effectiveBallApproachingRim = true
+            } else {
+                continue
+            }
+
             if ballCenter.y < 0.14 { continue }
 
             guard let cgImage = extractCGImage(generator: generator, at: rec.timestamp) else { continue }
@@ -268,20 +327,26 @@ public final class ShooterGroupingService {
                 ballCenter: ballCenter,
                 trackedPersons: rec.persons,
                 poses: poses,
-                ballRising: rec.ballRising
+                ballRising: effectiveBallRising
             )
-            guard let top = matches.first else { continue }
 
-            // 缓存本帧匹配到的人物骨架体型比，避免后续重复推理
+            // 缓存本帧匹配到的人物骨架（供体型比 & 方案 2 多帧投篮动作评分复用，零额外推理）
             for person in rec.persons {
-                if let matchedPose = bestMatchingPose(for: person.box, in: poses),
-                   let ratio = BodyProfile.extractSkeletonBuildRatio(from: matchedPose) {
-                    skeletonRatiosByTrack[person.trackId, default: []].append(ratio)
+                if let matchedPose = bestMatchingPose(for: person.box, in: poses) {
+                    posesByTrack[person.trackId, default: []].append(
+                        TrackedPoseSample(timestamp: rec.timestamp, box: person.box, pose: matchedPose)
+                    )
+                    if let ratio = BodyProfile.extractSkeletonBuildRatio(from: matchedPose) {
+                        skeletonRatiosByTrack[person.trackId, default: []].append(ratio)
+                    }
                 }
             }
 
+            guard let top = matches.first else { continue }
+
             // 同帧保留前 2 名分数接近的候选（避免扑防防守人手腕略近一点就把真正射手直接丢掉）
             let frameCandidates = matches.prefix(2).filter { top.score - $0.score <= 0.45 }
+            let isAfterLaunch = trajectory?.isAfterLaunchPhase(rec.timestamp) ?? false
             for cand in frameCandidates {
                 let prePossession = countPrePossessionFrames(
                     records: records,
@@ -289,19 +354,23 @@ public final class ShooterGroupingService {
                     trackId: cand.trackId,
                     lookbackSeconds: 0.45
                 )
-                let ev = ShooterEvent(
-                    timestamp: rec.timestamp,
-                    score: cand.score,
-                    trackId: cand.trackId,
-                    raised: cand.raised,
-                    ballRising: rec.ballRising,
-                    ballApproachingRim: rec.ballApproachingRim,
-                    prePossessionFrames: prePossession
+                rawEvents.append(
+                    RawCandidateEvent(
+                        timestamp: rec.timestamp,
+                        score: cand.score,
+                        trackId: cand.trackId,
+                        raised: cand.raised,
+                        ballRising: effectiveBallRising,
+                        ballApproachingRim: effectiveBallApproachingRim,
+                        prePossessionFrames: prePossession,
+                        ballCenter: ballCenter,
+                        wristPoint: cand.wristPoint,
+                        personHeight: cand.box.height
+                    )
                 )
-                shotEvents.append(ev)
 
-                // 只有出现明确出手（举手 + 球上升 + 朝筐）时才启动早停倒计时，防止篮下防守人干扰截断三分射手
-                if ShooterFinder.isRelease(ev) && firstReleaseTime == nil {
+                // 只有出现明确出手（举手 + 球上升 + 朝筐）且非空中中后段干扰时才启动早停倒计时
+                if cand.raised && effectiveBallRising && effectiveBallApproachingRim && !isAfterLaunch && firstReleaseTime == nil {
                     firstReleaseTime = rec.timestamp
                 }
             }
@@ -309,6 +378,63 @@ public final class ShooterGroupingService {
             if let frt = firstReleaseTime, (frt - rec.timestamp) > 0.85 {
                 break
             }
+        }
+
+        // 4.5 方案 2：为每条候选事件补全多帧投篮动作时序评分 + 抛物线起飞段吻合度
+        var baselineFootYByTrack: [Int: CGFloat] = [:]
+        var footYsByTrack: [Int: [CGFloat]] = [:]
+        for rec in records {
+            for person in rec.persons {
+                footYsByTrack[person.trackId, default: []].append(person.box.maxY)
+            }
+        }
+        for (tid, ys) in footYsByTrack where ys.count >= 3 {
+            let sorted = ys.sorted()
+            baselineFootYByTrack[tid] = sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * 0.80))]
+        }
+
+        let shotEvents: [ShooterEvent] = rawEvents.map { ev in
+            let trackPoses = posesByTrack[ev.trackId] ?? []
+            let motion = ShootingMotionAnalyzer.evaluate(
+                at: ev.timestamp,
+                ballCenter: ev.ballCenter,
+                samples: trackPoses,
+                rimAnchor: rimAnchor,
+                baselineFootY: baselineFootYByTrack[ev.trackId]
+            )
+            let trajBonus = trajectory?.launchAlignmentBonus(
+                at: ev.timestamp,
+                wristPoint: ev.wristPoint,
+                personHeight: ev.personHeight
+            ) ?? 0.0
+            let isAfterLaunch = trajectory?.isAfterLaunchPhase(ev.timestamp) ?? false
+            let actionProb: Double?
+            if actionModel != nil {
+                let features = ShootingActionFeatureExtractor.extract(
+                    at: ev.timestamp,
+                    samples: trackPoses,
+                    ballSamples: ballSamples,
+                    trajectory: trajectory,
+                    rimAnchor: rimAnchor,
+                    baselineFootY: baselineFootYByTrack[ev.trackId]
+                )
+                actionProb = runShootingActionClassifier(features: features)
+            } else {
+                actionProb = nil
+            }
+            return ShooterEvent(
+                timestamp: ev.timestamp,
+                score: ev.score,
+                trackId: ev.trackId,
+                raised: ev.raised,
+                ballRising: ev.ballRising,
+                ballApproachingRim: ev.ballApproachingRim,
+                prePossessionFrames: ev.prePossessionFrames,
+                shootingActionScore: motion.total,
+                trajectoryBonus: trajBonus,
+                isAfterTrajectoryLaunch: isAfterLaunch,
+                shootingActionProbability: actionProb
+            )
         }
 
         guard let selection = ShooterFinder.selectShooter(events: shotEvents, goalTimestamp: tGoal) else {
@@ -667,6 +793,40 @@ public final class ShooterGroupingService {
             }
         }
         return kept
+    }
+
+    // MARK: - 方案 3：端侧轻量骨架时序动作分类器推理（[1, 12, 40] -> P(shooting)）
+
+    private func runShootingActionClassifier(features: [Float]) -> Double? {
+        guard let actionModel else { return nil }
+        let seqLen = ShootingActionFeatureExtractor.sequenceLength
+        let featDim = ShootingActionFeatureExtractor.featureDim
+        guard features.count == seqLen * featDim else { return nil }
+
+        guard let inputArray = try? MLMultiArray(
+            shape: [1, NSNumber(value: seqLen), NSNumber(value: featDim)],
+            dataType: .float32
+        ) else { return nil }
+        let ptr = inputArray.dataPointer.assumingMemoryBound(to: Float.self)
+        for i in 0..<features.count {
+            ptr[i] = features[i]
+        }
+
+        let inputName = actionModel.modelDescription.inputDescriptionsByName.keys.first ?? "pose_sequence"
+        guard let provider = try? MLDictionaryFeatureProvider(dictionary: [inputName: MLFeatureValue(multiArray: inputArray)]),
+              let output = try? actionModel.prediction(from: provider) else {
+            return nil
+        }
+
+        let outName = output.featureNames.contains("shooting_prob")
+            ? "shooting_prob"
+            : (output.featureNames.first ?? "shooting_prob")
+        guard let val = output.featureValue(for: outName) else { return nil }
+        if let arr = val.multiArrayValue, arr.count > 0 {
+            let prob = arr[0].doubleValue
+            return prob.isFinite ? max(0.0, min(1.0, prob)) : nil
+        }
+        return nil
     }
 
     // MARK: - OSNet CoreML 特征提取（含水平翻转 TTA）

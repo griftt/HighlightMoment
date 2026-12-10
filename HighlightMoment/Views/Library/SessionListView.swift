@@ -49,7 +49,7 @@ struct SessionListView: View {
                         Button("library_empty_action".localized) {
                             NotificationCenter.default.post(name: .switchAppTab, object: "dashboard")
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.desktopHover)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.orange)
                     }
@@ -73,7 +73,7 @@ struct SessionListView: View {
                                    : "library_view_all_sessions".localized(rest.count)) {
                                 showAllSessions.toggle()
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.desktopHover)
                             .font(.caption)
                             .foregroundStyle(.orange)
                         }
@@ -342,7 +342,7 @@ struct SessionHeroCard: View {
                             .stroke(Color.white.opacity(0.18), lineWidth: 1)
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.desktopHover)
 
             Button(action: onOpen) {
                 HStack(spacing: 7) {
@@ -363,7 +363,7 @@ struct SessionHeroCard: View {
                         .stroke(Color.orange.opacity(0.45), lineWidth: 1)
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.desktopHover)
         }
     }
 
@@ -477,7 +477,7 @@ struct SessionPosterCard: View {
                     .stroke(Color.white.opacity(0.08), lineWidth: 1)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.desktopHover)
         .contextMenu {
             Button {
                 onRegroup(session)

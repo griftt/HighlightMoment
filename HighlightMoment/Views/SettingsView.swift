@@ -158,7 +158,7 @@ struct SettingsView: View {
                                     settings.customOutputDirectory = ""
                                     ClipManager.shared.reloadClips()
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.desktopHover)
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                             }
@@ -173,7 +173,7 @@ struct SettingsView: View {
                                     ClipManager.shared.reloadClips()
                                 }
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.desktopHover)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(.white)
                             .padding(.horizontal, 10)
@@ -365,7 +365,7 @@ struct SettingsView: View {
                                 .stroke(Color.white.opacity(0.14), lineWidth: 1)
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.desktopHover)
                 }
                 .padding(18)
                 .background(Color.white.opacity(0.03))

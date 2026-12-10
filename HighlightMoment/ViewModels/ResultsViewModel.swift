@@ -308,6 +308,8 @@ final class ResultsViewModel: ObservableObject {
             return
         }
 
+        let actionModelURL = resolveBundledModelURL(name: "shooting_action")
+
         isGroupingPlayers = true
         groupingTargetSession = session
         groupingErrorMessage = nil
@@ -332,6 +334,7 @@ final class ResultsViewModel: ObservableObject {
                     detectorModelURL: detectorURL,
                     poseModelURL: poseURL,
                     reidModelURL: reidURL,
+                    actionModelURL: actionModelURL,
                     config: ShooterGroupingConfig(
                         similarityThreshold: 0.78,
                         frameStride: 2,

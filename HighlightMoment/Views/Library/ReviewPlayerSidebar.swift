@@ -23,10 +23,16 @@ struct ReviewPlayerSidebar: View {
     let onDelete: (ResultsViewModel.PlayerStat) -> Void
 
     @State private var hoveredGroupId: String?
+    @State private var hoveredRowGroupId: String?
+    @State private var showMergePopover = false
 
     var body: some View {
         VStack(spacing: 6) {
             header
+
+            if let selectedStat = stats.first(where: { $0.groupId == selectedGroupId }), stats.count >= 2 {
+                selectedPlayerActionBar(for: selectedStat)
+            }
 
             if stats.isEmpty {
                 emptyHint
@@ -35,9 +41,9 @@ struct ReviewPlayerSidebar: View {
             ForEach(stats) { stat in
                 playerRow(stat)
             }
-
-            addPlayerButton
-            tipsButton
+        }
+        .onChange(of: selectedGroupId) { _, _ in
+            showMergePopover = false
         }
     }
 
@@ -50,6 +56,92 @@ struct ReviewPlayerSidebar: View {
         }
     }
 
+    private func selectedPlayerActionBar(for stat: ResultsViewModel.PlayerStat) -> some View {
+        HStack(spacing: 6) {
+            Text(stat.displayName)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.88))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button {
+                hoveredGroupId = nil
+                showMergePopover.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "arrow.triangle.merge")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text("library_merge_player_into".localized)
+                        .font(.system(size: 11, weight: .medium))
+                    InlineKeyCap(text: "M", tone: .accent)
+                }
+                .foregroundStyle(Color.brandOrange)
+                .padding(.horizontal, 7)
+                .frame(height: 22)
+                .background(Color.brandOrange.opacity(0.12))
+                .cornerRadius(5)
+            }
+            .buttonStyle(.desktopHover)
+            .help("library_tips_merge".localized + " (M)")
+            .popover(isPresented: $showMergePopover, arrowEdge: .leading) {
+                mergeTargetPopover(source: stat)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(Color.white.opacity(0.05))
+        .cornerRadius(7)
+    }
+
+    private func mergeTargetPopover(source: ResultsViewModel.PlayerStat) -> some View {
+        let targets = stats.filter { $0.groupId != source.groupId }
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("将 \(source.displayName) 合并到")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(spacing: 4) {
+                    ForEach(targets) { target in
+                        Button {
+                            showMergePopover = false
+                            onMerge(source, target)
+                        } label: {
+                            HStack(spacing: 8) {
+                                if let slot = target.slot {
+                                    InlineKeyCap(text: "\(slot)", tone: .accent)
+                                } else {
+                                    Text("·")
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 16)
+                                }
+                                PlayerAvatarView(path: target.avatarPath, fallback: target.displayName, side: 24)
+                                Text(target.displayName)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text("\(target.count)")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(Color.white.opacity(0.05))
+                            .cornerRadius(6)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.desktopHover)
+                    }
+                }
+            }
+            .frame(maxHeight: 280)
+        }
+        .padding(10)
+        .frame(width: 220)
+    }
+
     private var emptyHint: some View {
         Text("library_no_players_hint".localized)
             .font(.system(size: 11))
@@ -60,7 +152,12 @@ struct ReviewPlayerSidebar: View {
 
     private var addPlayerButton: some View {
         Button(action: onAdd) {
-            Label("library_add_player".localized, systemImage: "plus.circle")
+            HStack(spacing: 6) {
+                Label("library_add_player".localized, systemImage: "plus.circle")
+                Spacer()
+                InlineKeyCap(text: "N")
+            }
+            .contentShape(Rectangle())
         }
         .disabled(!canAdd)
     }
@@ -71,21 +168,21 @@ struct ReviewPlayerSidebar: View {
                 Image(systemName: "keyboard")
                 Text("library_tips_title".localized)
                 Spacer()
-                Text("1–9")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.orange)
+                InlineKeyCap(text: "1–9", tone: .accent)
+                InlineKeyCap(text: "?")
             }
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.desktopHover)
         .help("library_tips_title".localized)
     }
 
     @ViewBuilder
     private func playerRow(_ stat: ResultsViewModel.PlayerStat) -> some View {
         let isSelected = stat.groupId == selectedGroupId
+        let isRowHovered = hoveredRowGroupId == stat.groupId
         HStack(spacing: 8) {
             slotLabel(stat: stat, isSelected: isSelected)
             avatar(stat: stat, isSelected: isSelected)
@@ -98,10 +195,28 @@ struct ReviewPlayerSidebar: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(rowBackground(isSelected: isSelected))
-        .overlay(rowBorder(isSelected: isSelected))
+        .background(rowBackground(isSelected: isSelected, isHovered: isRowHovered))
+        .overlay(rowBorder(isSelected: isSelected, isHovered: isRowHovered))
         .overlay(alignment: .leading) { selectionBar(isSelected: isSelected) }
         .contentShape(Rectangle())
+        .animation(.easeOut(duration: 0.12), value: isRowHovered)
+        .onHover { hovering in
+            if hovering {
+                if hoveredRowGroupId != stat.groupId {
+                    if hoveredRowGroupId == nil { NSCursor.pointingHand.push() }
+                    hoveredRowGroupId = stat.groupId
+                }
+            } else if hoveredRowGroupId == stat.groupId {
+                hoveredRowGroupId = nil
+                NSCursor.pop()
+            }
+        }
+        .onDisappear {
+            if hoveredRowGroupId == stat.groupId {
+                hoveredRowGroupId = nil
+                NSCursor.pop()
+            }
+        }
         .onTapGesture { onSelect(isSelected ? nil : stat.groupId) }
         .help(stat.slot.map { "library_player_row_help".localized($0, stat.displayName) } ?? "")
         .contextMenu { contextMenu(for: stat) }
@@ -122,6 +237,10 @@ struct ReviewPlayerSidebar: View {
                 )
             )
             .onHover { hovering in
+                guard !showMergePopover else {
+                    hoveredGroupId = nil
+                    return
+                }
                 if hovering {
                     hoveredGroupId = stat.groupId
                 } else if hoveredGroupId == stat.groupId {
@@ -138,7 +257,7 @@ struct ReviewPlayerSidebar: View {
 
     private func avatarPreviewBinding(for groupId: String, hasAvatar: Bool) -> Binding<Bool> {
         Binding(
-            get: { hasAvatar && hoveredGroupId == groupId },
+            get: { !showMergePopover && hasAvatar && hoveredGroupId == groupId },
             set: { presented in
                 if !presented, hoveredGroupId == groupId {
                     hoveredGroupId = nil
@@ -171,14 +290,23 @@ struct ReviewPlayerSidebar: View {
             .fontWeight(isSelected ? .semibold : .regular)
     }
 
-    private func rowBackground(isSelected: Bool) -> some View {
+    private func rowBackground(isSelected: Bool, isHovered: Bool) -> some View {
         RoundedRectangle(cornerRadius: 7)
-            .fill(isSelected ? Color.brandOrange.opacity(0.16) : Color.clear)
+            .fill(
+                isSelected
+                    ? Color.brandOrange.opacity(isHovered ? 0.22 : 0.16)
+                    : (isHovered ? Color.white.opacity(0.06) : Color.clear)
+            )
     }
 
-    private func rowBorder(isSelected: Bool) -> some View {
+    private func rowBorder(isSelected: Bool, isHovered: Bool) -> some View {
         RoundedRectangle(cornerRadius: 7)
-            .stroke(isSelected ? Color.brandOrange.opacity(0.65) : Color.clear, lineWidth: 1)
+            .stroke(
+                isSelected
+                    ? Color.brandOrange.opacity(0.65)
+                    : (isHovered ? Color.white.opacity(0.12) : Color.clear),
+                lineWidth: 1
+            )
     }
 
     @ViewBuilder

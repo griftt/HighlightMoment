@@ -1774,57 +1774,25 @@ class ClipManager: ObservableObject {
     func applyPlayerGroupingResults(_ items: [ShooterGroupingItemResult], replaceManual: Bool = false) {
         try? FileManager.default.createDirectory(at: playerAvatarsDirectory, withIntermediateDirectories: true)
         let byClipId = Dictionary(uniqueKeysWithValues: items.map { ($0.clipId, $0) })
-
-        // 重新识别前按场次、片段重叠率计算旧组槽位/展示名的继承关系。
-        // 自动组 ID（如 Player_1）会在各场次重复，必须按场次隔离，避免跨场次串名/串槽位。
         let clipByPath = Dictionary(uniqueKeysWithValues: clips.map { ($0.videoURL.path, $0) })
         let sessions = Set(items.compactMap { clipByPath[$0.clipId]?.sessionName })
-        var inheritedBySession: [String: [String: String]] = [:]
-        var oldNamesBySession: [String: [String: String]] = [:]
-        for session in sessions {
-            let sessionClips = clips.filter { $0.sessionName == session }
-            let eligibleSessionClips = sessionClips.filter {
-                $0.playerGroupId != nil && PlayerGroupingPolicy.shouldApply(
-                    source: $0.playerAssignmentSource,
-                    replaceManual: replaceManual
-                )
-            }
-            let oldGroups = Dictionary(grouping: eligibleSessionClips) {
-                $0.playerGroupId!
-            }.mapValues { Set($0.map(\.id)) }
-            let oldGroupNames: [String: String] = oldGroups.keys.reduce(into: [:]) { result, groupId in
-                if let name = sessionClips.first(where: { $0.playerGroupId == groupId })?.displayPlayerName {
-                    result[groupId] = name
-                }
-            }
-            // 只统计真正会被写入的片段（过滤掉保留的人工指派），否则重叠率会被稀释、槽位会被虚占
-            let newGroups = Dictionary(grouping: items.compactMap { item -> (String, UUID)? in
-                guard let clip = clipByPath[item.clipId],
-                      clip.sessionName == session,
-                      let groupId = item.groupId,
-                      PlayerGroupingPolicy.shouldApply(
-                        source: clip.playerAssignmentSource,
-                        replaceManual: replaceManual
-                      ) else { return nil }
-                return (groupId, clip.id)
-            }, by: { $0.0 }).mapValues { Set($0.map(\.1)) }
-            inheritedBySession[session] = SlotInheritance.matches(old: oldGroups, new: newGroups)
-            oldNamesBySession[session] = oldGroupNames
-        }
 
         var updated = clips
         var changed = false
         var updates: [(url: URL, entry: ClipMetadataEntry)] = []
         for idx in updated.indices {
             let clip = updated[idx]
-            guard let res = byClipId[clip.videoURL.path] else { continue }
+            guard sessions.contains(clip.sessionName) else { continue }
             guard PlayerGroupingPolicy.shouldApply(
                 source: clip.playerAssignmentSource,
                 replaceManual: replaceManual
             ) else { continue }
 
-            var avatarPath = clip.playerAvatarPath
-            if let jpeg = res.avatarJPEGData {
+            let res = byClipId[clip.videoURL.path]
+
+            // 每次识别彻底抛弃旧头像与旧分组名，避免旧数据残留或撞名
+            var avatarPath: String?
+            if let jpeg = res?.avatarJPEGData {
                 let safeName = clip.videoURL.deletingPathExtension().lastPathComponent + "_" + clip.id.uuidString.prefix(8) + ".jpg"
                 let dst = playerAvatarsDirectory.appendingPathComponent(safeName)
                 if (try? jpeg.write(to: dst, options: .atomic)) != nil {
@@ -1832,19 +1800,14 @@ class ClipManager: ObservableObject {
                 }
             }
 
-            let newGroupId = res.groupId
-            var newGroupName: String? = newGroupId
-            let inherited = inheritedBySession[clip.sessionName] ?? [:]
-            let sessionOldNames = oldNamesBySession[clip.sessionName] ?? [:]
-            if let newGroupId,
-               let inheritedOldId = inherited[newGroupId],
-               let inheritedName = sessionOldNames[inheritedOldId] {
-                newGroupName = inheritedName
-            }
+            let newGroupId = res?.groupId
+            let newGroupName = newGroupId
+            let newNeedsReview = res?.needsReview ?? true
+
             updated[idx] = clip.withPlayerInfo(
                 groupId: newGroupId,
                 groupName: newGroupName,
-                needsReview: res.needsReview,
+                needsReview: newNeedsReview,
                 avatarPath: avatarPath,
                 source: .auto
             )
@@ -1859,7 +1822,7 @@ class ClipManager: ObservableObject {
             )
             entry.playerGroupId = newGroupId
             entry.playerGroupName = newGroupName
-            entry.playerNeedsReview = res.needsReview
+            entry.playerNeedsReview = newNeedsReview
             entry.playerAvatarPath = avatarPath
             entry.playerAssignmentSource = .auto
             updates.append((clip.videoURL, entry))
@@ -1870,54 +1833,39 @@ class ClipManager: ObservableObject {
             clips = updated
         }
 
-        // 应用完成后按场次为新 groupId 分配槽位；被保留的人工指派不参与分配
+        // 彻底重置旧分组槽位，按本轮新分组重新顺序分配 1...N 槽位
         for session in sessions {
             var meta = groupingMeta(for: session)
-            let inherited = inheritedBySession[session] ?? [:]
-            let previousSlots = meta.slots
-            let sessionGroupIds = Set(items.compactMap { item -> String? in
-                guard let clip = clipByPath[item.clipId],
-                      clip.sessionName == session,
-                      let gid = item.groupId,
-                      PlayerGroupingPolicy.shouldApply(
-                        source: clip.playerAssignmentSource,
-                        replaceManual: replaceManual
-                      ) else { return nil }
-                return gid
-            })
-            // 先算好全部槽位再一次性应用，排序保证新建槽位号的确定性
-            var assignedSlots: [String: Int] = [:]
-            for gid in sessionGroupIds.sorted() {
-                if let old = inherited[gid], let slot = previousSlots[old] {
-                    assignedSlots[gid] = slot
-                } else if let existing = previousSlots[gid] {
-                    assignedSlots[gid] = existing
-                } else if let allocated = meta.allocateSlot(for: gid) {
-                    assignedSlots[gid] = allocated
-                }
-            }
-            for (gid, slot) in assignedSlots.sorted(by: { $0.key < $1.key }) {
-                meta.slots[gid] = slot
-                meta.nextSlot = max(meta.nextSlot, slot + 1)
-            }
-            // 旧键仍是本轮活跃组时不删除，避免同一轮内被再次使用
-            for (gid, old) in inherited.sorted(by: { $0.key < $1.key })
-            where old != gid && !sessionGroupIds.contains(old) {
-                guard assignedSlots[gid] != nil else { continue }
-                meta.slots.removeValue(forKey: old)
-            }
-            // 兜底清理本轮没有匹配上、也不再活跃的自动组槽位
-            let preserved = Set(
+            let sessionGroupIds = Set(
                 clips.filter {
                     $0.sessionName == session &&
-                    !PlayerGroupingPolicy.shouldApply(
-                        source: $0.playerAssignmentSource,
-                        replaceManual: replaceManual
-                    )
+                    $0.playerAssignmentSource == .auto
                 }.compactMap(\.playerGroupId)
             )
-            let active = sessionGroupIds.union(preserved).union(meta.manualGroups.map(\.groupId))
-            meta.pruneSlots(keeping: active)
+            if replaceManual {
+                meta.slots = [:]
+                meta.nextSlot = 1
+                meta.manualGroups = []
+            } else {
+                let preserved = Set(
+                    clips.filter {
+                        $0.sessionName == session &&
+                        !PlayerGroupingPolicy.shouldApply(
+                            source: $0.playerAssignmentSource,
+                            replaceManual: false
+                        )
+                    }.compactMap(\.playerGroupId)
+                )
+                let kept = preserved.union(meta.manualGroups.map(\.groupId))
+                meta.pruneSlots(keeping: kept)
+                meta.nextSlot = (meta.slots.values.max() ?? 0) + 1
+            }
+
+            for gid in sessionGroupIds.sorted() {
+                if meta.slots[gid] == nil {
+                    _ = meta.allocateSlot(for: gid)
+                }
+            }
             meta.lastGroupedAt = Date()
             saveGroupingMeta(meta, for: session)
         }

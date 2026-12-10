@@ -94,12 +94,8 @@ struct ModernResultsView: View {
     @State private var mergeSourceGroupId: String?
     @State private var showAddPlayer = false
     @State private var showShortcutTips = false
-    @State private var playbackRate: Float = 1.0
-    @State private var playbackVolume: Float = 1.0
     @FocusState private var isWorkbenchFocused: Bool
     @FocusState private var isTextInputFocused: Bool
-
-    private let playbackRates: [Float] = [1.0, 1.5, 2.0]
 
     private var filteredClips: [HighlightClip] { viewModel.filteredClips }
 
@@ -129,9 +125,6 @@ struct ModernResultsView: View {
     private var lastClipKey: String {
         "review.lastClip.\(session ?? "default")"
     }
-
-    private var rateKey: String { "review.rate.\(session ?? "default")" }
-    private var volumeKey: String { "review.volume.\(session ?? "default")" }
 
     /// 旧胶片条合并入口也遵守「只导出 keep」：待确认与已排除不参与合并。
     private var mergeCandidates: [HighlightClip] {
@@ -334,7 +327,6 @@ struct ModernResultsView: View {
         .onAppear {
             viewModel.loadClips()
             applyEntrySessionIfNeeded()
-            restorePlaybackPreferences()
             restoreLastClipIfPossible()
             selectInitialClipIfNeeded()
         }
@@ -420,6 +412,10 @@ struct ModernResultsView: View {
             guard viewModel.selectedSession != nil else { return .ignored }
             return handleKey { showAddPlayer = true }
         }
+        .onKeyPress(characters: CharacterSet(charactersIn: "?/")) { press in
+            guard press.characters == "?" else { return .ignored }
+            return handleKey { showShortcutTips.toggle() }
+        }
         .onChange(of: clipFilter) { _, _ in
             if let active = activeClip, visibleClips.contains(where: { $0.id == active.id }) {
                 return
@@ -458,7 +454,7 @@ struct ModernResultsView: View {
                     clipFilter = .all
                     selectInitialClipIfNeeded()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.orange)
                 Spacer()
@@ -598,15 +594,20 @@ struct ModernResultsView: View {
         let pendingCount = aggregate?.pendingCount ?? 0
         HStack(spacing: 10) {
             Button(action: onBack) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.85))
-                    .frame(width: 26, height: 26)
-                    .background(Color.white.opacity(0.07))
-                    .cornerRadius(6)
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.85))
+                    InlineKeyCap(text: "⌘[")
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 26)
+                .background(Color.white.opacity(0.07))
+                .cornerRadius(6)
             }
-            .buttonStyle(.plain)
-            .help("library_back_to_library".localized)
+            .buttonStyle(.desktopHover)
+            .keyboardShortcut("[", modifiers: .command)
+            .help("library_back_to_library".localized + " (⌘[)")
 
             Text(session)
                 .font(.headline)
@@ -628,11 +629,29 @@ struct ModernResultsView: View {
                 .foregroundStyle(.secondary)
 
             Button("library_pending_count".localized(pendingCount)) { clipFilter = .pending }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(pendingCount > 0 ? Color.orange : Color.secondary)
 
             Spacer()
+
+            Button(action: { showShortcutTips = true }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 11, weight: .medium))
+                    Text("library_tips_title".localized)
+                        .font(.system(size: 11, weight: .medium))
+                    InlineKeyCap(text: "1–9", tone: .accent)
+                    InlineKeyCap(text: "?")
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .frame(height: 24)
+                .background(Color.white.opacity(0.06))
+                .cornerRadius(6)
+            }
+            .buttonStyle(.desktopHover)
+            .help("library_tips_title".localized + " (?)")
 
             Menu {
                 Button("library_export_single".localized) { requestExport(.single) }
@@ -713,7 +732,7 @@ struct ModernResultsView: View {
             .background(isActive ? Color.white.opacity(0.16) : Color.clear)
             .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.desktopHover)
     }
 
     @ViewBuilder
@@ -744,7 +763,7 @@ struct ModernResultsView: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundColor(.secondary)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.desktopHover)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
@@ -800,7 +819,7 @@ struct ModernResultsView: View {
                     )
                     .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
                 .disabled(viewModel.isGroupingPlayers || viewModel.selectedSession == nil)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -849,7 +868,7 @@ struct ModernResultsView: View {
                     .background(Color.yellow)
                     .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
             }
 
             Spacer()
@@ -880,14 +899,14 @@ struct ModernResultsView: View {
                     .background(selectedMergeGroupIds.count >= 2 ? Color.neonGreen : Color.white.opacity(0.15))
                     .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
                 .disabled(selectedMergeGroupIds.count < 2)
 
                 Button("cancel".localized) {
                     selectedMergeGroupIds.removeAll()
                     isMergePeopleMode = false
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundColor(.secondary)
             } else {
@@ -906,7 +925,7 @@ struct ModernResultsView: View {
                     .background(Color.white.opacity(0.08))
                     .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
                 .disabled(viewModel.playerStats.count < 2)
 
                 Button(action: { showRegroupConfirm = true }) {
@@ -928,7 +947,7 @@ struct ModernResultsView: View {
                     .background(Color.white.opacity(0.08))
                     .clipShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
                 .disabled(viewModel.isGroupingPlayers || viewModel.selectedSession == nil)
             }
         }
@@ -1005,7 +1024,7 @@ struct ModernResultsView: View {
                                 .background(Color.white.opacity(0.08))
                                 .clipShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.desktopHover)
 
                         Button(action: {
                             deletingPlayerGroup = stat
@@ -1017,7 +1036,7 @@ struct ModernResultsView: View {
                                 .background(Color.brandRed.opacity(0.14))
                                 .clipShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.desktopHover)
                         // spec：非空球员组不可删除
                         .disabled(stat.count > 0)
                     }
@@ -1132,67 +1151,41 @@ struct ModernResultsView: View {
 
             Spacer()
 
-            // 快退/快进：键盘 ←/→ 由根视图 onKeyPress 处理，这里只负责鼠标与 tooltip
-            HStack(spacing: 4) {
-                Button { seek(by: -2) } label: {
-                    Image(systemName: "gobackward.2")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.8))
-                        .frame(width: 24, height: 24)
-                        .background(Color.white.opacity(0.07))
-                        .cornerRadius(5)
+            // 排除 / 恢复当前进球按钮（同步快捷键 X）
+            let isExcluded = clip.selectionStatus == .excluded
+            Button(action: { toggleExclude() }) {
+                HStack(spacing: 4) {
+                    Image(systemName: isExcluded ? "arrow.uturn.backward" : "xmark.circle")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text(isExcluded ? "恢复" : "排除")
+                        .font(.system(size: 11, weight: .medium))
+                    InlineKeyCap(text: "X", tone: isExcluded ? .accent : .subtle)
                 }
-                .buttonStyle(.plain)
-                .help("library_seek_back".localized)
-
-                Button { seek(by: 2) } label: {
-                    Image(systemName: "goforward.2")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.8))
-                        .frame(width: 24, height: 24)
-                        .background(Color.white.opacity(0.07))
-                        .cornerRadius(5)
-                }
-                .buttonStyle(.plain)
-                .help("library_seek_forward".localized)
+                .foregroundColor(isExcluded ? .brandOrange : .white.opacity(0.8))
+                .padding(.horizontal, 7)
+                .frame(height: 24)
+                .background(isExcluded ? Color.brandOrange.opacity(0.14) : Color.white.opacity(0.07))
+                .cornerRadius(5)
             }
-
-            Button { cyclePlaybackRate() } label: {
-                Text(String(format: "%.1f×", playbackRate))
-                    .font(.system(size: 11, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundColor(.white.opacity(0.8))
-                    .padding(.horizontal, 6)
-                    .frame(height: 24)
-                    .background(Color.white.opacity(0.07))
-                    .cornerRadius(5)
-            }
-            .buttonStyle(.plain)
-            .help("library_playback_rate".localized)
-
-            Image(systemName: playbackVolume == 0 ? "speaker.slash" : "speaker.wave.2")
-                .font(.system(size: 11))
-                .foregroundColor(.secondary)
-            Slider(
-                value: Binding(get: { Double(playbackVolume) }, set: { setVolume(Float($0)) }),
-                in: 0...1
-            )
-            .frame(width: 72)
-            .controlSize(.mini)
-            .help("library_playback_volume".localized)
+            .buttonStyle(.desktopHover)
+            .help("library_tips_exclude".localized + " (X)")
 
             // 极简翻页与序号（合并进标题栏，释放底部视频高度）
             HStack(spacing: 4) {
                 Button(action: { stepClip(offset: -1) }) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.8))
-                        .frame(width: 24, height: 24)
-                        .background(Color.white.opacity(0.07))
-                        .cornerRadius(5)
+                    HStack(spacing: 3) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.8))
+                        InlineKeyCap(text: "↑")
+                    }
+                    .padding(.horizontal, 5)
+                    .frame(height: 24)
+                    .background(Color.white.opacity(0.07))
+                    .cornerRadius(5)
                 }
-                .buttonStyle(.plain)
-                .help("library_prev_clip".localized)
+                .buttonStyle(.desktopHover)
+                .help("library_prev_clip".localized + " (↑)")
 
                 if let counter = activeClipIndexLabel(for: clip) {
                     Text(counter)
@@ -1202,15 +1195,19 @@ struct ModernResultsView: View {
                 }
 
                 Button(action: { stepClip(offset: 1) }) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.8))
-                        .frame(width: 24, height: 24)
-                        .background(Color.white.opacity(0.07))
-                        .cornerRadius(5)
+                    HStack(spacing: 3) {
+                        InlineKeyCap(text: "↓")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                    .padding(.horizontal, 5)
+                    .frame(height: 24)
+                    .background(Color.white.opacity(0.07))
+                    .cornerRadius(5)
                 }
-                .buttonStyle(.plain)
-                .help("library_next_clip".localized)
+                .buttonStyle(.desktopHover)
+                .help("library_next_clip".localized + " (↓)")
             }
 
             Button(action: {
@@ -1221,7 +1218,7 @@ struct ModernResultsView: View {
                     .foregroundColor(.secondary)
                     .frame(width: 24, height: 24)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.desktopHover)
         }
     }
 
@@ -1272,7 +1269,7 @@ struct ModernResultsView: View {
                                                 .stroke(Color.white.opacity(0.1), lineWidth: 1)
                                         )
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.desktopHover)
                                 .padding(.trailing, 6)
 
                                 inspectorPanel(for: clip)
@@ -1315,7 +1312,7 @@ struct ModernResultsView: View {
                                     .stroke(Color.white.opacity(0.14), lineWidth: 1)
                                 )
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.desktopHover)
                     }
                 }
             } else {
@@ -1352,11 +1349,12 @@ struct ModernResultsView: View {
                             showRegroupConfirm = true
                         }
                     }) {
-                        HStack(spacing: 3) {
+                        HStack(spacing: 4) {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 10.5, weight: .semibold))
                             Text(localization.t("results_regroup_confirm_action"))
                                 .font(.system(size: 11, weight: .medium))
+                            InlineKeyCap(text: "⌘R", tone: .accent)
                         }
                         .foregroundColor(viewModel.isGroupingPlayers ? .secondary.opacity(0.5) : .brandOrange)
                         .padding(.horizontal, 7)
@@ -1364,23 +1362,28 @@ struct ModernResultsView: View {
                         .background(Color.brandOrange.opacity(0.12))
                         .cornerRadius(6)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.desktopHover)
+                    .keyboardShortcut("r", modifiers: .command)
                     .disabled(viewModel.isGroupingPlayers || viewModel.selectedSession == nil)
-                    .help(localization.t("results_regroup_shooters"))
+                    .help(localization.t("results_regroup_shooters") + " (⌘R)")
 
                     Button(action: {
                         // 走 AddPlayerSheet，确保新球员登记进 manualGroups
                         showAddPlayer = true
                     }) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundColor(.secondary)
-                            .frame(width: 24, height: 24)
-                            .background(Color.white.opacity(0.06))
-                            .cornerRadius(6)
+                        HStack(spacing: 3) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.secondary)
+                            InlineKeyCap(text: "N")
+                        }
+                        .padding(.horizontal, 5)
+                        .frame(height: 24)
+                        .background(Color.white.opacity(0.06))
+                        .cornerRadius(6)
                     }
-                    .buttonStyle(.plain)
-                    .help("library_add_player".localized)
+                    .buttonStyle(.desktopHover)
+                    .help("library_add_player".localized + " (N)")
                 }
             }
             .padding(.horizontal, 10)
@@ -1404,8 +1407,37 @@ struct ModernResultsView: View {
 
                 Divider().background(Color.white.opacity(0.07))
 
-                ScrollView(.vertical, showsIndicators: true) {
-                    groupsInspectorContent(for: clip)
+                ZStack(alignment: .bottom) {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        groupsInspectorContent(for: clip)
+                            .padding(.bottom, 48)
+                    }
+
+                    if !viewModel.isGroupingCurrentScope && viewModel.selectedSession != nil {
+                        Button(action: { showAddPlayer = true }) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(Color.brandOrange)
+                                Text("library_add_player".localized)
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundStyle(.white.opacity(0.92))
+                                InlineKeyCap(text: "N")
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .background(Color(red: 0.14, green: 0.14, blue: 0.16).opacity(0.94))
+                            .clipShape(Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                            )
+                            .shadow(color: .black.opacity(0.45), radius: 8, y: 3)
+                        }
+                        .buttonStyle(.desktopHover)
+                        .help("library_add_player".localized + " (N)")
+                        .padding(.bottom, 10)
+                    }
                 }
             } else {
                 ScrollView(.vertical, showsIndicators: true) {
@@ -1507,13 +1539,18 @@ struct ModernResultsView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.white.opacity(0.9))
                 Spacer()
-                Button("library_confirm_next".localized) {
+                Button {
                     guard !viewModel.isGroupingCurrentScope else { return }
                     undoStack.push(.assignment(before: snapshot(of: clip, slot: currentSlot(for: clip))))
                     ClipManager.shared.confirmPlayerGroup(for: clip)
                     stepClip(offset: 1)
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("library_confirm_next".localized)
+                        InlineKeyCap(text: "↩", tone: .onBright)
+                    }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
                 .font(.system(size: 10.5, weight: .bold))
                 .foregroundColor(.black)
                 .padding(.horizontal, 8)
@@ -1544,7 +1581,7 @@ struct ModernResultsView: View {
                 .background(active ? Color.white.opacity(0.14) : Color.clear)
                 .cornerRadius(6)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.desktopHover)
     }
 
     /// 仅保留必要的源视频缺失提示；片段信息/证据已由顶部标题与胶片条呈现。
@@ -1599,7 +1636,7 @@ struct ModernResultsView: View {
                     )
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.desktopHover)
     }
 
     private var reviewGroupFilterChip: some View {
@@ -1623,7 +1660,7 @@ struct ModernResultsView: View {
                     )
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.desktopHover)
     }
 
     // MARK: - 底部自适应缩略图网格
@@ -1632,15 +1669,19 @@ struct ModernResultsView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Button(action: toggleSelectAll) {
-                    Text(allFilteredSelected ? localization.t("results_deselect_all") : localization.t("results_select_all"))
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.white.opacity(0.05))
-                        .cornerRadius(6)
+                    HStack(spacing: 5) {
+                        Text(allFilteredSelected ? localization.t("results_deselect_all") : localization.t("results_select_all"))
+                        InlineKeyCap(text: "⌘A")
+                    }
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.05))
+                    .cornerRadius(6)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
+                .keyboardShortcut("a", modifiers: .command)
 
                 if !selectedClipIDs.isEmpty && !viewModel.playerStats.isEmpty {
                     Menu {
@@ -1682,6 +1723,7 @@ struct ModernResultsView: View {
                         HStack(spacing: 4) {
                             Image(systemName: "trash")
                             Text(localization.t("results_delete_selected", selectedClipIDs.count))
+                            InlineKeyCap(text: "⌘⌫")
                         }
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(.brandRed)
@@ -1690,7 +1732,7 @@ struct ModernResultsView: View {
                         .background(Color.brandRed.opacity(0.14))
                         .cornerRadius(6)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.desktopHover)
                     .keyboardShortcut(.delete, modifiers: [.command])
                 }
 
@@ -1704,7 +1746,7 @@ struct ModernResultsView: View {
                         .background(Color.white.opacity(0.05))
                         .cornerRadius(6)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
 
                 Button(action: {
                     player.pause()
@@ -1715,6 +1757,7 @@ struct ModernResultsView: View {
                         Text(selectedClipsForMerge.isEmpty
                              ? localization.t("results_merge_all", mergeCandidates.count)
                              : localization.t("results_merge_selected", selectedClipsForMerge.count))
+                        InlineKeyCap(text: "⌘E", tone: .onGradient)
                     }
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundColor(.white)
@@ -1725,7 +1768,8 @@ struct ModernResultsView: View {
                     )
                     .cornerRadius(6)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
+                .keyboardShortcut("e", modifiers: .command)
                 .disabled(mergeCandidates.isEmpty)
             }
             .padding(.horizontal, 18)
@@ -1736,7 +1780,7 @@ struct ModernResultsView: View {
             ScrollView(.vertical, showsIndicators: true) {
                 if visibleClips.isEmpty {
                     Button("library_empty_filter".localized) { clipFilter = .all }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.desktopHover)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.orange)
                         .frame(maxWidth: .infinity, minHeight: 72)
@@ -1928,7 +1972,7 @@ struct ModernResultsView: View {
                     .stroke(isSelected ? Color.white.opacity(0.22) : Color.white.opacity(0.07), lineWidth: 1)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.desktopHover)
     }
     
     // MARK: - 交互逻辑
@@ -2007,8 +2051,7 @@ struct ModernResultsView: View {
         let item = AVPlayerItem(asset: asset)
         player.replaceCurrentItem(with: item)
         if autoPlay {
-            // replaceCurrentItem 会把 rate 重置为 0，需要显式按记忆倍速播放
-            player.playImmediately(atRate: playbackRate)
+            player.play()
         }
     }
 
@@ -2079,7 +2122,7 @@ struct ModernResultsView: View {
                         )
                         .cornerRadius(7)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
                 .disabled(isRetrimming || !hasChanged)
             }
 
@@ -2111,7 +2154,7 @@ struct ModernResultsView: View {
                     .frame(width: 22, height: 26)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.desktopHover)
             .foregroundColor(.white.opacity(0.85))
             .disabled(isRetrimming)
 
@@ -2126,7 +2169,7 @@ struct ModernResultsView: View {
                     .frame(width: 22, height: 26)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.desktopHover)
             .foregroundColor(.white.opacity(0.85))
             .disabled(isRetrimming)
         }
@@ -2212,7 +2255,7 @@ struct ModernResultsView: View {
         if player.timeControlStatus == .playing {
             player.pause()
         } else {
-            player.playImmediately(atRate: playbackRate)
+            player.play()
         }
     }
 
@@ -2373,9 +2416,15 @@ struct ModernResultsView: View {
     }
 
     private func confirmPending() {
-        guard let clip = activeClip, clip.selectionStatus == .pending else { return }
-        undoStack.push(.selection(clipId: clip.id, from: .pending, to: .keep, beforeExclusion: nil))
-        ClipManager.shared.setSelectionStatus(.keep, for: clip, before: nil)
+        guard let clip = activeClip else { return }
+        if clip.selectionStatus == .pending {
+            undoStack.push(.selection(clipId: clip.id, from: .pending, to: .keep, beforeExclusion: nil))
+            ClipManager.shared.setSelectionStatus(.keep, for: clip, before: nil)
+        } else if !viewModel.isGroupingCurrentScope, clip.playerNeedsReview, clip.playerGroupId != nil {
+            undoStack.push(.assignment(before: snapshot(of: clip, slot: currentSlot(for: clip))))
+            ClipManager.shared.confirmPlayerGroup(for: clip)
+            stepClip(offset: 1)
+        }
     }
 
     /// 优先取片段自身场次，旧入口全量场次下也能定位到正确场次。
@@ -2435,40 +2484,6 @@ struct ModernResultsView: View {
             viewModel.refreshGroupingDerivedState()
         }
         undoToast = "library_undo_done".localized
-    }
-
-    private func restorePlaybackPreferences() {
-        let defaults = UserDefaults.standard
-        let storedRate: Float = defaults.object(forKey: rateKey) != nil
-            ? defaults.float(forKey: rateKey)
-            : 1.0
-        playbackRate = storedRate
-        player.rate = storedRate
-        let storedVolume: Float = defaults.object(forKey: volumeKey) != nil
-            ? defaults.float(forKey: volumeKey)
-            : 1.0
-        playbackVolume = storedVolume
-        player.volume = storedVolume
-    }
-
-    private func setPlaybackRate(_ rate: Float) {
-        playbackRate = rate
-        // 只在播放中改 rate，暂停时改 rate 会把播放器意外唤醒
-        if player.timeControlStatus == .playing {
-            player.rate = rate
-        }
-        UserDefaults.standard.set(rate, forKey: rateKey)
-    }
-
-    private func setVolume(_ volume: Float) {
-        playbackVolume = volume
-        player.volume = volume
-        UserDefaults.standard.set(volume, forKey: volumeKey)
-    }
-
-    private func cyclePlaybackRate() {
-        let idx = playbackRates.firstIndex(of: playbackRate) ?? 0
-        setPlaybackRate(playbackRates[(idx + 1) % playbackRates.count])
     }
 
     private func restoreLastClipIfPossible() {
@@ -2827,7 +2842,7 @@ struct HighlightClipCard: View {
                                 .background(Color.black.opacity(0.45))
                                 .clipShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.desktopHover)
                         .opacity(isHovering || isSelected || hasAnySelection ? 1 : 0)
                         .allowsHitTesting(isHovering || isSelected || hasAnySelection)
 
@@ -2841,7 +2856,7 @@ struct HighlightClipCard: View {
                                 .background(Color.brandRed.opacity(0.85))
                                 .clipShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.desktopHover)
                         .opacity(isHovering ? 1 : 0)
                         .allowsHitTesting(isHovering)
                     }
@@ -2976,7 +2991,7 @@ struct MergeClipsSheet: View {
                             .font(.system(size: 20))
                             .foregroundColor(.secondary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.desktopHover)
                 }
             }
             .padding(20)
@@ -3023,7 +3038,7 @@ struct MergeClipsSheet: View {
                                     .background(Color.brandOrange)
                                     .cornerRadius(9)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.desktopHover)
                             
                             Button(action: {
                                 NSWorkspace.shared.activateFileViewerSelecting([outURL])
@@ -3036,7 +3051,7 @@ struct MergeClipsSheet: View {
                                     .background(Color.white.opacity(0.1))
                                     .cornerRadius(9)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.desktopHover)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -3112,7 +3127,7 @@ struct MergeClipsSheet: View {
                         .background(Color.white.opacity(0.08))
                         .cornerRadius(10)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
                 .disabled(isExporting)
                 
                 if exportedURL == nil {
@@ -3130,7 +3145,7 @@ struct MergeClipsSheet: View {
                         )
                         .cornerRadius(10)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.desktopHover)
                     .disabled(isExporting || clips.isEmpty)
                 }
             }

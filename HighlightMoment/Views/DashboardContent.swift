@@ -92,7 +92,7 @@ struct DashboardContent: View {
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(.secondary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.desktopHover)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -193,7 +193,7 @@ struct DashboardContent: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.desktopHover)
             .frame(maxWidth: .infinity)
             .frame(height: 360)
             .padding(.horizontal, 60)
@@ -236,7 +236,7 @@ struct DashboardContent: View {
                             .stroke(Color.brandOrange.opacity(0.35), lineWidth: 1)
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
             }
         }
         .padding(.vertical, 24)
@@ -395,7 +395,7 @@ struct DashboardContent: View {
                             .cornerRadius(12)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.38), lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.desktopHover)
 
                         Button(action: {
                             viewModel.stop()
@@ -413,7 +413,7 @@ struct DashboardContent: View {
                             .cornerRadius(12)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.red.opacity(0.38), lineWidth: 1))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.desktopHover)
                     }
                 }
                 
@@ -520,7 +520,7 @@ struct DashboardContent: View {
                         .cornerRadius(12)
                         .shadow(color: .brandOrange.opacity(0.35), radius: 10)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.desktopHover)
                 }
                 
                 Button(action: {
@@ -538,7 +538,7 @@ struct DashboardContent: View {
                     .cornerRadius(12)
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.15), lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.desktopHover)
             }
         }
         .padding(36)
