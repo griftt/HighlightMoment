@@ -1346,6 +1346,29 @@ struct ModernResultsView: View {
                 Spacer()
                 if inspectorTab == .groups {
                     Button(action: {
+                        if viewModel.playerStats.isEmpty {
+                            viewModel.runPlayerGroupingForCurrentScope()
+                        } else {
+                            showRegroupConfirm = true
+                        }
+                    }) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 10.5, weight: .semibold))
+                            Text(localization.t("results_regroup_confirm_action"))
+                                .font(.system(size: 11, weight: .medium))
+                        }
+                        .foregroundColor(viewModel.isGroupingPlayers ? .secondary.opacity(0.5) : .brandOrange)
+                        .padding(.horizontal, 7)
+                        .frame(height: 24)
+                        .background(Color.brandOrange.opacity(0.12))
+                        .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(viewModel.isGroupingPlayers || viewModel.selectedSession == nil)
+                    .help(localization.t("results_regroup_shooters"))
+
+                    Button(action: {
                         // 走 AddPlayerSheet，确保新球员登记进 manualGroups
                         showAddPlayer = true
                     }) {
@@ -1357,28 +1380,7 @@ struct ModernResultsView: View {
                             .cornerRadius(6)
                     }
                     .buttonStyle(.plain)
-
-                    Menu {
-                        Button {
-                            if viewModel.playerStats.isEmpty {
-                                viewModel.runPlayerGroupingForCurrentScope()
-                            } else {
-                                showRegroupConfirm = true
-                            }
-                        } label: {
-                            Label(localization.t("results_regroup_shooters"), systemImage: "sparkles")
-                        }
-                        .disabled(viewModel.isGroupingPlayers || viewModel.selectedSession == nil)
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundColor(.secondary)
-                            .frame(width: 24, height: 24)
-                            .background(Color.white.opacity(0.06))
-                            .cornerRadius(6)
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
+                    .help("library_add_player".localized)
                 }
             }
             .padding(.horizontal, 10)

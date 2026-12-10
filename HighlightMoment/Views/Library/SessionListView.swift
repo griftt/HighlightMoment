@@ -12,6 +12,7 @@ struct SessionListView: View {
     let onOpen: (String) -> Void
     @State private var renamingSession: String?
     @State private var renameDraft = ""
+    @State private var regroupingSession: SessionAggregate?
     @State private var showAllSessions = false
 
     init(viewModel: ResultsViewModel, onOpen: @escaping (String) -> Void) {
@@ -58,7 +59,8 @@ struct SessionListView: View {
                     SessionHeroCard(
                         session: hero,
                         onOpen: { onOpen(hero.name) },
-                        onRename: { name in renamingSession = name; renameDraft = name }
+                        onRename: { name in renamingSession = name; renameDraft = name },
+                        onRegroup: { handleRegroupRequest($0) }
                     )
                 }
                 if !rest.isEmpty {
@@ -81,7 +83,8 @@ struct SessionListView: View {
                             SessionPosterCard(
                                 session: item,
                                 onOpen: { onOpen(item.name) },
-                                onRename: { name in renamingSession = name; renameDraft = name }
+                                onRename: { name in renamingSession = name; renameDraft = name },
+                                onRegroup: { handleRegroupRequest($0) }
                             )
                         }
                     }
@@ -103,6 +106,28 @@ struct SessionListView: View {
                 }
                 renamingSession = nil
             }
+        }
+        .alert("results_regroup_confirm_title".localized, isPresented: Binding(
+            get: { regroupingSession != nil },
+            set: { if !$0 { regroupingSession = nil } }
+        )) {
+            Button("cancel".localized, role: .cancel) { regroupingSession = nil }
+            Button("results_regroup_confirm_action".localized, role: .destructive) {
+                if let target = regroupingSession {
+                    viewModel.enqueueGrouping(for: target.name, replaceManual: true)
+                }
+                regroupingSession = nil
+            }
+        } message: {
+            Text("results_regroup_confirm_message".localized)
+        }
+    }
+
+    private func handleRegroupRequest(_ session: SessionAggregate) {
+        if session.playerCount == 0 {
+            viewModel.enqueueGrouping(for: session.name, replaceManual: false)
+        } else {
+            regroupingSession = session
         }
     }
 }
@@ -183,6 +208,16 @@ struct SessionHeroCard: View {
     let session: SessionAggregate
     let onOpen: () -> Void
     let onRename: (String) -> Void
+    let onRegroup: (SessionAggregate) -> Void
+
+    private var isGroupingActive: Bool {
+        switch session.groupingState {
+        case .running, .queued:
+            return true
+        case .notStarted, .done:
+            return false
+        }
+    }
 
     private let heroHeight: CGFloat = 340
 
@@ -219,6 +254,12 @@ struct SessionHeroCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 16))
         .onTapGesture(perform: onOpen)
         .contextMenu {
+            Button {
+                onRegroup(session)
+            } label: {
+                Label("results_regroup_shooters".localized, systemImage: "sparkles")
+            }
+            .disabled(isGroupingActive)
             Button("library_rename_session".localized) { onRename(session.name) }
         }
         .onAppear { loadCover() }
@@ -342,6 +383,16 @@ struct SessionPosterCard: View {
     let session: SessionAggregate
     let onOpen: () -> Void
     let onRename: (String) -> Void
+    let onRegroup: (SessionAggregate) -> Void
+
+    private var isGroupingActive: Bool {
+        switch session.groupingState {
+        case .running, .queued:
+            return true
+        case .notStarted, .done:
+            return false
+        }
+    }
 
     var body: some View {
         Button(action: onOpen) {
@@ -428,6 +479,12 @@ struct SessionPosterCard: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
+            Button {
+                onRegroup(session)
+            } label: {
+                Label("results_regroup_shooters".localized, systemImage: "sparkles")
+            }
+            .disabled(isGroupingActive)
             Button("library_rename_session".localized) { onRename(session.name) }
         }
         .onAppear { loadCover() }
