@@ -1195,7 +1195,41 @@ public struct PerspectiveHeightModel: Sendable, Equatable {
     }
 }
 
-/// 射手的几何身高与体型画像（辅助 OSNet 外观特征区分同色球衣球员）
+/// 球衣上身主色调样本（归一化 sRGB 0...1，取胸口核心区域均值）
+public struct JerseyColorSample: Sendable, Equatable {
+    public let r: Double
+    public let g: Double
+    public let b: Double
+
+    public init(r: Double, g: Double, b: Double) {
+        self.r = max(0.0, min(1.0, r))
+        self.g = max(0.0, min(1.0, g))
+        self.b = max(0.0, min(1.0, b))
+    }
+
+    public var luminance: Double {
+        0.299 * r + 0.587 * g + 0.114 * b
+    }
+
+    public func colorDistance(to other: JerseyColorSample) -> Double {
+        let dr = r - other.r
+        let dg = g - other.g
+        let db = b - other.b
+        return sqrt((dr * dr + dg * dg + db * db) / 3.0)
+    }
+
+    public static func average(_ samples: [JerseyColorSample]) -> JerseyColorSample? {
+        guard !samples.isEmpty else { return nil }
+        let n = Double(samples.count)
+        return JerseyColorSample(
+            r: samples.reduce(0.0) { $0 + $1.r } / n,
+            g: samples.reduce(0.0) { $0 + $1.g } / n,
+            b: samples.reduce(0.0) { $0 + $1.b } / n
+        )
+    }
+}
+
+/// 射手的几何身高与体型画像（辅助 OSNet 外观特征区分同色球衣球员，并防黑白球衣误合并）
 public struct BodyProfile: Sendable, Equatable {
     /// 透视校正后的相对身高（1.0 为本场均值）
     public let relativeHeight: Double?
@@ -1203,6 +1237,8 @@ public struct BodyProfile: Sendable, Equatable {
     public let aspectRatio: Double?
     /// Pose 骨架体型比（(0.65 * 肩宽 + 0.35 * 髋宽) / 躯干长，取偏正面高分位）
     public let skeletonBuildRatio: Double?
+    /// 上衣胸口区域平均颜色（用于抑制黑/白等明显不同球衣误合并）
+    public let jerseyColor: JerseyColorSample?
     /// 有效干净帧样本数（样本越多置信度越高）
     public let sampleCount: Int
 
@@ -1210,11 +1246,13 @@ public struct BodyProfile: Sendable, Equatable {
         relativeHeight: Double?,
         aspectRatio: Double?,
         skeletonBuildRatio: Double?,
+        jerseyColor: JerseyColorSample? = nil,
         sampleCount: Int
     ) {
         self.relativeHeight = relativeHeight
         self.aspectRatio = aspectRatio
         self.skeletonBuildRatio = skeletonBuildRatio
+        self.jerseyColor = jerseyColor
         self.sampleCount = max(0, sampleCount)
     }
 
@@ -1246,10 +1284,50 @@ public struct BodyProfile: Sendable, Equatable {
         return ratio
     }
 
+    /// 根据 Pose 肩-髋关键点定位归一化全图坐标系下的真实胸口球衣区域（避免举手起跳时固定框采样落到墙面或手臂上）
+    public static func extractTorsoRect(from pose: PoseDetection, personBox: CGRect) -> CGRect? {
+        guard pose.keypoints.count >= 13 else { return nil }
+        let shoulders = [5, 6].compactMap { idx -> CGPoint? in
+            let kp = pose.keypoints[idx]
+            return (kp.conf > 0.20 && kp.x > 0 && kp.y > 0) ? CGPoint(x: kp.x, y: kp.y) : nil
+        }
+        let hips = [11, 12].compactMap { idx -> CGPoint? in
+            let kp = pose.keypoints[idx]
+            return (kp.conf > 0.20 && kp.x > 0 && kp.y > 0) ? CGPoint(x: kp.x, y: kp.y) : nil
+        }
+        guard !shoulders.isEmpty, !hips.isEmpty else { return nil }
+
+        let shoulderY = shoulders.map(\.y).reduce(0, +) / CGFloat(shoulders.count)
+        let hipY = hips.map(\.y).reduce(0, +) / CGFloat(hips.count)
+        let torsoH = hipY - shoulderY
+        guard torsoH > 0.03 else { return nil }
+
+        let allPts = shoulders + hips
+        let centerX = allPts.map(\.x).reduce(0, +) / CGFloat(allPts.count)
+        let spanX: CGFloat
+        if shoulders.count == 2 {
+            spanX = abs(shoulders[0].x - shoulders[1].x)
+        } else {
+            spanX = personBox.width * 0.30
+        }
+        let halfW = max(personBox.width * 0.14, min(personBox.width * 0.28, spanX * 0.42))
+        let topY = shoulderY + torsoH * 0.14
+        let bottomY = hipY - torsoH * 0.16
+        guard bottomY > topY + 0.01 else { return nil }
+
+        let minX = max(0.0, centerX - halfW)
+        let maxX = min(1.0, centerX + halfW)
+        let minY = max(0.0, topY)
+        let maxY = min(1.0, bottomY)
+        guard maxX > minX + 0.005, maxY > minY + 0.005 else { return nil }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
     /// 汇总多帧干净框与骨架比，生成稳定的 BodyProfile
     public static func buildFromSamples(
         boxes: [CGRect],
         skeletonRatios: [Double],
+        jerseyColors: [JerseyColorSample] = [],
         heightModel: PerspectiveHeightModel?
     ) -> BodyProfile? {
         // 过滤画面边缘截断和异常宽高比（如起跳伸展或摔倒）
@@ -1269,9 +1347,10 @@ public struct BodyProfile: Sendable, Equatable {
         let medAspect = median(aspectRatios)
         // 侧身会让肩宽表观变窄，取 75 分位更接近正面真实体型
         let upperBuild = percentile(skeletonRatios, q: 0.75)
+        let avgJersey = JerseyColorSample.average(jerseyColors)
 
-        let effectiveCount = max(cleanBoxes.count, skeletonRatios.count)
-        guard effectiveCount > 0, (medHeight != nil || medAspect != nil || upperBuild != nil) else {
+        let effectiveCount = max(cleanBoxes.count, max(skeletonRatios.count, jerseyColors.count))
+        guard effectiveCount > 0, (medHeight != nil || medAspect != nil || upperBuild != nil || avgJersey != nil) else {
             return nil
         }
 
@@ -1279,6 +1358,7 @@ public struct BodyProfile: Sendable, Equatable {
             relativeHeight: medHeight,
             aspectRatio: medAspect,
             skeletonBuildRatio: upperBuild,
+            jerseyColor: avgJersey,
             sampleCount: effectiveCount
         )
     }
@@ -1388,6 +1468,19 @@ public enum ShooterClusterer {
             }
         }
 
+        // 3. 上衣球衣颜色差异惩罚（防止黑衣/白衣等明显不同球衣在同侧背景相似时被误合并）
+        if let colA = bodyA.jerseyColor, let colB = bodyB.jerseyColor {
+            let lumaDiff = Float(abs(colA.luminance - colB.luminance))
+            let rgbDiff = Float(colA.colorDistance(to: colB))
+            let colorDiff = max(lumaDiff, rgbDiff)
+            if colorDiff > 0.16 {
+                penalty += (colorDiff - 0.16) * 0.95
+            }
+            if lumaDiff > 0.28 {
+                penalty += 0.15
+            }
+        }
+
         return appearanceSim - penalty
     }
 
@@ -1455,6 +1548,59 @@ public enum ShooterClusterer {
             guard let (a, b) = bestPair, bestSim >= threshold else { break }
             clusters[a].append(contentsOf: clusters[b])
             clusters.remove(at: b)
+        }
+
+        // 二次归并：对只有 1 球的孤立小组，在球衣颜色和相对身高严格不冲突的前提下，适度放宽阈值并入最相似组
+        let orphanThreshold = max(Float(0.68), threshold - 0.08)
+        if clusters.count > 1 {
+            var mergedAny = true
+            while mergedAny {
+                mergedAny = false
+                for idx in 0..<clusters.count {
+                    guard clusters[idx].count == 1, let singleIdx = clusters[idx].first else { continue }
+                    let singleBody = items[singleIdx].bodyProfile
+                    var bestTarget: Int?
+                    var bestTargetSim: Float = -1
+
+                    for targetIdx in 0..<clusters.count where targetIdx != idx {
+                        var sum: Float = 0
+                        var conflict = false
+                        for memberIdx in clusters[targetIdx] {
+                            let memberBody = items[memberIdx].bodyProfile
+                            if let sBody = singleBody, let mBody = memberBody {
+                                if let hA = sBody.relativeHeight, let hB = mBody.relativeHeight, max(hA, hB) > 0 {
+                                    if Float(abs(hA - hB) / max(hA, hB)) > 0.10 {
+                                        conflict = true
+                                        break
+                                    }
+                                }
+                                if let colA = sBody.jerseyColor, let colB = mBody.jerseyColor {
+                                    let lumaDiff = Float(abs(colA.luminance - colB.luminance))
+                                    let rgbDiff = Float(colA.colorDistance(to: colB))
+                                    if max(lumaDiff, rgbDiff) > 0.20 {
+                                        conflict = true
+                                        break
+                                    }
+                                }
+                            }
+                            sum += sim[singleIdx][memberIdx]
+                        }
+                        if conflict { continue }
+                        let avg = sum / Float(clusters[targetIdx].count)
+                        if avg > bestTargetSim {
+                            bestTargetSim = avg
+                            bestTarget = targetIdx
+                        }
+                    }
+
+                    if let targetIdx = bestTarget, bestTargetSim >= orphanThreshold {
+                        clusters[targetIdx].append(singleIdx)
+                        clusters.remove(at: idx)
+                        mergedAny = true
+                        break
+                    }
+                }
+            }
         }
 
         // 按组大小降序排，其次按出现顺序

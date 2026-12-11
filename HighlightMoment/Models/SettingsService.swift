@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import VideoAnalysisSDK
 
 class SettingsService: ObservableObject {
     static let shared = SettingsService()
@@ -32,8 +33,58 @@ class SettingsService: ObservableObject {
     @AppStorage("ui.logLineLimit") var logLineLimit: Int = 2
     @AppStorage("ui.autoScrollToLatest") var autoScrollToLatest: Bool = true
     @AppStorage("ui.hasSeenOnboarding") var hasSeenOnboarding: Bool = false
+
+    // MARK: - 进球人识别与分组引擎配置
+    /// "builtIn" | "gemini" | "openai_compatible"
+    @AppStorage("ai.shooter.engine") var shooterEngine: String = "builtIn"
+    @AppStorage("ai.gemini.enabled") var geminiEnabled: Bool = false
+    @AppStorage("ai.gemini.apiKey") var geminiAPIKey: String = ""
+    @AppStorage("ai.gemini.model") var geminiModel: String = "gemini-flash-latest"
+    @AppStorage("ai.gemini.baseURL") var geminiBaseURL: String = "https://generativelanguage.googleapis.com"
+    @AppStorage("ai.gemini.fallbackMode") var geminiFallbackMode: String = GeminiShooterConfig.FallbackMode.allClips.rawValue
+
+    // OpenAI 兼容视觉接口配置
+    @AppStorage("ai.openai.apiKey") var openAIAPIKey: String = ""
+    @AppStorage("ai.openai.model") var openAIModel: String = "gpt-4o-mini"
+    @AppStorage("ai.openai.baseURL") var openAIBaseURL: String = "https://api.openai.com/v1"
     
-    private init() {}
+    private init() {
+        // 兼容旧开关：如果之前开启了 geminiEnabled 且未写入 shooterEngine，则自动迁移到 gemini
+        if geminiEnabled && shooterEngine == "builtIn" {
+            shooterEngine = "gemini"
+        }
+        if openAIModel == "deepseek-vl2" {
+            openAIModel = "gpt-4o-mini"
+        }
+        if openAIBaseURL == "https://api.deepseek.com" {
+            openAIBaseURL = "https://api.openai.com/v1"
+        }
+    }
+
+    func makeGeminiShooterConfig() -> GeminiShooterConfig? {
+        switch shooterEngine {
+        case "gemini":
+            let trimmed = geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            return GeminiShooterConfig(
+                provider: .gemini,
+                apiKey: trimmed,
+                model: geminiModel,
+                baseURL: geminiBaseURL
+            )
+        case "openai_compatible":
+            let trimmed = openAIAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            return GeminiShooterConfig(
+                provider: .openAICompatible,
+                apiKey: trimmed,
+                model: openAIModel,
+                baseURL: openAIBaseURL
+            )
+        default:
+            return nil
+        }
+    }
     
     /// 重置所有设置为默认值
     func resetToDefaults() {
@@ -52,5 +103,12 @@ class SettingsService: ObservableObject {
         dashboardMaxLogs = 50
         logLineLimit = 2
         autoScrollToLatest = true
+        shooterEngine = "builtIn"
+        geminiEnabled = false
+        geminiModel = "gemini-flash-latest"
+        geminiBaseURL = "https://generativelanguage.googleapis.com"
+        geminiFallbackMode = GeminiShooterConfig.FallbackMode.allClips.rawValue
+        openAIModel = "gpt-4o-mini"
+        openAIBaseURL = "https://api.openai.com/v1"
     }
 }

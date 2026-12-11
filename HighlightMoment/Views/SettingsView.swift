@@ -6,11 +6,28 @@
 //
 
 import SwiftUI
+import VideoAnalysisSDK
 
 struct SettingsView: View {
     @ObservedObject var settings = SettingsService.shared
     @EnvironmentObject var localization: LocalizationManager
     @State private var showAdvancedOptions = false
+    @State private var revealGeminiKey = false
+    @State private var isTestingGemini = false
+    @State private var isLoadingGeminiModels = false
+    @State private var availableGeminiModels: [String] = [
+        "gemini-flash-latest",
+        "gemini-3-flash-preview",
+        "gemini-3.1-flash-lite",
+        "gemini-2.5-pro"
+    ]
+    @State private var availableOpenAIModels: [String] = [
+        "gpt-4o-mini",
+        "gpt-4o",
+        "Qwen/Qwen2.5-VL-72B-Instruct",
+        "qwen2.5-vl-7b-instruct"
+    ]
+    @State private var geminiTestResult: (ok: Bool, message: String)?
     
     var body: some View {
         ScrollView {
@@ -314,6 +331,9 @@ struct SettingsView: View {
                     RoundedRectangle(cornerRadius: 16)
                         .stroke(Color.white.opacity(0.08), lineWidth: 1)
                 )
+
+                // 3.5 AI 大模型找进球人（Gemini 视觉兜底）
+                geminiSettingsCard
                 
                 // 4. 关于 & 恢复默认
                 HStack(alignment: .center, spacing: 16) {
@@ -382,6 +402,270 @@ struct SettingsView: View {
         .background(Color.clear)
     }
     
+    // MARK: - 进球人识别与分组引擎设置（纯本地 / Gemini / OpenAI 兼容一键切换）
+
+    private var activeEngineBadge: String {
+        switch settings.shooterEngine {
+        case "gemini": return "Gemini: \(settings.geminiModel)"
+        case "openai_compatible": return "OpenAI 兼容: \(settings.openAIModel)"
+        default: return "纯本地内置"
+        }
+    }
+
+    private var activeAPIKeyBinding: Binding<String> {
+        settings.shooterEngine == "openai_compatible" ? $settings.openAIAPIKey : $settings.geminiAPIKey
+    }
+
+    private var activeModelBinding: Binding<String> {
+        settings.shooterEngine == "openai_compatible" ? $settings.openAIModel : $settings.geminiModel
+    }
+
+    private var activeBaseURLBinding: Binding<String> {
+        settings.shooterEngine == "openai_compatible" ? $settings.openAIBaseURL : $settings.geminiBaseURL
+    }
+
+    private var currentActiveAPIKey: String {
+        (settings.shooterEngine == "openai_compatible" ? settings.openAIAPIKey : settings.geminiAPIKey)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var geminiSettingsCard: some View {
+        settingsCard(
+            icon: "sparkles",
+            iconColor: .brandOrange,
+            title: "进球人识别与分组引擎",
+            badge: activeEngineBadge
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("点击切换识别引擎（找人与分组完全独立，不混合）")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Picker("", selection: $settings.shooterEngine) {
+                        Text("本地内置算法").tag("builtIn")
+                        Text("Gemini AI").tag("gemini")
+                        Text("OpenAI 兼容").tag("openai_compatible")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .onChange(of: settings.shooterEngine) { _, newValue in
+                        settings.geminiEnabled = (newValue != "builtIn")
+                        geminiTestResult = nil
+                    }
+                }
+
+                if settings.shooterEngine == "builtIn" {
+                    Text("纯端侧离线运行（YOLO + Pose + 抛物线 + OSNet 聚类），零 API 费用。")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                } else {
+                    Divider().background(Color.white.opacity(0.08))
+
+                    if settings.shooterEngine == "openai_compatible" {
+                        Text("支持标准 OpenAI 兼容视觉接口（/v1/chat/completions），可接入 OpenAI、硅基流动、OpenRouter 或本地 Ollama 视觉模型。")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(settings.shooterEngine == "gemini" ? "Gemini API Key" : "API Key")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        HStack(spacing: 8) {
+                            Group {
+                                if revealGeminiKey {
+                                    TextField(
+                                        settings.shooterEngine == "gemini" ? "AIza..." : "sk-...",
+                                        text: activeAPIKeyBinding
+                                    )
+                                } else {
+                                    SecureField(
+                                        settings.shooterEngine == "gemini" ? "AIza..." : "sk-...",
+                                        text: activeAPIKeyBinding
+                                    )
+                                }
+                            }
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12, design: .monospaced))
+
+                            Button(action: { revealGeminiKey.toggle() }) {
+                                Image(systemName: revealGeminiKey ? "eye.slash" : "eye")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.secondary)
+                                    .frame(width: 28, height: 26)
+                                    .background(Color.white.opacity(0.07))
+                                    .cornerRadius(6)
+                            }
+                            .buttonStyle(.desktopHover)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("模型（点击切换或拉取最新列表）")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        HStack(spacing: 6) {
+                            Picker("", selection: activeModelBinding) {
+                                ForEach(mergedModelOptions, id: \.self) { modelId in
+                                    Text(modelDisplayLabel(modelId)).tag(modelId)
+                                }
+                            }
+                            .labelsHidden()
+
+                            Button(action: refreshGeminiModels) {
+                                HStack(spacing: 4) {
+                                    if isLoadingGeminiModels {
+                                        ProgressView().controlSize(.mini)
+                                    } else {
+                                        Image(systemName: "arrow.clockwise")
+                                            .font(.system(size: 11, weight: .semibold))
+                                    }
+                                    Text(isLoadingGeminiModels ? "获取中" : "获取模型")
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundColor(.white.opacity(0.85))
+                                .padding(.horizontal, 8)
+                                .frame(height: 24)
+                                .background(Color.white.opacity(0.08))
+                                .cornerRadius(6)
+                            }
+                            .buttonStyle(.desktopHover)
+                            .disabled(isLoadingGeminiModels || currentActiveAPIKey.isEmpty)
+                            .help("从接口拉取当前 Key 可用的模型列表")
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("API Base URL")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        TextField(
+                            settings.shooterEngine == "gemini"
+                                ? "https://generativelanguage.googleapis.com"
+                                : "https://api.openai.com/v1",
+                            text: activeBaseURLBinding
+                        )
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12, design: .monospaced))
+                    }
+
+                    HStack(spacing: 10) {
+                        Button(action: runGeminiConnectionTest) {
+                            HStack(spacing: 6) {
+                                if isTestingGemini {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Image(systemName: "network")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                }
+                                Text(isTestingGemini ? "测试中..." : "测试连接")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.brandOrange.opacity(0.85))
+                            .cornerRadius(7)
+                        }
+                        .buttonStyle(.desktopHover)
+                        .disabled(isTestingGemini || currentActiveAPIKey.isEmpty)
+
+                        if let result = geminiTestResult {
+                            Text(result.message)
+                                .font(.caption)
+                                .foregroundColor(result.ok ? .neonGreen : .brandRed)
+                                .lineLimit(2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var mergedModelOptions: [String] {
+        var list = settings.shooterEngine == "openai_compatible" ? availableOpenAIModels : availableGeminiModels
+        let current = activeModelBinding.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !current.isEmpty && !list.contains(current) {
+            list.insert(current, at: 0)
+        }
+        return list
+    }
+
+    private func modelDisplayLabel(_ id: String) -> String {
+        if id == "gemini-flash-latest" { return "gemini-flash-latest（推荐 · 自动最新）" }
+        if id == "gemini-3-flash-preview" { return "gemini-3-flash-preview（高精度高性价比）" }
+        if id == "gemini-3.1-flash-lite" { return "gemini-3.1-flash-lite（极速低成本）" }
+        if id == "gemini-2.5-pro" { return "gemini-2.5-pro（高精度）" }
+        return id
+    }
+
+    private func buildCurrentAIConfig() -> GeminiShooterConfig {
+        if settings.shooterEngine == "openai_compatible" {
+            return GeminiShooterConfig(
+                provider: .openAICompatible,
+                apiKey: settings.openAIAPIKey,
+                model: settings.openAIModel,
+                baseURL: settings.openAIBaseURL
+            )
+        }
+        return GeminiShooterConfig(
+            provider: .gemini,
+            apiKey: settings.geminiAPIKey,
+            model: settings.geminiModel,
+            baseURL: settings.geminiBaseURL
+        )
+    }
+
+    private func refreshGeminiModels() {
+        isLoadingGeminiModels = true
+        let cfg = buildCurrentAIConfig()
+        Task {
+            let res = await GeminiShooterResolver.fetchAvailableModels(config: cfg)
+            await MainActor.run {
+                isLoadingGeminiModels = false
+                switch res {
+                case .success(let models):
+                    if !models.isEmpty {
+                        if cfg.provider == .openAICompatible {
+                            availableOpenAIModels = models
+                            if !models.contains(settings.openAIModel), let first = models.first {
+                                settings.openAIModel = first
+                            }
+                        } else {
+                            availableGeminiModels = models
+                            if !models.contains(settings.geminiModel), let first = models.first {
+                                settings.geminiModel = first
+                            }
+                        }
+                        geminiTestResult = (true, "已获取 \(models.count) 个可用模型")
+                    } else {
+                        geminiTestResult = (false, "未返回可用模型")
+                    }
+                case .failure(let err):
+                    geminiTestResult = (false, err.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func runGeminiConnectionTest() {
+        isTestingGemini = true
+        geminiTestResult = nil
+        let cfg = buildCurrentAIConfig()
+        Task {
+            let res = await GeminiShooterResolver.testConnection(config: cfg)
+            await MainActor.run {
+                isTestingGemini = false
+                switch res {
+                case .success(let msg):
+                    geminiTestResult = (true, msg)
+                case .failure(let err):
+                    geminiTestResult = (false, err.localizedDescription)
+                }
+            }
+        }
+    }
+
     // MARK: - 归纳组件
     
     private var modeDescription: String {

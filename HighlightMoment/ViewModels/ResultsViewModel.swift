@@ -309,6 +309,7 @@ final class ResultsViewModel: ObservableObject {
         }
 
         let actionModelURL = resolveBundledModelURL(name: "shooting_action")
+        let geminiConfig = SettingsService.shared.makeGeminiShooterConfig()
 
         isGroupingPlayers = true
         groupingTargetSession = session
@@ -338,7 +339,8 @@ final class ResultsViewModel: ObservableObject {
                     config: ShooterGroupingConfig(
                         similarityThreshold: 0.78,
                         frameStride: 2,
-                        overlapReviewThreshold: 0.15
+                        overlapReviewThreshold: 0.15,
+                        geminiConfig: geminiConfig
                     )
                 )
                 let result = await service.groupClips(inputs) { done, total in

@@ -527,4 +527,409 @@ final class ShooterGroupingTests: XCTestCase {
         let selection = ShooterFinder.selectShooter(events: events, goalTimestamp: 5.0)
         XCTAssertEqual(selection?.trackId, 11)
     }
+
+    // MARK: - Gemini Set-of-Mark 响应解析
+
+    func testGeminiResponseParserHandlesFencedAndNullJSON() {
+        let fenced = """
+        ```json
+        {"shooter_box_id": 3, "shot_timestamp": 2.8, "confidence": "high", "reason": "Right corner 3pt"}
+        ```
+        """
+        let parsed = GeminiShooterResolver.parseResponseJSON(fenced)
+        XCTAssertNotNil(parsed)
+        XCTAssertEqual(parsed?.shooter_box_id, 3)
+        XCTAssertEqual(parsed?.shot_timestamp ?? 0, 2.8, accuracy: 0.001)
+        XCTAssertEqual(parsed?.confidence, "high")
+
+        let nullBox = #"{"shooter_box_id": null, "shot_timestamp": null, "confidence": "low", "reason": "occluded"}"#
+        let parsedNull = GeminiShooterResolver.parseResponseJSON(nullBox)
+        XCTAssertNotNil(parsedNull)
+        XCTAssertNil(parsedNull?.shooter_box_id)
+    }
+
+    func testGeminiModelsListParserFiltersAndOrdersModels() {
+        let json = """
+        {
+          "models": [
+            {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
+            {"name": "models/gemini-2.0-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-2.5-pro", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/imagen-3.0-generate-002", "supportedGenerationMethods": ["predict"]}
+          ]
+        }
+        """
+        let models = GeminiShooterResolver.parseModelsListJSON(Data(json.utf8))
+        XCTAssertEqual(models, ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"])
+    }
+
+    /// 黑白球衣在同侧背景下即使 OSNet 余弦相似度 > 0.80，也应被上衣主色调差异惩罚拆开。
+    func testClusterSeparatesBlackAndWhiteJerseyPlayers() {
+        let vA1 = ShooterClusterer.l2Normalize([0.90, 0.40, 0.15, 0.05])
+        let vA2 = ShooterClusterer.l2Normalize([0.89, 0.42, 0.15, 0.05])
+        let vB1 = ShooterClusterer.l2Normalize([0.82, 0.52, 0.20, 0.08])
+        XCTAssertGreaterThan(ShooterClusterer.cosineSimilarity(vA1, vB1), 0.80)
+
+        let blackJersey = BodyProfile(
+            relativeHeight: 1.0,
+            aspectRatio: 0.32,
+            skeletonBuildRatio: 0.45,
+            jerseyColor: JerseyColorSample(r: 0.14, g: 0.15, b: 0.16),
+            sampleCount: 2
+        )
+        let whiteJersey = BodyProfile(
+            relativeHeight: 1.0,
+            aspectRatio: 0.32,
+            skeletonBuildRatio: 0.45,
+            jerseyColor: JerseyColorSample(r: 0.78, g: 0.79, b: 0.76),
+            sampleCount: 2
+        )
+
+        let (assignments, groupCount) = ShooterClusterer.cluster(
+            items: [
+                ClusterInput(clipId: "black_1", vector: vA1, bodyProfile: blackJersey),
+                ClusterInput(clipId: "black_2", vector: vA2, bodyProfile: blackJersey),
+                ClusterInput(clipId: "white_1", vector: vB1, bodyProfile: whiteJersey)
+            ],
+            threshold: 0.78
+        )
+
+        XCTAssertEqual(groupCount, 2)
+        XCTAssertEqual(assignments["black_1"], assignments["black_2"])
+        XCTAssertNotEqual(assignments["black_1"], assignments["white_1"])
+    }
+
+    func testGeminiGroupingJSONParsers() {
+        let batchRaw = """
+        ```json
+        {"groups": [[1, 3], [2, 4, 5]]}
+        ```
+        """
+        let groups = GeminiShooterResolver.parseGroupingGroupsJSON(batchRaw, maxIndex: 5)
+        XCTAssertEqual(groups, [[1, 3], [2, 4, 5]])
+
+        let incRaw = #"{"assignments": {"1": "G1", "2": "N1"}}"#
+        let map = GeminiShooterResolver.parseIncrementalGroupingJSON(incRaw)
+        XCTAssertEqual(map?["1"], "G1")
+        XCTAssertEqual(map?["2"], "N1")
+    }
+
+    func testLiveGemini5ClipsE2E() async throws {
+        guard let keyFile = ProcessInfo.processInfo.environment["HM_GEMINI_KEY_FILE"],
+              let outDir = ProcessInfo.processInfo.environment["HM_GEMINI_OUT_DIR"],
+              let rawKey = try? String(contentsOfFile: keyFile, encoding: .utf8) else {
+            throw XCTSkip("跳过在线 Gemini 端到端测试（未设置 HM_GEMINI_KEY_FILE）")
+        }
+        let apiKey = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !apiKey.isEmpty else {
+            throw XCTSkip("Gemini API Key 为空")
+        }
+
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let resDir = repoRoot.appendingPathComponent("HighlightMoment/Resources")
+        let clipsDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Documents/HighlightClips/DJI_20261208203828_0212_D")
+
+        let clipNames = [
+            "clip_10_201s.mp4",
+            "clip_11_243s.mp4",
+            "clip_12_260s.mp4",
+            "clip_14_303s.mp4",
+            "clip_15_309s.mp4"
+        ]
+        let inputs = clipNames.map { name in
+            ClipGroupingInput(
+                clipId: name,
+                videoURL: clipsDir.appendingPathComponent(name),
+                goalTimestampInClip: 4.0
+            )
+        }
+
+        let geminiCfg = GeminiShooterConfig(
+            apiKey: apiKey,
+            model: "gemini-flash-latest",
+            fallbackMode: .allClips
+        )
+
+        let service = try ShooterGroupingService(
+            detectorModelURL: resDir.appendingPathComponent("best.mlpackage"),
+            poseModelURL: resDir.appendingPathComponent("yolo11n-pose.mlpackage"),
+            reidModelURL: resDir.appendingPathComponent("osnet_x1_0_msmt17.mlpackage"),
+            config: ShooterGroupingConfig(
+                similarityThreshold: 0.78,
+                frameStride: 2,
+                overlapReviewThreshold: 0.15,
+                geminiConfig: geminiCfg
+            )
+        )
+
+        let result = await service.groupClips(inputs)
+        let outURL = URL(fileURLWithPath: outDir)
+        try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
+
+        print("=== GEMINI E2E RESULT (groups=\(result.groupCount)) ===")
+        for item in result.items {
+            let shotStr = item.shotTimestamp.map { String(format: "%.2fs", $0) } ?? "nil"
+            print("CLIP=\(item.clipId) | group=\(item.groupId ?? "nil") | needsReview=\(item.needsReview) | shot=\(shotStr) | overlap=\(String(format: "%.2f", item.bestOverlap)) | avatarBytes=\(item.avatarJPEGData?.count ?? 0)")
+            if let data = item.avatarJPEGData {
+                let dst = outURL.appendingPathComponent(item.clipId.replacingOccurrences(of: ".mp4", with: "_avatar.jpg"))
+                try data.write(to: dst)
+            }
+        }
+        XCTAssertEqual(result.items.count, 5)
+    }
+
+    /// 对比第 1–10 个真实片段：纯本地内置引擎 vs 纯 Gemini AI 引擎（全 AI 找人 + 全 AI 分组）
+    func testCompare1To10BothEngines() async throws {
+        guard let keyFile = ProcessInfo.processInfo.environment["HM_GEMINI_KEY_FILE"],
+              let outDir = ProcessInfo.processInfo.environment["HM_COMPARE_OUT_DIR"],
+              let rawKey = try? String(contentsOfFile: keyFile, encoding: .utf8) else {
+            throw XCTSkip("跳过 1-10 双引擎对比测试（未设置 HM_GEMINI_KEY_FILE / HM_COMPARE_OUT_DIR）")
+        }
+        let apiKey = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !apiKey.isEmpty else { throw XCTSkip("Gemini API Key 为空") }
+
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let resDir = repoRoot.appendingPathComponent("HighlightMoment/Resources")
+        let clipsDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Documents/HighlightClips/DJI_20261208203828_0212_D")
+
+        let clipNames = [
+            "clip_2_35s.mp4",
+            "clip_3_43s.mp4",
+            "clip_4_90s.mp4",
+            "clip_5_98s.mp4",
+            "clip_6_120s.mp4",
+            "clip_7_175s.mp4",
+            "clip_8_188s.mp4",
+            "clip_9_199s.mp4",
+            "clip_10_201s.mp4",
+            "clip_11_243s.mp4"
+        ]
+        let inputs = clipNames.map { name in
+            ClipGroupingInput(
+                clipId: name,
+                videoURL: clipsDir.appendingPathComponent(name),
+                goalTimestampInClip: 4.0
+            )
+        }
+
+        let builtInService = try ShooterGroupingService(
+            detectorModelURL: resDir.appendingPathComponent("best.mlpackage"),
+            poseModelURL: resDir.appendingPathComponent("yolo11n-pose.mlpackage"),
+            reidModelURL: resDir.appendingPathComponent("osnet_x1_0_msmt17.mlpackage"),
+            config: ShooterGroupingConfig(
+                similarityThreshold: 0.78,
+                frameStride: 2,
+                overlapReviewThreshold: 0.15,
+                geminiConfig: nil
+            )
+        )
+        let builtInRes = await builtInService.groupClips(inputs)
+
+        let aiService = try ShooterGroupingService(
+            detectorModelURL: resDir.appendingPathComponent("best.mlpackage"),
+            poseModelURL: resDir.appendingPathComponent("yolo11n-pose.mlpackage"),
+            reidModelURL: resDir.appendingPathComponent("osnet_x1_0_msmt17.mlpackage"),
+            config: ShooterGroupingConfig(
+                similarityThreshold: 0.78,
+                frameStride: 2,
+                overlapReviewThreshold: 0.15,
+                geminiConfig: GeminiShooterConfig(apiKey: apiKey, model: "gemini-flash-latest")
+            )
+        )
+        let aiRes = await aiService.groupClips(inputs)
+
+        let outURL = URL(fileURLWithPath: outDir)
+        try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
+
+        struct CompareItem: Codable {
+            let clipId: String
+            let builtInGroup: String?
+            let builtInNeedsReview: Bool
+            let builtInShot: Double?
+            let builtInOverlap: Double
+            let builtInAvatar: String?
+            let aiGroup: String?
+            let aiNeedsReview: Bool
+            let aiShot: Double?
+            let aiOverlap: Double
+            let aiAvatar: String?
+        }
+        struct CompareReport: Codable {
+            let builtInGroupCount: Int
+            let aiGroupCount: Int
+            let items: [CompareItem]
+        }
+
+        let builtInMap = Dictionary(uniqueKeysWithValues: builtInRes.items.map { ($0.clipId, $0) })
+        let aiMap = Dictionary(uniqueKeysWithValues: aiRes.items.map { ($0.clipId, $0) })
+
+        var rows: [CompareItem] = []
+        for name in clipNames {
+            let b = builtInMap[name]
+            let a = aiMap[name]
+            let stem = name.replacingOccurrences(of: ".mp4", with: "")
+            var bFile: String?
+            if let data = b?.avatarJPEGData {
+                let fn = "builtin_\(stem).jpg"
+                try data.write(to: outURL.appendingPathComponent(fn))
+                bFile = fn
+            }
+            var aFile: String?
+            if let data = a?.avatarJPEGData {
+                let fn = "ai_\(stem).jpg"
+                try data.write(to: outURL.appendingPathComponent(fn))
+                aFile = fn
+            }
+            rows.append(CompareItem(
+                clipId: name,
+                builtInGroup: b?.groupId,
+                builtInNeedsReview: b?.needsReview ?? true,
+                builtInShot: b?.shotTimestamp,
+                builtInOverlap: b?.bestOverlap ?? 1.0,
+                builtInAvatar: bFile,
+                aiGroup: a?.groupId,
+                aiNeedsReview: a?.needsReview ?? true,
+                aiShot: a?.shotTimestamp,
+                aiOverlap: a?.bestOverlap ?? 1.0,
+                aiAvatar: aFile
+            ))
+        }
+
+        let report = CompareReport(
+            builtInGroupCount: builtInRes.groupCount,
+            aiGroupCount: aiRes.groupCount,
+            items: rows
+        )
+        let jsonData = try JSONEncoder().encode(report)
+        try jsonData.write(to: outURL.appendingPathComponent("results.json"))
+        print("=== COMPARE 1-10 DONE: builtInGroups=\(builtInRes.groupCount) aiGroups=\(aiRes.groupCount) ===")
+        XCTAssertEqual(rows.count, 10)
+    }
+
+    func testCompare1124First20() async throws {
+        guard ProcessInfo.processInfo.environment["HM_1124_COMPARE"] == "1",
+              let keyFile = ProcessInfo.processInfo.environment["HM_GEMINI_KEY_FILE"],
+              let outDir = ProcessInfo.processInfo.environment["HM_COMPARE_OUT_DIR"],
+              let rawKey = try? String(contentsOfFile: keyFile, encoding: .utf8) else {
+            throw XCTSkip("跳过 1124 前 20 个视频对比测试")
+        }
+        let apiKey = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !apiKey.isEmpty else { throw XCTSkip("Gemini API Key 为空") }
+
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let resDir = repoRoot.appendingPathComponent("HighlightMoment/Resources")
+        let clipsDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Documents/HighlightClips/DJI_20261124191809_0207_D")
+
+        let allFiles = (try? FileManager.default.contentsOfDirectory(atPath: clipsDir.path)) ?? []
+        let mp4s = allFiles.filter { $0.hasSuffix(".mp4") }.sorted { a, b in
+            func num(_ s: String) -> (Int, Int) {
+                let parts = s.split(separator: "_")
+                let n1 = parts.count > 1 ? (Int(parts[1]) ?? 999999) : 999999
+                let n2 = parts.count > 2 ? (Int(parts[2].replacingOccurrences(of: "s.mp4", with: "")) ?? 999999) : 999999
+                return (n1, n2)
+            }
+            return num(a) < num(b)
+        }
+        let clipNames = Array(mp4s.prefix(20))
+        let inputs = clipNames.map {
+            ClipGroupingInput(clipId: $0, videoURL: clipsDir.appendingPathComponent($0), goalTimestampInClip: 4.0)
+        }
+
+        let builtInService = try ShooterGroupingService(
+            detectorModelURL: resDir.appendingPathComponent("best.mlpackage"),
+            poseModelURL: resDir.appendingPathComponent("yolo11n-pose.mlpackage"),
+            reidModelURL: resDir.appendingPathComponent("osnet_x1_0_msmt17.mlpackage"),
+            config: ShooterGroupingConfig(similarityThreshold: 0.78, frameStride: 2, overlapReviewThreshold: 0.15, geminiConfig: nil)
+        )
+        let builtInRes = await builtInService.groupClips(inputs)
+
+        let aiService = try ShooterGroupingService(
+            detectorModelURL: resDir.appendingPathComponent("best.mlpackage"),
+            poseModelURL: resDir.appendingPathComponent("yolo11n-pose.mlpackage"),
+            reidModelURL: resDir.appendingPathComponent("osnet_x1_0_msmt17.mlpackage"),
+            config: ShooterGroupingConfig(
+                similarityThreshold: 0.78,
+                frameStride: 2,
+                overlapReviewThreshold: 0.15,
+                geminiConfig: GeminiShooterConfig(apiKey: apiKey, model: "gemini-flash-latest")
+            )
+        )
+        let aiRes = await aiService.groupClips(inputs)
+
+        let outURL = URL(fileURLWithPath: outDir)
+        try FileManager.default.createDirectory(at: outURL, withIntermediateDirectories: true)
+
+        struct CompareItem: Codable {
+            let clipId: String
+            let builtInGroup: String?
+            let builtInNeedsReview: Bool
+            let builtInShot: Double?
+            let builtInOverlap: Double
+            let builtInAvatar: String?
+            let aiGroup: String?
+            let aiNeedsReview: Bool
+            let aiShot: Double?
+            let aiOverlap: Double
+            let aiAvatar: String?
+        }
+        struct CompareReport: Codable {
+            let builtInGroupCount: Int
+            let aiGroupCount: Int
+            let items: [CompareItem]
+        }
+
+        let builtInMap = Dictionary(uniqueKeysWithValues: builtInRes.items.map { ($0.clipId, $0) })
+        let aiMap = Dictionary(uniqueKeysWithValues: aiRes.items.map { ($0.clipId, $0) })
+
+        var rows: [CompareItem] = []
+        for name in clipNames {
+            let b = builtInMap[name]
+            let a = aiMap[name]
+            let stem = name.replacingOccurrences(of: ".mp4", with: "")
+            var bFile: String?
+            if let data = b?.avatarJPEGData {
+                let fn = "builtin_\(stem).jpg"
+                try data.write(to: outURL.appendingPathComponent(fn))
+                bFile = fn
+            }
+            var aFile: String?
+            if let data = a?.avatarJPEGData {
+                let fn = "ai_\(stem).jpg"
+                try data.write(to: outURL.appendingPathComponent(fn))
+                aFile = fn
+            }
+            rows.append(CompareItem(
+                clipId: name,
+                builtInGroup: b?.groupId,
+                builtInNeedsReview: b?.needsReview ?? true,
+                builtInShot: b?.shotTimestamp,
+                builtInOverlap: b?.bestOverlap ?? 1.0,
+                builtInAvatar: bFile,
+                aiGroup: a?.groupId,
+                aiNeedsReview: a?.needsReview ?? true,
+                aiShot: a?.shotTimestamp,
+                aiOverlap: a?.bestOverlap ?? 1.0,
+                aiAvatar: aFile
+            ))
+        }
+
+        let report = CompareReport(builtInGroupCount: builtInRes.groupCount, aiGroupCount: aiRes.groupCount, items: rows)
+        let jsonData = try JSONEncoder().encode(report)
+        try jsonData.write(to: outURL.appendingPathComponent("results.json"))
+        print("=== COMPARE 1124 (20) DONE: builtInGroups=\(builtInRes.groupCount) aiGroups=\(aiRes.groupCount) ===")
+        XCTAssertEqual(rows.count, clipNames.count)
+    }
 }

@@ -1392,21 +1392,6 @@ struct ModernResultsView: View {
             Divider().background(Color.white.opacity(0.07))
 
             if inspectorTab == .groups {
-                // 判定状态筛选只作用于片段列表；「微调」针对当前片段，不显示筛选
-                Picker("library_filter_label".localized, selection: $clipFilter) {
-                    Text("library_filter_all".localized).tag(ClipSelectionFilter.all)
-                    Text("library_filter_verdict_pending".localized(verdictPendingCount))
-                        .tag(ClipSelectionFilter.pending)
-                    Text("library_filter_excluded".localized).tag(ClipSelectionFilter.excluded)
-                }
-                .pickerStyle(.segmented)
-                .controlSize(.small)
-                .labelsHidden()
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-
-                Divider().background(Color.white.opacity(0.07))
-
                 ZStack(alignment: .bottom) {
                     ScrollView(.vertical, showsIndicators: true) {
                         groupsInspectorContent(for: clip)
