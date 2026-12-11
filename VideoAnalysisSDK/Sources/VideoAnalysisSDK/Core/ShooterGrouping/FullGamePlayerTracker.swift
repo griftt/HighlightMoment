@@ -20,17 +20,32 @@ public struct ByteTrackDetection: Sendable {
     public let pose: PoseDetection?
     /// 可选：胸口球衣明暗度（0~1），用于在篮下贴身对抗时防止白队与深色队互相串号
     public let jerseyLuminance: Double?
+    /// 可选：本帧外观特征（仅混战/重叠帧按需计算），用于动态外观权重的匹配打分
+    public let appearance: [Float]?
 
     public init(
         box: CGRect,
         confidence: Float,
         pose: PoseDetection? = nil,
-        jerseyLuminance: Double? = nil
+        jerseyLuminance: Double? = nil,
+        appearance: [Float]? = nil
     ) {
         self.box = box
         self.confidence = confidence
         self.pose = pose
         self.jerseyLuminance = jerseyLuminance
+        self.appearance = appearance
+    }
+}
+
+/// 单次观测记录（观测中心 + 时间），供观测引导动量（OCM）估计真实运动方向
+public struct TrackObservation: Sendable {
+    public let time: TimeInterval
+    public let center: CGPoint
+
+    public init(time: TimeInterval, center: CGPoint) {
+        self.time = time
+        self.center = center
     }
 }
 
@@ -48,12 +63,15 @@ public final class FullGameTrack {
     public var standingHeights: [Double] = []
     public var bestAvatarJPEG: Data?
     public var bestAvatarOverlap: Double = 1.0
+    /// 最近 3~5 次观测中心，用于遮挡后按真实位移方向修正速度（Observation-Centric Momentum）
+    public var recentObservations: [TrackObservation] = []
 
     public init(id: Int, box: CGRect, time: TimeInterval) {
         self.id = id
         self.box = box
         self.firstSeenTime = time
         self.lastSeenTime = time
+        self.recentObservations = [TrackObservation(time: time, center: CGPoint(x: box.midX, y: box.midY))]
     }
 
     public func predictedBox(at time: TimeInterval) -> CGRect {
@@ -61,22 +79,49 @@ public final class FullGameTrack {
         return box.offsetBy(dx: vx * dt, dy: vy * dt)
     }
 
-    public func update(with newBox: CGRect, at time: TimeInterval) {
+    /// 观测引导动量方向（单位向量）：只用真实观测点，避免线性外推在急停/变向时失真
+    public var observationDirection: CGVector? {
+        guard recentObservations.count >= 2,
+              let first = recentObservations.first,
+              let last = recentObservations.last else { return nil }
+        let dt = last.time - first.time
+        guard dt > 0.08 else { return nil }
+        let dx = (last.center.x - first.center.x) / CGFloat(dt)
+        let dy = (last.center.y - first.center.y) / CGFloat(dt)
+        let norm = hypot(dx, dy)
+        guard norm > 0.01 else { return nil }
+        return CGVector(dx: dx / norm, dy: dy / norm)
+    }
+
+    public func update(with newBox: CGRect, at time: TimeInterval, reestimateVelocity: Bool = true) {
         let dt = CGFloat(time - lastSeenTime)
+        let newCenter = CGPoint(x: newBox.midX, y: newBox.midY)
         if dt > 0.01 && dt <= 0.6 {
-            let instVx = (newBox.midX - box.midX) / dt
-            let instVy = (newBox.midY - box.midY) / dt
+            let instVx = (newCenter.x - box.midX) / dt
+            let instVy = (newCenter.y - box.midY) / dt
             // 指数滑动平均速度，抑制单帧抖动
             vx = vx * 0.65 + instVx * 0.35
             vy = vy * 0.65 + instVy * 0.35
         } else if dt > 0.6 {
-            vx = 0
-            vy = 0
+            // OCM：遮挡后重新观测时，用「遮挡前最后观测点 → 当前观测点」的真实位移定速，
+            // 而不是把旧速度一路外推；跨度超过 1.2s 的运动已不可信，直接归零
+            if reestimateVelocity, dt <= 1.2, let lastObserved = recentObservations.last,
+               lastObserved.time >= lastSeenTime - 0.05 {
+                vx = (newCenter.x - lastObserved.center.x) / dt
+                vy = (newCenter.y - lastObserved.center.y) / dt
+            } else {
+                vx = 0
+                vy = 0
+            }
         }
         box = newBox
         lastSeenTime = time
         hitCount += 1
         isLost = false
+        recentObservations.append(TrackObservation(time: time, center: newCenter))
+        if recentObservations.count > 5 {
+            recentObservations.removeFirst(recentObservations.count - 5)
+        }
     }
 
     public var averageEmbedding: [Float]? {
@@ -100,6 +145,8 @@ public final class ByteTrackEngine {
     public let lowConfThreshold: Float
     public let maxLostDuration: TimeInterval
     public let reidReattachThreshold: Float
+    /// 遮挡后是否用真实位移重估速度（OCM）；关闭时回退为速度归零
+    public let reestimatesVelocityAfterOcclusion: Bool
 
     private var nextTrackId: Int = 1
     public private(set) var activeTracks: [FullGameTrack] = []
@@ -110,12 +157,14 @@ public final class ByteTrackEngine {
         highConfThreshold: Float = 0.42,
         lowConfThreshold: Float = 0.18,
         maxLostDuration: TimeInterval = 14.0,
-        reidReattachThreshold: Float = 0.78
+        reidReattachThreshold: Float = 0.78,
+        reestimatesVelocityAfterOcclusion: Bool = true
     ) {
         self.highConfThreshold = highConfThreshold
         self.lowConfThreshold = lowConfThreshold
         self.maxLostDuration = maxLostDuration
         self.reidReattachThreshold = reidReattachThreshold
+        self.reestimatesVelocityAfterOcclusion = reestimatesVelocityAfterOcclusion
     }
 
     public var allTracksById: [Int: FullGameTrack] {
@@ -127,10 +176,12 @@ public final class ByteTrackEngine {
     }
 
     /// 输入当前帧检测框，返回 `(trackId, detectionIndex)` 匹配结果
+    /// - Parameter hintPairs: 第二级掩码仲裁给出的高置信匹配对，优先于运动/外观代价生效
     public func update(
         detections: [ByteTrackDetection],
         timestamp: TimeInterval,
-        reidProvider: ((CGRect) -> [Float]?)? = nil
+        reidProvider: ((CGRect) -> [Float]?)? = nil,
+        hintPairs: [(trackId: Int, detIndex: Int)] = []
     ) -> [(trackId: Int, detIndex: Int)] {
         var highIndices: [Int] = []
         var lowIndices: [Int] = []
@@ -146,17 +197,49 @@ public final class ByteTrackEngine {
         var matchedTrackIds = Set<Int>()
         var matchedDetIndices = Set<Int>()
 
-        // 阶段 1：高置信度框 vs 活跃轨迹（预测框 IoU + 中心距离）
+        // 阶段 0：先落地第二级掩码仲裁的匹配对（仅接受最近仍在活动的轨迹）
+        if !hintPairs.isEmpty {
+            let tracksByIdAtStart = allTracksById
+            for hint in hintPairs {
+                guard hint.detIndex >= 0, hint.detIndex < detections.count,
+                      !matchedDetIndices.contains(hint.detIndex),
+                      !matchedTrackIds.contains(hint.trackId),
+                      let track = tracksByIdAtStart[hint.trackId],
+                      (timestamp - track.lastSeenTime) <= 2.0 else { continue }
+                track.update(with: detections[hint.detIndex].box, at: timestamp, reestimateVelocity: reestimatesVelocityAfterOcclusion)
+                matchedPairs.append((hint.trackId, hint.detIndex))
+                matchedTrackIds.insert(hint.trackId)
+                matchedDetIndices.insert(hint.detIndex)
+            }
+        }
+
+        // 每个检测框与同帧其他框的最大重叠度，用于动态外观权重
+        var maxOverlapByDet: [Int: Double] = [:]
+        maxOverlapByDet.reserveCapacity(detections.count)
+        for (i, det) in detections.enumerated() {
+            var best = 0.0
+            for (j, other) in detections.enumerated() where j != i {
+                best = max(best, SimpleIoUTracker.overlapRatio(subject: det.box, other: other.box))
+            }
+            maxOverlapByDet[i] = best
+        }
+
+        let unmatchedHighIndices = highIndices.filter { !matchedDetIndices.contains($0) }
+        let unmatchedLowIndices = lowIndices.filter { !matchedDetIndices.contains($0) }
+
+        // 阶段 1：高置信度框 vs 活跃轨迹（预测框 IoU + 中心距离 + OCM 方向一致性 + 动态外观）
+        let stage1Pool = activeTracks.filter { !matchedTrackIds.contains($0.id) }
         let stage1 = greedyMatch(
-            tracks: activeTracks,
-            detIndices: highIndices,
+            tracks: stage1Pool,
+            detIndices: unmatchedHighIndices,
             detections: detections,
             timestamp: timestamp,
-            minScore: 0.22
+            minScore: 0.22,
+            maxOverlapByDet: maxOverlapByDet
         )
         for (tIdx, dIdx) in stage1 {
-            let track = activeTracks[tIdx]
-            track.update(with: detections[dIdx].box, at: timestamp)
+            let track = stage1Pool[tIdx]
+            track.update(with: detections[dIdx].box, at: timestamp, reestimateVelocity: reestimatesVelocityAfterOcclusion)
             matchedPairs.append((track.id, dIdx))
             matchedTrackIds.insert(track.id)
             matchedDetIndices.insert(dIdx)
@@ -164,19 +247,20 @@ public final class ByteTrackEngine {
 
         // 阶段 2：低置信度框 vs 剩余未匹配活跃轨迹 & 刚丢失不久的轨迹（ByteTrack 核心，抗篮下遮挡）
         let remainingActive = activeTracks.filter { !matchedTrackIds.contains($0.id) }
-        let recentLost = lostTracks.filter { (timestamp - $0.lastSeenTime) <= 2.5 }
+        let recentLost = lostTracks.filter { (timestamp - $0.lastSeenTime) <= 2.5 && !matchedTrackIds.contains($0.id) }
         let stage2Pool = remainingActive + recentLost
         let stage2 = greedyMatch(
             tracks: stage2Pool,
-            detIndices: lowIndices,
+            detIndices: unmatchedLowIndices,
             detections: detections,
             timestamp: timestamp,
             minScore: 0.20,
-            iouOnly: true
+            iouOnly: true,
+            maxOverlapByDet: maxOverlapByDet
         )
         for (tIdx, dIdx) in stage2 {
             let track = stage2Pool[tIdx]
-            track.update(with: detections[dIdx].box, at: timestamp)
+            track.update(with: detections[dIdx].box, at: timestamp, reestimateVelocity: reestimatesVelocityAfterOcclusion)
             matchedPairs.append((track.id, dIdx))
             matchedTrackIds.insert(track.id)
             matchedDetIndices.insert(dIdx)
@@ -231,7 +315,7 @@ public final class ByteTrackEngine {
             }
 
             if let track = bestTrack {
-                track.update(with: det.box, at: timestamp)
+                track.update(with: det.box, at: timestamp, reestimateVelocity: reestimatesVelocityAfterOcclusion)
                 matchedPairs.append((track.id, dIdx))
                 matchedTrackIds.insert(track.id)
                 matchedDetIndices.insert(dIdx)
@@ -365,7 +449,8 @@ public final class ByteTrackEngine {
         detections: [ByteTrackDetection],
         timestamp: TimeInterval,
         minScore: Double,
-        iouOnly: Bool = false
+        iouOnly: Bool = false,
+        maxOverlapByDet: [Int: Double] = [:]
     ) -> [(trackIdx: Int, detIdx: Int)] {
         guard !tracks.isEmpty, !detIndices.isEmpty else { return [] }
         struct Pair {
@@ -380,6 +465,8 @@ public final class ByteTrackEngine {
             let pred = track.predictedBox(at: timestamp)
             let refH = max(Double(pred.height), 0.05)
             let trackLum = track.averageJerseyColor?.luminance
+            let trackVec = track.averageEmbedding
+            let trackDir = iouOnly ? nil : track.observationDirection
             for dIdx in detIndices {
                 let det = detections[dIdx]
                 let box = det.box
@@ -391,6 +478,33 @@ public final class ByteTrackEngine {
                     let dist = Double(hypot(pred.midX - box.midX, pred.midY - box.midY))
                     let prox = max(0.0, 1.0 - dist / (refH * 1.4))
                     score = iou * 0.65 + prox * 0.35
+
+                    // OCM 运动方向一致性：区分篮下相向交叉的两人
+                    if reestimatesVelocityAfterOcclusion, let dir = trackDir {
+                        let dx = box.midX - track.box.midX
+                        let dy = box.midY - track.box.midY
+                        let norm = hypot(dx, dy)
+                        if norm > 0.01 {
+                            let cos = (dx * dir.dx + dy * dir.dy) / norm
+                            score += 0.08 * Double(cos)
+                        }
+                    }
+
+                    // 动态外观权重：干净帧以较高权重融合外观（运动项按 1-w 让位），
+                    // 重叠脏帧大幅降权，防止把防守人像素拉进射手轨迹
+                    if let detVec = det.appearance, let tVec = trackVec, detVec.count == tVec.count {
+                        let overlap = maxOverlapByDet[dIdx] ?? 0.0
+                        let weight: Double
+                        if overlap <= 0.12 {
+                            weight = 0.45
+                        } else if overlap <= 0.25 {
+                            weight = 0.25
+                        } else {
+                            weight = 0.08
+                        }
+                        let sim = Double(ShooterClusterer.cosineSimilarity(detVec, tVec))
+                        score = score * (1.0 - weight) + weight * sim
+                    }
                 }
                 // 阵营球衣明暗护栏：当白队与深色队在篮下贴身重叠时，大幅压低异队匹配分，防止 ID 互换
                 if let tLum = trackLum, let dLum = det.jerseyLuminance {

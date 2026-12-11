@@ -971,7 +971,8 @@ public final class ShooterGroupingService {
             let detectorOrientation = rotate180 ? Self.rotateOrientation180(baseOrientation) : baseOrientation
 
             let windowStart = max(0.0, (goalClips.first?.goalTs ?? 0) - 10.0)
-            let windowEnd = min(videoDuration, (goalClips.last?.goalTs ?? videoDuration) + 2.0)
+            // 扫描尾端放宽到最后一个进球 +3s：为「进球后散开补采样」留出人群退防的干净帧
+            let windowEnd = min(videoDuration, (goalClips.last?.goalTs ?? videoDuration) + 3.0)
             let totalSpan = max(1.0, windowEnd - windowStart)
 
             guard let reader = try? AVAssetReader(asset: asset) else {
@@ -1001,19 +1002,36 @@ public final class ShooterGroupingService {
                 highConfThreshold: 0.42,
                 lowConfThreshold: 0.18,
                 maxLostDuration: 16.0,
-                reidReattachThreshold: 0.78
+                reidReattachThreshold: 0.78,
+                reestimatesVelocityAfterOcclusion: ProcessInfo.processInfo.environment["HM_OCM"] != "0"
             )
             // clipId -> 进球窗口内的逐帧（球 + 篮筐 + 全场轨迹人框 + 骨架）记录，供精确球-手腕-持球-抛物线找射手
             var goalFramesByClip: [String: [FullGameGoalFrame]] = [:]
+            // clipId -> trackId -> 进球后散开期的补采样（更干净的头像与外观特征）
+            var postSamplesByClip: [String: [Int: FullGamePostSample]] = [:]
+            var postSampledKeys: Set<String> = []
             var lastReIDUpdateTime: [Int: TimeInterval] = [:]
             var lastSampleTime: TimeInterval = -100.0
             let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+
+            // 方案 A 第二级：篮下混战局部掩码仲裁器（Vision 原生人体实例 Mask + 融合 ReID）
+            // 环境变量 HM_MASK_ARBITER=0 可关闭（用于回归定位，默认开启）
+            let arbitrationEnabled = ProcessInfo.processInfo.environment["HM_MASK_ARBITER"] != "0"
+            let postSamplingEnabled = ProcessInfo.processInfo.environment["HM_POST_SAMPLE"] != "0"
+            let maskArbiter = VisionMaskArbiter(appearanceExtractor: { [self] image in
+                self.runEnhancedReIDEmbedding(croppedImage: image, osnetWeight: 0.50)
+            })
+            var activeConflictGroups: [String: OcclusionConflictGroup] = [:]
+            // 仲裁节流：外观在 0.15s 内几乎不变，不必在 20fps 进球窗口逐帧重跑
+            var lastArbitrationTime: [String: TimeInterval] = [:]
 
             while let sampleBuffer = readerOutput.copyNextSampleBuffer() {
                 autoreleasepool {
                     let ts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
                     // 检查当前时刻是否处于任一进球的出手窗口内（前 3.4s ~ 后 0.3s）
                     let activeGoals = goalClips.filter { ts >= ($0.goalTs - 3.4) && ts <= ($0.goalTs + 0.3) }
+                    // 进球后散开窗口：篮下人群退防后再补采干净全身帧
+                    let postGoalClips = goalClips.filter { ts > ($0.goalTs + 0.3) && ts <= ($0.goalTs + 3.0) }
                     let requiredInterval: TimeInterval = activeGoals.isEmpty ? 0.10 : 0.05
                     guard ts - lastSampleTime >= requiredInterval else { return }
                     lastSampleTime = ts
@@ -1127,6 +1145,54 @@ public final class ShooterGroupingService {
                         }
                     }
 
+                    // 5. 第二级：篮下混战局部掩码仲裁（方案 A）——只对重叠的 2~4 人跑掩码 + 融合 ReID
+                    var hintPairs: [(trackId: Int, detIndex: Int)] = []
+                    if arbitrationEnabled, dets.count >= 2 {
+                        let liveTracks = tracker.allTracksById.filter { ts - $0.value.lastSeenTime <= 2.5 }
+                        let conflicts = OcclusionConflictDetector.detect(
+                            detections: dets,
+                            timestamp: ts,
+                            tracks: liveTracks,
+                            isGoalWindow: !activeGoals.isEmpty
+                        )
+                        var seenConflictKeys = Set<String>()
+                        for conflict in conflicts {
+                            let group = OcclusionConflictGroup(
+                                trackIds: conflict.trackIds,
+                                detectionIndices: conflict.detectionIndices,
+                                timestamp: ts
+                            )
+                            let key = group.trackIds.sorted().map(String.init).joined(separator: "-")
+                            seenConflictKeys.insert(key)
+                            if activeConflictGroups[key] == nil {
+                                maskArbiter.beginConflict(group: group, frame: cgImage, tracks: liveTracks)
+                                lastArbitrationTime[key] = nil
+                            }
+                            activeConflictGroups[key] = group
+                            let lastArb = lastArbitrationTime[key] ?? -100.0
+                            guard ts - lastArb >= 0.15 else { continue }
+                            lastArbitrationTime[key] = ts
+                            hintPairs.append(contentsOf: maskArbiter.resolveFrame(
+                                group: group,
+                                frame: cgImage,
+                                detections: dets,
+                                tracks: liveTracks
+                            ))
+                        }
+                        // 冲突解除（组内不再重叠）后立即释放掩码缓存
+                        let endedKeys = activeConflictGroups.keys.filter { !seenConflictKeys.contains($0) }
+                        for key in endedKeys {
+                            if let group = activeConflictGroups.removeValue(forKey: key) {
+                                maskArbiter.endConflict(trackIds: Set(group.trackIds))
+                            }
+                            lastArbitrationTime.removeValue(forKey: key)
+                        }
+                        // 同一轨迹/检测框只接受一条仲裁结果，避免多个冲突组重复认领
+                        var usedTids = Set<Int>()
+                        var usedDetIdx = Set<Int>()
+                        hintPairs = hintPairs.filter { usedTids.insert($0.trackId).inserted && usedDetIdx.insert($0.detIndex).inserted }
+                    }
+
                     let matched = tracker.update(
                         detections: dets,
                         timestamp: ts,
@@ -1134,7 +1200,8 @@ public final class ShooterGroupingService {
                             let inset = box.insetBy(dx: box.width * 0.10, dy: box.height * 0.03)
                             guard let crop = self.cropCGImage(cgImage, normalizedTopLeftRect: inset) else { return nil }
                             return self.runEnhancedReIDEmbedding(croppedImage: crop, osnetWeight: 0.50)
-                        }
+                        },
+                        hintPairs: hintPairs
                     )
 
                     let tracksMap = tracker.allTracksById
@@ -1152,6 +1219,33 @@ public final class ShooterGroupingService {
                             .filter { $0.offset != dIdx }
                             .map { SimpleIoUTracker.overlapRatio(subject: det.box, other: $0.element) }
                             .max() ?? 0.0
+
+                        // 进球后散开补采样：进球 +1.2~1.5s 取一次干净全身帧（人群开始退防），
+                        // 让跨轨迹归并特征与 UI 头像都来自「本次进球附近」的真实射手
+                        if postSamplingEnabled, !postGoalClips.isEmpty, maxOverlap <= 0.15 {
+                            for (clip, goalTs) in postGoalClips {
+                                let offset = ts - goalTs
+                                guard offset >= 1.2, offset <= 1.5 else { continue }
+                                let key = "\(clip.clipId)#\(tid)"
+                                guard !postSampledKeys.contains(key) else { continue }
+                                postSampledKeys.insert(key)
+                                let inset = det.box.insetBy(dx: det.box.width * 0.10, dy: det.box.height * 0.03)
+                                guard let crop = cropCGImage(cgImage, normalizedTopLeftRect: inset) else { continue }
+                                let vec = runEnhancedReIDEmbedding(croppedImage: crop, osnetWeight: 0.50)
+                                let jpeg = cropCGImage(cgImage, normalizedTopLeftRect: det.box)
+                                    .flatMap { encodeJPEG(cgImage: $0, quality: 0.78) }
+                                let sample = FullGamePostSample(
+                                    timestamp: ts,
+                                    overlap: maxOverlap,
+                                    vector: vec,
+                                    avatarJPEG: jpeg
+                                )
+                                let existing = postSamplesByClip[clip.clipId]?[tid]
+                                if existing == nil || sample.overlap < existing!.overlap {
+                                    postSamplesByClip[clip.clipId, default: [:]][tid] = sample
+                                }
+                            }
+                        }
 
                         // 周期性刷新干净帧的融合 ReID 库、球衣颜色与代表头像
                         let lastUpdate = lastReIDUpdateTime[tid] ?? -100.0
@@ -1237,12 +1331,18 @@ public final class ShooterGroupingService {
                    let track = allTracks[rawTid] {
                     let bestShot = clipBestShotTs[clip.clipId]
                     let relShot = bestShot.map { max(0.0, (clip.goalTimestampInClip ?? 4.0) - (goalTs - $0.shotTimestamp)) }
+                    // 进球后散开期的干净补采样：优先作为本片段的头像与归并特征
+                    let postSample = postSamplesByClip[clip.clipId]?[rawTid]
+                    if let vec = postSample?.vector {
+                        track.embeddings.append(vec)
+                        if track.embeddings.count > 8 { track.embeddings.removeFirst() }
+                    }
                     hitByClipId[clip.clipId] = FullGameClipHit(
                         clipId: clip.clipId,
                         globalTrackKey: "S\(sourceIndex)_T\(canonicalTid)",
                         shotTimestamp: relShot,
-                        bestOverlap: track.bestAvatarOverlap,
-                        avatarJPEG: track.bestAvatarJPEG,
+                        bestOverlap: postSample?.overlap ?? track.bestAvatarOverlap,
+                        avatarJPEG: postSample?.avatarJPEG ?? track.bestAvatarJPEG,
                         needsReview: !(bestShot?.raised ?? false)
                     )
                 } else {
@@ -1351,6 +1451,14 @@ public final class ShooterGroupingService {
     private struct FullGameGoalFrame {
         var record: FrameDetectionRecord
         let poses: [PoseDetection]
+    }
+
+    /// 进球后散开期的补采样：更干净的外观向量与头像
+    private struct FullGamePostSample {
+        let timestamp: TimeInterval
+        let overlap: Double
+        let vector: [Float]?
+        let avatarJPEG: Data?
     }
 
     private static func rotateOrientation180(_ o: CGImagePropertyOrientation) -> CGImagePropertyOrientation {

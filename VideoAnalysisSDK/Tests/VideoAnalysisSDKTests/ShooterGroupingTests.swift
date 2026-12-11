@@ -1058,4 +1058,125 @@ final class ShooterGroupingTests: XCTestCase {
         let blueId = try! XCTUnwrap(m2.first?.trackId)
         XCTAssertNotEqual(blueId, whiteId, "阵营球衣明暗差距明显时，贴身重叠不应把白队轨迹串号给蓝队球员")
     }
+
+    // MARK: - 方案 A：观测引导动量 + 混战仲裁
+
+    func testObservationMomentumReestimatesVelocityAfterOcclusion() {
+        let track = FullGameTrack(
+            id: 1,
+            box: CGRect(x: 0.20, y: 0.30, width: 0.05, height: 0.20),
+            time: 0.0
+        )
+        track.update(with: CGRect(x: 0.21, y: 0.30, width: 0.05, height: 0.20), at: 0.1)
+        // 被遮挡 0.8s 后向右重新出现：应按真实位移定速，而不是把旧速度外推或归零
+        track.update(with: CGRect(x: 0.28, y: 0.31, width: 0.05, height: 0.20), at: 1.0)
+        XCTAssertGreaterThan(track.vx, 0.02, "遮挡后重新观测应按真实位移给出向右速度")
+        XCTAssertGreaterThan(track.vy, 0, "纵向位移也应反映到速度上")
+
+        // 超过 1.2s 的断档运动已不可信：速度归零
+        track.update(with: CGRect(x: 0.40, y: 0.31, width: 0.05, height: 0.20), at: 3.5)
+        XCTAssertEqual(track.vx, 0, accuracy: 1e-6)
+        XCTAssertEqual(track.vy, 0, accuracy: 1e-6)
+    }
+
+    func testConflictDetectorGroupsOnlyOverlappingDetections() {
+        let a = CGRect(x: 0.20, y: 0.20, width: 0.10, height: 0.30)
+        let b = CGRect(x: 0.22, y: 0.20, width: 0.10, height: 0.30)
+        let c = CGRect(x: 0.70, y: 0.20, width: 0.10, height: 0.30)
+        let dets = [
+            ByteTrackDetection(box: a, confidence: 0.9),
+            ByteTrackDetection(box: b, confidence: 0.9),
+            ByteTrackDetection(box: c, confidence: 0.9)
+        ]
+        let tracks: [Int: FullGameTrack] = [
+            1: FullGameTrack(id: 1, box: a, time: 0),
+            2: FullGameTrack(id: 2, box: b, time: 0),
+            3: FullGameTrack(id: 3, box: c, time: 0)
+        ]
+        let conflicts = OcclusionConflictDetector.detect(detections: dets, timestamp: 0.1, tracks: tracks)
+        XCTAssertEqual(conflicts.count, 1, "只有重叠的两人应组成一个混战组")
+        XCTAssertEqual(Set(conflicts.first?.detectionIndices ?? []), [0, 1])
+        XCTAssertEqual(Set(conflicts.first?.trackIds ?? []), [1, 2])
+    }
+
+    func testConflictDetectorRelaxesThresholdInsideGoalWindow() {
+        let a = CGRect(x: 0.20, y: 0.20, width: 0.10, height: 0.30)
+        let b = CGRect(x: 0.268, y: 0.20, width: 0.10, height: 0.30)
+        let iou = Double(SimpleIoUTracker.iou(a, b))
+        XCTAssertGreaterThan(iou, 0.15)
+        XCTAssertLessThan(iou, 0.25)
+        let dets = [
+            ByteTrackDetection(box: a, confidence: 0.9),
+            ByteTrackDetection(box: b, confidence: 0.9)
+        ]
+        let tracks: [Int: FullGameTrack] = [
+            1: FullGameTrack(id: 1, box: a, time: 0),
+            2: FullGameTrack(id: 2, box: b, time: 0)
+        ]
+        XCTAssertTrue(OcclusionConflictDetector.detect(detections: dets, timestamp: 0.1, tracks: tracks).isEmpty,
+                      "常规帧 0.15~0.25 的重叠不足以触发混战")
+        XCTAssertFalse(OcclusionConflictDetector.detect(
+            detections: dets, timestamp: 0.1, tracks: tracks, isGoalWindow: true
+        ).isEmpty, "进球窗口内应放宽到 0.15 触发混战仲裁")
+    }
+
+    func testOptimalAssignmentChoosesGloballyBestPairs() {
+        // 贪心会先拿 (0,0)=0.90 导致总分 1.00；全局最优应为 (0,1)+(1,0)=1.69
+        let scores: [[Double]] = [[0.90, 0.85], [0.84, 0.10]]
+        let pairs = VisionMaskArbiter.optimalAssignment(scores, trackCount: 2, detCount: 2)
+        XCTAssertEqual(pairs.count, 2)
+        XCTAssertEqual(Set(pairs.map { "\($0.0)-\($0.1)" }), ["0-1", "1-0"])
+    }
+
+    func testHintPairsForceIdentityThroughCrowd() {
+        let engine = ByteTrackEngine(highConfThreshold: 0.42, lowConfThreshold: 0.18)
+        let a = CGRect(x: 0.20, y: 0.30, width: 0.05, height: 0.20)
+        let b = CGRect(x: 0.27, y: 0.30, width: 0.05, height: 0.20)
+        let first = engine.update(detections: [
+            ByteTrackDetection(box: a, confidence: 0.9),
+            ByteTrackDetection(box: b, confidence: 0.9)
+        ], timestamp: 0.0)
+        XCTAssertEqual(first.count, 2)
+        let idAtA = try! XCTUnwrap(first.first(where: { $0.detIndex == 0 })?.trackId)
+        let idAtB = try! XCTUnwrap(first.first(where: { $0.detIndex == 1 })?.trackId)
+
+        // 两人在篮下交换位置：仲裁器给出的匹配对必须优先于运动代价
+        let swappedA = CGRect(x: 0.265, y: 0.30, width: 0.05, height: 0.20)
+        let swappedB = CGRect(x: 0.205, y: 0.30, width: 0.05, height: 0.20)
+        let second = engine.update(
+            detections: [
+                ByteTrackDetection(box: swappedA, confidence: 0.9),
+                ByteTrackDetection(box: swappedB, confidence: 0.9)
+            ],
+            timestamp: 0.1,
+            hintPairs: [(trackId: idAtA, detIndex: 1), (trackId: idAtB, detIndex: 0)]
+        )
+        XCTAssertEqual(second.count, 2)
+        XCTAssertEqual(engine.allTracksById[idAtA]?.box, swappedB, "仲裁结果应把 A 的 ID 绑到交换后的位置")
+        XCTAssertEqual(engine.allTracksById[idAtB]?.box, swappedA, "仲裁结果应把 B 的 ID 绑到交换后的位置")
+    }
+
+    func testCleanFrameAppearanceWeightDrivesMatching() {
+        let engine = ByteTrackEngine(highConfThreshold: 0.42, lowConfThreshold: 0.18)
+        let a = CGRect(x: 0.20, y: 0.30, width: 0.05, height: 0.20)
+        let b = CGRect(x: 0.27, y: 0.30, width: 0.05, height: 0.20)
+        let first = engine.update(detections: [
+            ByteTrackDetection(box: a, confidence: 0.9),
+            ByteTrackDetection(box: b, confidence: 0.9)
+        ], timestamp: 0.0)
+        let idAtA = try! XCTUnwrap(first.first(where: { $0.detIndex == 0 })?.trackId)
+        let idAtB = try! XCTUnwrap(first.first(where: { $0.detIndex == 1 })?.trackId)
+        engine.allTracksById[idAtA]?.embeddings = [[1, 0, 0]]
+        engine.allTracksById[idAtB]?.embeddings = [[0, 1, 0]]
+
+        // 两人的框挨得很近但都不重叠（干净帧）：位置更贴 A，但外观属于 B，应靠外观拉回 B
+        let nearA = CGRect(x: 0.205, y: 0.30, width: 0.05, height: 0.20)
+        let nearB = CGRect(x: 0.29, y: 0.30, width: 0.05, height: 0.20)
+        _ = engine.update(detections: [
+            ByteTrackDetection(box: nearA, confidence: 0.9, appearance: [0, 1, 0]),
+            ByteTrackDetection(box: nearB, confidence: 0.9, appearance: [1, 0, 0])
+        ], timestamp: 0.1)
+        XCTAssertEqual(engine.allTracksById[idAtB]?.box, nearA, "干净帧外观相似度应把 B 拉回它自己的检测框")
+        XCTAssertEqual(engine.allTracksById[idAtA]?.box, nearB, "A 应被外观拉回另一侧检测框")
+    }
 }
