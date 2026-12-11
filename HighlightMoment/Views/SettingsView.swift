@@ -101,6 +101,26 @@ struct SettingsView: View {
                         Divider()
                             .background(Color.white.opacity(0.08))
 
+                        // 是否保留阶段 2 证据不足的「待确认」片段（默认关闭，只出确认进球）
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 12) {
+                                Text("保留待确认进球片段")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.85))
+                                Spacer()
+                                Toggle("", isOn: $settings.emitAmbiguousGoals)
+                                    .toggleStyle(.switch)
+                                    .tint(.brandOrange)
+                                    .labelsHidden()
+                            }
+                            Text("默认关闭，只导出穿网确认的进球；开启后若球进筐后被遮挡丢球，也会生成待确认片段供人工筛选。")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+
+                        Divider()
+                            .background(Color.white.opacity(0.08))
+
                         // 进球判定冷却：连续进球间隔短时调低，避免后一球被吞
                         VStack(alignment: .leading, spacing: 5) {
                             sliderRow(
@@ -201,139 +221,11 @@ struct SettingsView: View {
                     }
                 }
                 
-                // 3. 高级设置（专家/开发者选项，默认折叠）
-                VStack(alignment: .leading, spacing: 0) {
-                    DisclosureGroup(isExpanded: $showAdvancedOptions) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Divider()
-                                .background(Color.white.opacity(0.08))
-                                .padding(.top, 10)
-                            
-                            sliderRow(
-                                icon: "circle.dashed",
-                                iconColor: .brandOrange,
-                                title: localization.t("settings_conf_rim"),
-                                valueText: String(format: "%.2f", settings.confRim),
-                                value: $settings.confRim,
-                                range: 0.1...0.9,
-                                step: 0.05,
-                                tint: .brandOrange,
-                                minLabel: "0.10",
-                                maxLabel: "0.90"
-                            )
-
-                            sliderRow(
-                                icon: "basketball.fill",
-                                iconColor: .brandOrange,
-                                title: localization.t("settings_conf_ball"),
-                                valueText: String(format: "%.2f", settings.confBall),
-                                value: $settings.confBall,
-                                range: 0.1...0.9,
-                                step: 0.05,
-                                tint: .brandOrange,
-                                minLabel: "0.10",
-                                maxLabel: "0.90"
-                            )
-
-                            // 阈值调优参考说明卡片
-                            confReferenceCard
-                            
-                            Divider()
-                                .background(Color.white.opacity(0.08))
-                            
-                            toggleRow(
-                                icon: "folder.fill.badge.plus",
-                                iconColor: .neonGreen,
-                                title: localization.t("settings_group_by_session"),
-                                subtitle: localization.t("settings_group_by_session_desc"),
-                                isOn: $settings.clipGroupBySession,
-                                tint: .neonGreen
-                            )
-                            
-                            toggleRow(
-                                icon: "text.badge.plus",
-                                iconColor: .neonGreen,
-                                title: localization.t("settings_include_timestamp"),
-                                subtitle: localization.t("settings_include_timestamp_desc"),
-                                isOn: $settings.clipFilenameIncludeTimestamp,
-                                tint: .neonGreen
-                            )
-                            
-                            Divider()
-                                .background(Color.white.opacity(0.08))
-                            
-                            HStack {
-                                Label {
-                                    Text(localization.t("settings_max_concurrent"))
-                                        .font(.system(size: 13))
-                                        .foregroundColor(.white.opacity(0.85))
-                                } icon: {
-                                    Image(systemName: "bolt.fill")
-                                        .foregroundColor(.neonPurple)
-                                }
-                                Spacer()
-                                Text("\(settings.clipMaxConcurrent)")
-                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(.white)
-                                Stepper("", value: $settings.clipMaxConcurrent, in: 1...8)
-                                    .labelsHidden()
-                            }
-                            
-                            HStack {
-                                Label {
-                                    Text(localization.t("settings_export_timeout"))
-                                        .font(.system(size: 13))
-                                        .foregroundColor(.white.opacity(0.85))
-                                } icon: {
-                                    Image(systemName: "timer")
-                                        .foregroundColor(.neonBlue)
-                                }
-                                Spacer()
-                                Text(localization.t("settings_unit_seconds", Int(settings.clipExportTimeout)))
-                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(.white)
-                                Stepper("", value: $settings.clipExportTimeout, in: 30...300, step: 30)
-                                    .labelsHidden()
-                            }
-                            
-                            Divider()
-                                .background(Color.white.opacity(0.08))
-                            
-                            toggleRow(
-                                icon: "ladybug.fill",
-                                iconColor: .neonPurple,
-                                title: localization.t("settings_debug_mode"),
-                                subtitle: localization.t("settings_debug_mode_desc"),
-                                isOn: $settings.debugMode,
-                                tint: .neonPurple
-                            )
-                        }
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "gearshape.2.fill")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.secondary)
-                            Text(localization.t("settings_section_advanced"))
-                                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                .foregroundColor(.white.opacity(0.88))
-                            Spacer()
-                            Text(localization.t("settings_section_advanced_hint"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    .accentColor(.secondary)
-                }
-                .padding(20)
-                .background(Color.black.opacity(0.28))
-                .cornerRadius(16)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
-                )
-
-                // 3.5 AI 大模型找进球人（Gemini 视觉兜底）
+                // 3. 进球人识别与分组引擎
                 geminiSettingsCard
+
+                // 3.5 高级设置（专家/开发者选项，默认折叠，整行可点击展开）
+                advancedSettingsCard
                 
                 // 4. 关于 & 恢复默认
                 HStack(alignment: .center, spacing: 16) {
@@ -402,13 +294,185 @@ struct SettingsView: View {
         .background(Color.clear)
     }
     
+    // MARK: - 高级设置（整行可点击展开/收起）
+
+    private var advancedSettingsCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showAdvancedOptions.toggle()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.secondary)
+                        .rotationEffect(.degrees(showAdvancedOptions ? 90 : 0))
+                        .frame(width: 14)
+                    Image(systemName: "gearshape.2.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    Text(localization.t("settings_section_advanced"))
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white.opacity(0.88))
+                    Spacer()
+                    Text(localization.t("settings_section_advanced_hint"))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.desktopHover)
+
+            if showAdvancedOptions {
+                VStack(alignment: .leading, spacing: 14) {
+                    Divider()
+                        .background(Color.white.opacity(0.08))
+
+                    sliderRow(
+                        icon: "circle.dashed",
+                        iconColor: .brandOrange,
+                        title: localization.t("settings_conf_rim"),
+                        valueText: String(format: "%.2f", settings.confRim),
+                        value: $settings.confRim,
+                        range: 0.1...0.9,
+                        step: 0.05,
+                        tint: .brandOrange,
+                        minLabel: "0.10",
+                        maxLabel: "0.90"
+                    )
+
+                    sliderRow(
+                        icon: "basketball.fill",
+                        iconColor: .brandOrange,
+                        title: localization.t("settings_conf_ball"),
+                        valueText: String(format: "%.2f", settings.confBall),
+                        value: $settings.confBall,
+                        range: 0.1...0.9,
+                        step: 0.05,
+                        tint: .brandOrange,
+                        minLabel: "0.10",
+                        maxLabel: "0.90"
+                    )
+
+                    confReferenceCard
+
+                    Divider()
+                        .background(Color.white.opacity(0.08))
+
+                    toggleRow(
+                        icon: "folder.fill.badge.plus",
+                        iconColor: .neonGreen,
+                        title: localization.t("settings_group_by_session"),
+                        subtitle: localization.t("settings_group_by_session_desc"),
+                        isOn: $settings.clipGroupBySession,
+                        tint: .neonGreen
+                    )
+
+                    toggleRow(
+                        icon: "text.badge.plus",
+                        iconColor: .neonGreen,
+                        title: localization.t("settings_include_timestamp"),
+                        subtitle: localization.t("settings_include_timestamp_desc"),
+                        isOn: $settings.clipFilenameIncludeTimestamp,
+                        tint: .neonGreen
+                    )
+
+                    Divider()
+                        .background(Color.white.opacity(0.08))
+
+                    HStack {
+                        Label {
+                            Text(localization.t("settings_max_concurrent"))
+                                .font(.system(size: 13))
+                                .foregroundColor(.white.opacity(0.85))
+                        } icon: {
+                            Image(systemName: "bolt.fill")
+                                .foregroundColor(.neonPurple)
+                        }
+                        Spacer()
+                        Text("\(settings.clipMaxConcurrent)")
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundColor(.white)
+                        Stepper("", value: $settings.clipMaxConcurrent, in: 1...8)
+                            .labelsHidden()
+                    }
+
+                    HStack {
+                        Label {
+                            Text(localization.t("settings_export_timeout"))
+                                .font(.system(size: 13))
+                                .foregroundColor(.white.opacity(0.85))
+                        } icon: {
+                            Image(systemName: "timer")
+                                .foregroundColor(.neonBlue)
+                        }
+                        Spacer()
+                        Text(localization.t("settings_unit_seconds", Int(settings.clipExportTimeout)))
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundColor(.white)
+                        Stepper("", value: $settings.clipExportTimeout, in: 30...300, step: 30)
+                            .labelsHidden()
+                    }
+
+                    Divider()
+                        .background(Color.white.opacity(0.08))
+
+                    toggleRow(
+                        icon: "ladybug.fill",
+                        iconColor: .neonPurple,
+                        title: localization.t("settings_debug_mode"),
+                        subtitle: localization.t("settings_debug_mode_desc"),
+                        isOn: $settings.debugMode,
+                        tint: .neonPurple
+                    )
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+            }
+        }
+        .background(Color.black.opacity(0.28))
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+        )
+    }
+
     // MARK: - 进球人识别与分组引擎设置（纯本地 / Gemini / OpenAI 兼容一键切换）
+
+    private var activeLocalStrategyLabel: String {
+        switch settings.activeLocalShooterStrategy {
+        case .standard: return "标准模式"
+        case .maskDebackground: return "人体分割"
+        case .clipMaskTracking: return "掩码追踪"
+        case .teamUniform: return "队服模式"
+        case .fullGameTracking: return "全场追踪"
+        }
+    }
+
+    private var activeLocalStrategyDescription: String {
+        switch settings.activeLocalShooterStrategy {
+        case .standard:
+            return "默认推荐，识别速度最快。基于局部姿态定位与 OSNet + Vision 双骨干融合特征聚类，适合日常野球等球员着装差异明显的场景。"
+        case .maskDebackground:
+            return "通过端侧人体实例分割精准去除球场背景与邻近防守干扰，再提取双骨干融合特征，适合贴身防守或背景复杂的画面。"
+        case .clipMaskTracking:
+            return "在出手窗口内结合人体掩码纯度过滤遮挡与重影帧，提升多人篮下对抗时的出手人锁定与特征稳定性。"
+        case .teamUniform:
+            return "针对统一队服的正式比赛场景优化。先按队服明暗区分阵营，再弱化上衣权重、侧重鞋袜、头部及身高体型特征进行队内分组。"
+        case .fullGameTracking:
+            return "基于原始整场视频执行 ByteTrack 连续人物追踪，并结合双骨干融合特征做断链重连，将每次进球直接绑定至连续轨迹 ID，适合统一队服且无号码的比赛录像（耗时略长）。"
+        }
+    }
 
     private var activeEngineBadge: String {
         switch settings.shooterEngine {
         case "gemini": return "Gemini: \(settings.geminiModel)"
         case "openai_compatible": return "OpenAI 兼容: \(settings.openAIModel)"
-        default: return "纯本地内置"
+        default: return "纯本地 · \(activeLocalStrategyLabel)"
         }
     }
 
@@ -455,9 +519,27 @@ struct SettingsView: View {
                 }
 
                 if settings.shooterEngine == "builtIn" {
-                    Text("纯端侧离线运行（YOLO + Pose + 抛物线 + OSNet 聚类），零 API 费用。")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    Divider().background(Color.white.opacity(0.08))
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("本地分组策略（纯端侧离线运行，零 API 费用）")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Picker("", selection: $settings.localShooterStrategy) {
+                            Text("标准模式").tag(LocalShooterStrategy.standard.rawValue)
+                            Text("人体分割").tag(LocalShooterStrategy.maskDebackground.rawValue)
+                            Text("掩码追踪").tag(LocalShooterStrategy.clipMaskTracking.rawValue)
+                            Text("队服模式").tag(LocalShooterStrategy.teamUniform.rawValue)
+                            Text("全场追踪").tag(LocalShooterStrategy.fullGameTracking.rawValue)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+
+                        Text(activeLocalStrategyDescription)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     Divider().background(Color.white.opacity(0.08))
 

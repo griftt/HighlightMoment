@@ -14,6 +14,20 @@ public enum AIVisionProvider: String, Sendable, CaseIterable {
     case openAICompatible = "openai_compatible"
 }
 
+/// 本地端侧进球人识别与分组算法方案（零额外模型体积，可在设置页一键切换）
+public enum LocalShooterStrategy: String, Sendable, CaseIterable, Codable {
+    /// 标准模式（默认）：ROI Pose + 5 帧去背景 + OSNet & Vision 融合特征聚类
+    case standard = "standard"
+    /// 人体分割：Vision 原生人体实例 Mask 抠纯人体再提取融合特征，适合贴身防守与复杂背景
+    case maskDebackground = "mask_debackground"
+    /// 掩码追踪：出手窗口结合实例 Mask 纯度滤除遮挡脏帧再提取融合特征
+    case clipMaskTracking = "clip_mask_tracking"
+    /// 队服模式：先按队服明暗区分阵营，再弱化上衣权重、侧重鞋袜/头部/透视身高区分同队球员
+    case teamUniform = "team_uniform"
+    /// 全场追踪：基于原视频执行整场 ByteTrack 连续人物追踪 + 融合 ReID 断链重连，将每次进球绑定到连续轨迹 ID
+    case fullGameTracking = "full_game_tracking"
+}
+
 /// 视觉大模型配置（支持 Gemini 原生与 DeepSeek/OpenAI 兼容视觉接口）
 public struct GeminiShooterConfig: Sendable {
     public enum FallbackMode: String, Sendable {
@@ -92,6 +106,9 @@ public struct ShooterGroupingConfig: Sendable {
     /// 可选：Gemini 视觉大模型兜底配置（为空则纯端侧运行）
     public var geminiConfig: GeminiShooterConfig?
 
+    /// 本地端侧分组算法方案（仅纯本地模式生效，默认 `.standard`）
+    public var localStrategy: LocalShooterStrategy
+
     public init(
         similarityThreshold: Float = 0.78,
         frameStride: Int = 2,
@@ -101,7 +118,8 @@ public struct ShooterGroupingConfig: Sendable {
         heightPenaltyWeight: Float = 0.85,
         buildTolerance: Float = 0.12,
         buildPenaltyWeight: Float = 0.35,
-        geminiConfig: GeminiShooterConfig? = nil
+        geminiConfig: GeminiShooterConfig? = nil,
+        localStrategy: LocalShooterStrategy = .standard
     ) {
         self.similarityThreshold = similarityThreshold
         self.frameStride = max(1, frameStride)
@@ -112,6 +130,7 @@ public struct ShooterGroupingConfig: Sendable {
         self.buildTolerance = max(0, buildTolerance)
         self.buildPenaltyWeight = max(0, buildPenaltyWeight)
         self.geminiConfig = geminiConfig
+        self.localStrategy = localStrategy
     }
 }
 
@@ -121,15 +140,31 @@ public struct ClipGroupingInput: Sendable {
     public let videoURL: URL
     /// 切片内进球发生的相对秒数（如已知 leadTime 可直接传入，为空时自动估计）
     public let goalTimestampInClip: TimeInterval?
+    /// 可选：原始整场视频路径（用于「全场追踪」策略执行整场连续 ByteTrack）
+    public let sourceVideoURL: URL?
+    /// 可选：进球在原始整场视频中的绝对秒数（与 `sourceVideoURL` 配合使用）
+    public let sourceGoalTimestamp: TimeInterval?
+    /// 可选：原视频是否需要旋转 180°
+    public let rotate180: Bool
+    /// 可选：已知篮筐中心锚点（左上角归一化坐标 0~1，来自检测/人工标定）
+    public let rimAnchor: CGPoint?
 
     public init(
         clipId: String,
         videoURL: URL,
-        goalTimestampInClip: TimeInterval? = nil
+        goalTimestampInClip: TimeInterval? = nil,
+        sourceVideoURL: URL? = nil,
+        sourceGoalTimestamp: TimeInterval? = nil,
+        rotate180: Bool = false,
+        rimAnchor: CGPoint? = nil
     ) {
         self.clipId = clipId
         self.videoURL = videoURL
         self.goalTimestampInClip = goalTimestampInClip
+        self.sourceVideoURL = sourceVideoURL
+        self.sourceGoalTimestamp = sourceGoalTimestamp
+        self.rotate180 = rotate180
+        self.rimAnchor = rimAnchor
     }
 }
 

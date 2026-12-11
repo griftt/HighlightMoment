@@ -33,6 +33,8 @@ public final class ShooterGroupingService {
     private let reidModel: MLModel
     /// 可选：端侧轻量骨架时序动作分类器（shooting_action.mlpackage / .mlmodelc）
     private let actionModel: MLModel?
+    /// 可选：DINOv2-Small CoreML 视觉基座编码器（dinov2_vits14.mlpackage / .mlmodelc，768 维 CLS+MeanPatch）
+    private let dinoModel: MLModel?
     private let config: ShooterGroupingConfig
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
@@ -41,6 +43,7 @@ public final class ShooterGroupingService {
         poseModelURL: URL,
         reidModelURL: URL,
         actionModelURL: URL? = nil,
+        dinoModelURL: URL? = nil,
         config: ShooterGroupingConfig = ShooterGroupingConfig()
     ) throws {
         self.config = config
@@ -63,6 +66,11 @@ public final class ShooterGroupingService {
             self.actionModel = try? Self.loadMLModel(at: actionModelURL, configuration: mlConfig)
         } else {
             self.actionModel = nil
+        }
+        if let dinoModelURL {
+            self.dinoModel = try? Self.loadMLModel(at: dinoModelURL, configuration: mlConfig)
+        } else {
+            self.dinoModel = nil
         }
     }
 
@@ -95,7 +103,18 @@ public final class ShooterGroupingService {
             return await groupClipsWithPureAI(inputs, config: geminiConfig, onProgress: onProgress)
         }
 
-        // 2) 否则 -> 全部由本地内置算法（YOLO + Pose + 抛物线 + OSNet + 身高/体型/球衣颜色）完成
+        // 2) 全场追踪策略：基于原始整场视频执行 ByteTrack 连续人物追踪 + 融合 ReID 断链重连
+        if config.localStrategy == .fullGameTracking {
+            let trackable = inputs.filter {
+                guard let url = $0.sourceVideoURL, $0.sourceGoalTimestamp != nil else { return false }
+                return FileManager.default.fileExists(atPath: url.path)
+            }
+            if !trackable.isEmpty {
+                return await groupClipsWithFullGameTracking(inputs, onProgress: onProgress)
+            }
+        }
+
+        // 3) 否则 -> 全部由本地内置算法（YOLO + Pose + 抛物线 + 升级版融合 ReID + 身高/体型/球衣颜色）完成
         struct Intermediate {
             let clipId: String
             let embedding: [Float]?
@@ -147,14 +166,26 @@ public final class ShooterGroupingService {
             return ClusterInput(clipId: item.clipId, vector: vec, bodyProfile: profile)
         }
 
-        let (assignments, groupCount) = ShooterClusterer.cluster(
-            items: validItems,
-            threshold: config.similarityThreshold,
-            heightTolerance: config.heightTolerance,
-            heightPenaltyWeight: config.heightPenaltyWeight,
-            buildTolerance: config.buildTolerance,
-            buildPenaltyWeight: config.buildPenaltyWeight
-        )
+        let (assignments, groupCount): ([String: String], Int)
+        switch config.localStrategy {
+        case .teamUniform:
+            (assignments, groupCount) = ShooterClusterer.clusterTeamUniform(
+                items: validItems,
+                heightTolerance: min(config.heightTolerance, 0.05),
+                heightPenaltyWeight: max(config.heightPenaltyWeight, 1.25),
+                buildTolerance: min(config.buildTolerance, 0.10),
+                buildPenaltyWeight: max(config.buildPenaltyWeight, 0.45)
+            )
+        case .standard, .maskDebackground, .clipMaskTracking, .fullGameTracking:
+            (assignments, groupCount) = ShooterClusterer.cluster(
+                items: validItems,
+                threshold: config.similarityThreshold,
+                heightTolerance: config.heightTolerance,
+                heightPenaltyWeight: config.heightPenaltyWeight,
+                buildTolerance: config.buildTolerance,
+                buildPenaltyWeight: config.buildPenaltyWeight
+            )
+        }
 
         let items = intermediates.map { item in
             let gid = assignments[item.clipId]
@@ -371,7 +402,7 @@ public final class ShooterGroupingService {
         let tGoal = input.goalTimestampInClip ?? estimateGoalTimestamp(records: records)
 
         // 3. 标记篮球上升起飞趋势，并判断球是否朝篮筐靠近（用于区分出手与传球）
-        let rimAnchor = estimateRimAnchor(records: records)
+        let rimAnchor = input.rimAnchor ?? estimateRimAnchor(records: records)
         for i in 0..<records.count {
             guard let ballBox = records[i].bestBall else { continue }
             let by = ballBox.midY
@@ -681,12 +712,13 @@ public final class ShooterGroupingService {
         }
         cleanCandidates.sort { $0.cleanScore < $1.cleanScore }
 
+        let maxCleanFrames = (config.localStrategy == .clipMaskTracking) ? 8 : 5
         var picked: [CleanCandidate] = []
         for cand in cleanCandidates {
             if picked.allSatisfy({ abs($0.timestamp - cand.timestamp) >= 0.22 }) {
                 picked.append(cand)
             }
-            if picked.count >= 5 { break }
+            if picked.count >= maxCleanFrames { break }
         }
         if picked.isEmpty, let first = cleanCandidates.first {
             picked = [first]
@@ -749,12 +781,17 @@ public final class ShooterGroupingService {
                 }
             }
             let reidBox = item.box.insetBy(dx: item.box.width * 0.10, dy: item.box.height * 0.03)
-            if let reidCrop = cropCGImage(fullImg, normalizedTopLeftRect: reidBox),
-               let feat = runOSNetEmbedding(croppedImage: reidCrop) {
+            if let feat = extractStrategyEmbedding(fullImg: fullImg, personBox: item.box, insetBox: reidBox, fallbackCrop: croppedImg) {
                 cropVectors.append(feat)
-            } else if let feat = runOSNetEmbedding(croppedImage: croppedImg) {
-                cropVectors.append(feat)
+                if cropVectors.count >= 5 { break }
             }
+        }
+        if cropVectors.isEmpty,
+           let first = picked.first,
+           let fullImg = extractCGImage(generator: generator, at: first.timestamp),
+           let fallback = cropCGImage(fullImg, normalizedTopLeftRect: first.box),
+           let feat = runOSNetEmbedding(croppedImage: fallback) {
+            cropVectors.append(feat)
         }
 
         let finalEmbedding = cropVectors.isEmpty ? nil : ShooterClusterer.averageAndNormalize(cropVectors)
@@ -769,6 +806,781 @@ public final class ShooterGroupingService {
             shooterJerseyColors: shooterJerseyColors,
             sceneHeightSamples: sceneHeightSamples
         )
+    }
+
+    /// 提取单帧融合 ReID 特征：
+    /// 优先使用 OSNet + DINOv2-Small（dinov2_vits14.mlpackage，768 维 CLS+MeanPatch）块级加权融合；
+    /// 若未加载 DINOv2 模型，则自动回退到 OSNet + Apple Vision FeaturePrint v2 融合。
+    private func runEnhancedReIDEmbedding(croppedImage: CGImage, osnetWeight: Float = 0.50) -> [Float]? {
+        let osnet = runOSNetEmbedding(croppedImage: croppedImage)
+        let visualFoundation = runDINOv2Embedding(croppedImage: croppedImage)
+            ?? EnhancedReIDExtractor.extractVisionFeaturePrint(from: croppedImage)
+        return EnhancedReIDExtractor.fuse(osnet: osnet, visionFP: visualFoundation, osnetWeight: osnetWeight)
+    }
+
+    /// 运行内置 DINOv2-Small (ViT-S/14) CoreML 模型提取 768 维 L2 归一化视觉特征
+    private func runDINOv2Embedding(croppedImage: CGImage) -> [Float]? {
+        guard let dinoModel else { return nil }
+        let ci = CIImage(cgImage: croppedImage)
+        guard let pb = renderToPixelBuffer(ciImage: ci, width: 224, height: 224),
+              let provider = try? MLDictionaryFeatureProvider(dictionary: ["image": MLFeatureValue(pixelBuffer: pb)]),
+              let out = try? dinoModel.prediction(from: provider),
+              let arr = out.featureValue(for: "embedding")?.multiArrayValue else {
+            return nil
+        }
+        let count = arr.count
+        var vec = [Float](repeating: 0, count: count)
+        switch arr.dataType {
+        case .float32:
+            let ptr = arr.dataPointer.assumingMemoryBound(to: Float.self)
+            for i in 0..<count { vec[i] = ptr[i] }
+        case .float16:
+            #if arch(arm64)
+            if #available(macOS 11.0, iOS 14.0, *) {
+                let ptr = arr.dataPointer.assumingMemoryBound(to: Float16.self)
+                for i in 0..<count { vec[i] = Float(ptr[i]) }
+            } else {
+                for i in 0..<count { vec[i] = arr[i].floatValue }
+            }
+            #else
+            for i in 0..<count { vec[i] = arr[i].floatValue }
+            #endif
+        default:
+            for i in 0..<count { vec[i] = arr[i].floatValue }
+        }
+        return ShooterClusterer.l2Normalize(vec)
+    }
+
+    /// 按当前选中的本地策略提取单帧射手外观特征：
+    /// - `.standard`：常规 10% 水平内缩裁片 + OSNet & Vision FeaturePrint 融合特征
+    /// - `.maskDebackground`（人体分割）：Vision 原生人体实例 Mask 剥离背景与重叠防守人后再提融合特征
+    /// - `.clipMaskTracking`（掩码追踪）：结合实例 Mask 纯度筛选脏帧 + 纯人体融合特征
+    /// - `.teamUniform`（队服模式）：强化下身鞋袜(55%) + 头部/发型(25%) + 全身轮廓(20%)，并提高 Vision 细粒度权重
+    private func extractStrategyEmbedding(
+        fullImg: CGImage,
+        personBox: CGRect,
+        insetBox: CGRect,
+        fallbackCrop: CGImage
+    ) -> [Float]? {
+        switch config.localStrategy {
+        case .standard, .fullGameTracking:
+            let crop = cropCGImage(fullImg, normalizedTopLeftRect: insetBox) ?? fallbackCrop
+            return runEnhancedReIDEmbedding(croppedImage: crop, osnetWeight: 0.60)
+
+        case .maskDebackground:
+            let baseCrop = cropCGImage(fullImg, normalizedTopLeftRect: personBox) ?? fallbackCrop
+            if let masked = PersonMaskHelper.applyCenterPersonMask(to: baseCrop),
+               let feat = runEnhancedReIDEmbedding(croppedImage: masked, osnetWeight: 0.60) {
+                return feat
+            }
+            let crop = cropCGImage(fullImg, normalizedTopLeftRect: insetBox) ?? fallbackCrop
+            return runEnhancedReIDEmbedding(croppedImage: crop, osnetWeight: 0.60)
+
+        case .clipMaskTracking:
+            let baseCrop = cropCGImage(fullImg, normalizedTopLeftRect: personBox) ?? fallbackCrop
+            // 若该帧主体 Mask 严重偏离中心或面积过小（典型篮下遮挡/串号帧），放弃该脏帧避免污染平均向量
+            if let quality = PersonMaskHelper.measureCenterInstanceQuality(in: baseCrop),
+               (quality.coverage < 0.08 || quality.centerOffset > 0.34) {
+                return nil
+            }
+            if let masked = PersonMaskHelper.applyCenterPersonMask(to: baseCrop),
+               let feat = runEnhancedReIDEmbedding(croppedImage: masked, osnetWeight: 0.60) {
+                return feat
+            }
+            return runEnhancedReIDEmbedding(croppedImage: fallbackCrop, osnetWeight: 0.60)
+
+        case .teamUniform:
+            // 下身（球鞋 + 袜子 + 小腿，占底部 42%）
+            let lowerRect = CGRect(
+                x: personBox.minX + personBox.width * 0.05,
+                y: personBox.minY + personBox.height * 0.58,
+                width: personBox.width * 0.90,
+                height: personBox.height * 0.42
+            )
+            // 头部 + 肩颈（发型/发带/肤色，占顶部 30%）
+            let headRect = CGRect(
+                x: personBox.minX + personBox.width * 0.10,
+                y: personBox.minY,
+                width: personBox.width * 0.80,
+                height: personBox.height * 0.30
+            )
+            var parts: [([Float], Float)] = []
+            if let lowerCrop = cropCGImage(fullImg, normalizedTopLeftRect: lowerRect),
+               let lowerFeat = runEnhancedReIDEmbedding(croppedImage: lowerCrop, osnetWeight: 0.35) {
+                parts.append((lowerFeat, 0.55))
+            }
+            if let headCrop = cropCGImage(fullImg, normalizedTopLeftRect: headRect),
+               let headFeat = runEnhancedReIDEmbedding(croppedImage: headCrop, osnetWeight: 0.35) {
+                parts.append((headFeat, 0.25))
+            }
+            if let fullFeat = runEnhancedReIDEmbedding(croppedImage: fallbackCrop, osnetWeight: 0.35) {
+                parts.append((fullFeat, 0.20))
+            }
+            return ShooterClusterer.weightedCombine(parts) ?? runEnhancedReIDEmbedding(croppedImage: fallbackCrop, osnetWeight: 0.35)
+        }
+    }
+
+    // MARK: - 全场连续追踪分组（ByteTrack + 融合 ReID 断链重连）
+
+    private func groupClipsWithFullGameTracking(
+        _ inputs: [ClipGroupingInput],
+        onProgress: (@Sendable (Int, Int) -> Void)?
+    ) async -> ShooterGroupingResult {
+        // 按原视频路径分组（通常同一场次共享 1~N 个连续原视频）
+        var bySource: [URL: [ClipGroupingInput]] = [:]
+        var orphanInputs: [ClipGroupingInput] = []
+        for input in inputs {
+            if let src = input.sourceVideoURL, input.sourceGoalTimestamp != nil,
+               FileManager.default.fileExists(atPath: src.path) {
+                bySource[src, default: []].append(input)
+            } else {
+                orphanInputs.append(input)
+            }
+        }
+
+        // 记录每个原视频中每个片段命中的全场轨迹与合并后的全局球员键
+        struct FullGameClipHit {
+            let clipId: String
+            let globalTrackKey: String?
+            let shotTimestamp: TimeInterval?
+            let bestOverlap: Double
+            let avatarJPEG: Data?
+            let needsReview: Bool
+        }
+
+        var hitByClipId: [String: FullGameClipHit] = [:]
+        var processedSources = 0
+        let totalUnits = max(1, inputs.count)
+
+        for (sourceIndex, (sourceURL, sourceInputs)) in bySource.sorted(by: { $0.key.path < $1.key.path }).enumerated() {
+            let goalClips: [(clip: ClipGroupingInput, goalTs: TimeInterval)] = sourceInputs.compactMap { c in
+                guard let ts = c.sourceGoalTimestamp else { return nil }
+                return (c, ts)
+            }.sorted { $0.goalTs < $1.goalTs }
+            guard !goalClips.isEmpty else { continue }
+
+            let asset = AVURLAsset(url: sourceURL)
+            guard let videoTrack = asset.tracks(withMediaType: .video).first else {
+                orphanInputs.append(contentsOf: sourceInputs)
+                continue
+            }
+            let videoDuration = max(1.0, asset.duration.seconds)
+            let preferredTransform = videoTrack.preferredTransform
+            let rotate180 = sourceInputs.first?.rotate180 ?? false
+            let baseOrientation = cgImageOrientation(for: preferredTransform)
+            let detectorOrientation = rotate180 ? Self.rotateOrientation180(baseOrientation) : baseOrientation
+
+            let windowStart = max(0.0, (goalClips.first?.goalTs ?? 0) - 10.0)
+            let windowEnd = min(videoDuration, (goalClips.last?.goalTs ?? videoDuration) + 2.0)
+            let totalSpan = max(1.0, windowEnd - windowStart)
+
+            guard let reader = try? AVAssetReader(asset: asset) else {
+                orphanInputs.append(contentsOf: sourceInputs)
+                continue
+            }
+            reader.timeRange = CMTimeRange(
+                start: CMTime(seconds: windowStart, preferredTimescale: 600),
+                duration: CMTime(seconds: totalSpan, preferredTimescale: 600)
+            )
+            let outputSettings: [String: Any] = [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+            ]
+            let readerOutput = AVAssetReaderTrackOutput(track: videoTrack, outputSettings: outputSettings)
+            readerOutput.alwaysCopiesSampleData = false
+            guard reader.canAdd(readerOutput) else {
+                orphanInputs.append(contentsOf: sourceInputs)
+                continue
+            }
+            reader.add(readerOutput)
+            guard reader.startReading() else {
+                orphanInputs.append(contentsOf: sourceInputs)
+                continue
+            }
+
+            let tracker = ByteTrackEngine(
+                highConfThreshold: 0.42,
+                lowConfThreshold: 0.18,
+                maxLostDuration: 16.0,
+                reidReattachThreshold: 0.78
+            )
+            // clipId -> 进球窗口内的逐帧（球 + 篮筐 + 全场轨迹人框 + 骨架）记录，供精确球-手腕-持球-抛物线找射手
+            var goalFramesByClip: [String: [FullGameGoalFrame]] = [:]
+            var lastReIDUpdateTime: [Int: TimeInterval] = [:]
+            var lastSampleTime: TimeInterval = -100.0
+            let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+
+            while let sampleBuffer = readerOutput.copyNextSampleBuffer() {
+                autoreleasepool {
+                    let ts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                    // 检查当前时刻是否处于任一进球的出手窗口内（前 3.4s ~ 后 0.3s）
+                    let activeGoals = goalClips.filter { ts >= ($0.goalTs - 3.4) && ts <= ($0.goalTs + 0.3) }
+                    let requiredInterval: TimeInterval = activeGoals.isEmpty ? 0.10 : 0.05
+                    guard ts - lastSampleTime >= requiredInterval else { return }
+                    lastSampleTime = ts
+
+                    guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+                    var ciImage = CIImage(cvPixelBuffer: pixelBuffer).oriented(baseOrientation)
+                    if rotate180 {
+                        ciImage = ciImage.oriented(.down)
+                    }
+                    guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
+
+                    // 1. 全场使用专用检测模型（best.mlmodelc）检出高召回 person（及进球窗口内的 ball/rim）
+                    let yoloDets = detectorService.performInference(
+                        pixelBuffer: pixelBuffer,
+                        orientation: detectorOrientation
+                    )
+                    var bestBall: (conf: Float, box: CGRect)?
+                    var rims: [CGRect] = []
+                    var rawPersons: [(conf: Float, box: CGRect)] = []
+                    for d in yoloDets {
+                        let lbl = d.label.lowercased()
+                        let rect = d.boundingBox.rect
+                        if lbl.contains("ball") {
+                            if bestBall == nil || d.confidence > bestBall!.conf {
+                                bestBall = (d.confidence, rect)
+                            }
+                        } else if lbl.contains("rim") || lbl.contains("hoop") {
+                            rims.append(rect)
+                        } else if lbl.contains("person") {
+                            if rect.height >= 0.06 && rect.width >= 0.012 {
+                                rawPersons.append((d.confidence, rect))
+                            }
+                        }
+                    }
+
+                    // 2. 仅在进球出手窗口内跑整图 Pose + 球周围 ROI 放大 Pose（解决 4K 远景篮下射手漏检）
+                    var poses: [PoseDetection] = []
+                    if !activeGoals.isEmpty {
+                        poses = runPoseInference(cgImage: cgImage)
+                        if let ballBox = bestBall?.box {
+                            let ballCenter = CGPoint(x: ballBox.midX, y: ballBox.midY)
+                            // 检查球附近是否已有某个人框缺骨架，或球-手腕匹配为空（说明出手人漏检骨架）
+                            let missingPoseNearBall = rawPersons.contains { p in
+                                let nearBall = abs(p.box.midX - ballCenter.x) <= 0.14 && abs(p.box.midY - ballCenter.y) <= 0.24
+                                guard nearBall else { return false }
+                                return !poses.contains { SimpleIoUTracker.iou(p.box, $0.box) >= 0.25 }
+                            }
+                            let hasAnyClosePose = poses.contains { p in
+                                abs(p.box.midX - ballCenter.x) <= 0.08 && abs(p.box.midY - ballCenter.y) <= 0.20
+                            }
+                            if missingPoseNearBall || !hasAnyClosePose {
+                                let roiPoses = runROIPoseInference(cgImage: cgImage, ballCenter: ballCenter)
+                                if !roiPoses.isEmpty {
+                                    poses.append(contentsOf: roiPoses)
+                                }
+                            }
+                        }
+                    }
+
+            // 3. 融合专用 person 框与 pose 框（避免漏检远景球员，去重避免 ROI Pose 产生双框，并附带胸口明暗防异队串号）
+                    func sampleChestLuminance(for box: CGRect, pose: PoseDetection?) -> Double? {
+                        if let pose,
+                           let torsoRect = BodyProfile.extractTorsoRect(from: pose, personBox: box),
+                           let torsoImg = cropCGImage(cgImage, normalizedTopLeftRect: torsoRect),
+                           let jersey = sampleAverageColor(from: torsoImg) {
+                            return jersey.luminance
+                        }
+                        let chestRect = CGRect(
+                            x: box.minX + box.width * 0.30,
+                            y: box.minY + box.height * 0.24,
+                            width: max(0.005, box.width * 0.40),
+                            height: max(0.008, box.height * 0.22)
+                        )
+                        if let chestImg = cropCGImage(cgImage, normalizedTopLeftRect: chestRect),
+                           let jersey = sampleAverageColor(from: chestImg) {
+                            return jersey.luminance
+                        }
+                        return nil
+                    }
+
+                    var dets: [ByteTrackDetection] = []
+                    dets.reserveCapacity(rawPersons.count + poses.count)
+                    var usedPoseIndices = Set<Int>()
+                    for p in rawPersons {
+                        var bestPoseIdx: Int?
+                        var bestIoU: Double = 0.25
+                        for (pi, pose) in poses.enumerated() where !usedPoseIndices.contains(pi) {
+                            let iou = SimpleIoUTracker.iou(p.box, pose.box)
+                            if iou > bestIoU {
+                                bestIoU = iou
+                                bestPoseIdx = pi
+                            }
+                        }
+                        if let pi = bestPoseIdx {
+                            usedPoseIndices.insert(pi)
+                            let pose = poses[pi]
+                            let lum = sampleChestLuminance(for: p.box, pose: pose)
+                            dets.append(ByteTrackDetection(box: p.box, confidence: max(p.conf, pose.confidence), pose: pose, jerseyLuminance: lum))
+                        } else {
+                            let lum = sampleChestLuminance(for: p.box, pose: nil)
+                            dets.append(ByteTrackDetection(box: p.box, confidence: p.conf, pose: nil, jerseyLuminance: lum))
+                        }
+                    }
+                    for (pi, pose) in poses.enumerated() where !usedPoseIndices.contains(pi) {
+                        guard pose.box.height >= 0.06 && pose.box.width >= 0.012 else { continue }
+                        // 与已有 dets 高度重合时视为 ROI 重复检出，避免生成多余重复轨迹
+                        let isDup = dets.contains { SimpleIoUTracker.iou($0.box, pose.box) >= 0.40 }
+                        if !isDup {
+                            let lum = sampleChestLuminance(for: pose.box, pose: pose)
+                            dets.append(ByteTrackDetection(box: pose.box, confidence: pose.confidence, pose: pose, jerseyLuminance: lum))
+                        }
+                    }
+
+                    let matched = tracker.update(
+                        detections: dets,
+                        timestamp: ts,
+                        reidProvider: { [self] box in
+                            let inset = box.insetBy(dx: box.width * 0.10, dy: box.height * 0.03)
+                            guard let crop = self.cropCGImage(cgImage, normalizedTopLeftRect: inset) else { return nil }
+                            return self.runEnhancedReIDEmbedding(croppedImage: crop, osnetWeight: 0.50)
+                        }
+                    )
+
+                    let tracksMap = tracker.allTracksById
+                    let allBoxes = dets.map(\.box)
+                    var trackedPersonsInFrame: [TrackedPerson] = []
+                    trackedPersonsInFrame.reserveCapacity(matched.count)
+
+                    for (tid, dIdx) in matched {
+                        guard let track = tracksMap[tid] else { continue }
+                        let det = dets[dIdx]
+                        trackedPersonsInFrame.append(
+                            TrackedPerson(trackId: tid, confidence: det.confidence, box: det.box)
+                        )
+                        let maxOverlap = allBoxes.enumerated()
+                            .filter { $0.offset != dIdx }
+                            .map { SimpleIoUTracker.overlapRatio(subject: det.box, other: $0.element) }
+                            .max() ?? 0.0
+
+                        // 周期性刷新干净帧的融合 ReID 库、球衣颜色与代表头像
+                        let lastUpdate = lastReIDUpdateTime[tid] ?? -100.0
+                        if maxOverlap <= 0.18 && (ts - lastUpdate >= 1.5 || track.embeddings.isEmpty) {
+                            lastReIDUpdateTime[tid] = ts
+                            let inset = det.box.insetBy(dx: det.box.width * 0.10, dy: det.box.height * 0.03)
+                            if let crop = cropCGImage(cgImage, normalizedTopLeftRect: inset) {
+                                if let vec = runEnhancedReIDEmbedding(croppedImage: crop, osnetWeight: 0.50) {
+                                    track.embeddings.append(vec)
+                                    if track.embeddings.count > 6 { track.embeddings.removeFirst() }
+                                }
+                                if let pose = det.pose,
+                                   let torsoRect = BodyProfile.extractTorsoRect(from: pose, personBox: det.box),
+                                   let torsoImg = cropCGImage(cgImage, normalizedTopLeftRect: torsoRect),
+                                   let jersey = sampleAverageColor(from: torsoImg) {
+                                    track.jerseyColors.append(jersey)
+                                    if track.jerseyColors.count > 6 { track.jerseyColors.removeFirst() }
+                                } else if let jersey = extractUpperJerseyColorFallback(from: crop) {
+                                    track.jerseyColors.append(jersey)
+                                    if track.jerseyColors.count > 6 { track.jerseyColors.removeFirst() }
+                                }
+                            }
+                            if maxOverlap < track.bestAvatarOverlap || track.bestAvatarJPEG == nil {
+                                if let avCrop = cropCGImage(cgImage, normalizedTopLeftRect: det.box),
+                                   let jpg = encodeJPEG(cgImage: avCrop, quality: 0.78) {
+                                    track.bestAvatarJPEG = jpg
+                                    track.bestAvatarOverlap = maxOverlap
+                                }
+                            }
+                        }
+                    }
+
+                    // 4. 在进球出手窗口内记录逐帧（球 + 篮筐 + 全场轨迹人框 + 整图/ROI 骨架）
+                    if !activeGoals.isEmpty {
+                        let frameRec = FullGameGoalFrame(
+                            record: FrameDetectionRecord(
+                                timestamp: ts,
+                                bestBall: bestBall?.box,
+                                rims: rims,
+                                persons: trackedPersonsInFrame
+                            ),
+                            poses: poses
+                        )
+                        for (clip, _) in activeGoals {
+                            goalFramesByClip[clip.clipId, default: []].append(frameRec)
+                        }
+                    }
+
+                    // 平滑汇报进度
+                    let frac = min(1.0, max(0.0, (ts - windowStart) / totalSpan))
+                    let approxDone = min(totalUnits, processedSources + Int((frac * Double(sourceInputs.count)).rounded()))
+                    onProgress?(approxDone, totalUnits)
+                }
+            }
+            reader.cancelReading()
+            processedSources += sourceInputs.count
+
+            let allTracks = tracker.allTracksById
+            var clipAssignedTrack: [String: Int] = [:]
+            var clipBestShotTs: [String: ShooterSelection] = [:]
+            for (clip, goalTs) in goalClips {
+                let frames = goalFramesByClip[clip.clipId] ?? []
+                if let pick = selectFullGameShooterTrack(
+                    frames: frames,
+                    goalTimestamp: goalTs,
+                    knownRimAnchor: clip.rimAnchor
+                ) {
+                    clipAssignedTrack[clip.clipId] = pick.trackId
+                    clipBestShotTs[clip.clipId] = pick
+                }
+            }
+
+            // 跨轨迹归并：把时间不重叠且融合 ReID 高度相似的断链轨迹合并为同一球员
+            let mergedMap = ByteTrackEngine.mergeBrokenTracks(
+                goalTrackIds: Set(clipAssignedTrack.values),
+                tracksById: allTracks,
+                reidThreshold: 0.78
+            )
+
+            for (clip, goalTs) in goalClips {
+                if let rawTid = clipAssignedTrack[clip.clipId],
+                   let canonicalTid = mergedMap[rawTid],
+                   let track = allTracks[rawTid] {
+                    let bestShot = clipBestShotTs[clip.clipId]
+                    let relShot = bestShot.map { max(0.0, (clip.goalTimestampInClip ?? 4.0) - (goalTs - $0.shotTimestamp)) }
+                    hitByClipId[clip.clipId] = FullGameClipHit(
+                        clipId: clip.clipId,
+                        globalTrackKey: "S\(sourceIndex)_T\(canonicalTid)",
+                        shotTimestamp: relShot,
+                        bestOverlap: track.bestAvatarOverlap,
+                        avatarJPEG: track.bestAvatarJPEG,
+                        needsReview: !(bestShot?.raised ?? false)
+                    )
+                } else {
+                    orphanInputs.append(clip)
+                }
+            }
+        }
+
+        // 若有未匹配或缺少原视频的片段，回退到单片段分析兜底
+        var fallbackResults: [String: ShooterGroupingItemResult] = [:]
+        if !orphanInputs.isEmpty {
+            let fallbackConfig = ShooterGroupingConfig(
+                similarityThreshold: config.similarityThreshold,
+                frameStride: config.frameStride,
+                overlapReviewThreshold: config.overlapReviewThreshold,
+                detectionConfidence: config.detectionConfidence,
+                heightTolerance: config.heightTolerance,
+                heightPenaltyWeight: config.heightPenaltyWeight,
+                buildTolerance: config.buildTolerance,
+                buildPenaltyWeight: config.buildPenaltyWeight,
+                geminiConfig: nil,
+                localStrategy: .maskDebackground
+            )
+            // 使用单片段流程处理未覆盖的孤立片段
+            var fallbackIntermediates: [(clipId: String, out: SingleClipOutput)] = []
+            for inp in orphanInputs {
+                fallbackIntermediates.append((inp.clipId, analyzeSingleClip(inp)))
+            }
+            let validFallback: [ClusterInput] = fallbackIntermediates.compactMap { pair in
+                guard let vec = pair.out.embedding, !vec.isEmpty else { return nil }
+                return ClusterInput(clipId: pair.clipId, vector: vec, bodyProfile: nil)
+            }
+            let (fbAssign, _) = ShooterClusterer.cluster(
+                items: validFallback,
+                threshold: fallbackConfig.similarityThreshold
+            )
+            for pair in fallbackIntermediates {
+                let gid = fbAssign[pair.clipId].map { "FB_\($0)" }
+                fallbackResults[pair.clipId] = ShooterGroupingItemResult(
+                    clipId: pair.clipId,
+                    groupId: gid,
+                    needsReview: true,
+                    shotTimestamp: pair.out.shotTimestamp,
+                    bestOverlap: pair.out.bestOverlap,
+                    avatarJPEGData: pair.out.avatarJPEG
+                )
+            }
+        }
+
+        // 统一把 globalTrackKey（及兜底组）按进球数降序映射为 Player_A, Player_B, ...
+        var keyCounts: [String: Int] = [:]
+        for hit in hitByClipId.values {
+            if let k = hit.globalTrackKey { keyCounts[k, default: 0] += 1 }
+        }
+        for fb in fallbackResults.values {
+            if let k = fb.groupId { keyCounts[k, default: 0] += 1 }
+        }
+        let sortedKeys = keyCounts.keys.sorted { a, b in
+            let ca = keyCounts[a] ?? 0
+            let cb = keyCounts[b] ?? 0
+            if ca != cb { return ca > cb }
+            return a < b
+        }
+        var keyToLabel: [String: String] = [:]
+        for (idx, k) in sortedKeys.enumerated() {
+            keyToLabel[k] = ShooterClusterer.playerLabel(for: idx)
+        }
+
+        let finalItems: [ShooterGroupingItemResult] = inputs.map { inp in
+            if let hit = hitByClipId[inp.clipId] {
+                let label = hit.globalTrackKey.flatMap { keyToLabel[$0] }
+                return ShooterGroupingItemResult(
+                    clipId: inp.clipId,
+                    groupId: label,
+                    needsReview: hit.needsReview || label == nil,
+                    shotTimestamp: hit.shotTimestamp,
+                    bestOverlap: hit.bestOverlap,
+                    avatarJPEGData: hit.avatarJPEG
+                )
+            }
+            if let fb = fallbackResults[inp.clipId] {
+                let label = fb.groupId.flatMap { keyToLabel[$0] }
+                return ShooterGroupingItemResult(
+                    clipId: inp.clipId,
+                    groupId: label,
+                    needsReview: fb.needsReview || label == nil,
+                    shotTimestamp: fb.shotTimestamp,
+                    bestOverlap: fb.bestOverlap,
+                    avatarJPEGData: fb.avatarJPEGData
+                )
+            }
+            return ShooterGroupingItemResult(
+                clipId: inp.clipId,
+                groupId: nil,
+                needsReview: true,
+                shotTimestamp: nil,
+                bestOverlap: 1.0,
+                avatarJPEGData: nil
+            )
+        }
+
+        onProgress?(inputs.count, inputs.count)
+        return ShooterGroupingResult(items: finalItems, groupCount: sortedKeys.count)
+    }
+
+    private struct FullGameGoalFrame {
+        var record: FrameDetectionRecord
+        let poses: [PoseDetection]
+    }
+
+    private static func rotateOrientation180(_ o: CGImagePropertyOrientation) -> CGImagePropertyOrientation {
+        switch o {
+        case .up: return .down
+        case .down: return .up
+        case .left: return .right
+        case .right: return .left
+        case .upMirrored: return .downMirrored
+        case .downMirrored: return .upMirrored
+        case .leftMirrored: return .rightMirrored
+        case .rightMirrored: return .leftMirrored
+        }
+    }
+
+    /// 全场追踪专用射手锁定：复用与单片段一致的完整链（入网时刻校准 + 球上升/朝筐 + 2D 抛物线起飞回溯
+    /// + 球-手腕匹配 + 持球连续性 + 多帧投篮动作评估 + ShooterFinder 强证据截断），
+    /// 避免进球后球落到裁判或底线发球人手里，或举手封盖的防守人被误判为出手人。
+    private func selectFullGameShooterTrack(
+        frames: [FullGameGoalFrame],
+        goalTimestamp: TimeInterval,
+        knownRimAnchor: CGPoint?
+    ) -> ShooterSelection? {
+        guard !frames.isEmpty else { return nil }
+        var records = frames.map(\.record)
+        let rimAnchor = knownRimAnchor ?? estimateRimAnchor(records: records)
+
+        // 0. 校准真实入网时刻：元数据 goalTimestamp 有时落在穿网确认后（滞后 0.4~1.0s），
+        //    若直接当窗口终点会把球掉到底线裁判/发球人手里的帧纳入评分；用球最靠近篮筐的时刻截断窗口。
+        var effectiveGoalTs = goalTimestamp
+        if let rim = rimAnchor {
+            var bestRimTs: TimeInterval?
+            var bestRimDist = Double.greatestFiniteMagnitude
+            for rec in records {
+                guard rec.timestamp >= goalTimestamp - 1.8 && rec.timestamp <= goalTimestamp + 0.25 else { continue }
+                guard let ball = rec.bestBall else { continue }
+                // 球必须在篮筐附近或略下方，不能已经掉到地面/人怀里
+                guard ball.midY <= rim.y + 0.14 else { continue }
+                let d = Double(hypot(ball.midX - rim.x, ball.midY - rim.y))
+                if d < bestRimDist {
+                    bestRimDist = d
+                    bestRimTs = rec.timestamp
+                }
+            }
+            if let bestRimTs, bestRimDist <= 0.14 {
+                effectiveGoalTs = bestRimTs
+            }
+        }
+
+        // 1. 标记篮球上升起飞趋势与朝篮筐靠近趋势（20fps 下向后看最多 4 帧 = 0.20s，不因单帧微移提前 break）
+        for i in 0..<records.count {
+            guard let ballBox = records[i].bestBall else { continue }
+            let by = ballBox.midY
+            let upper = min(records.count, i + 5)
+            if i + 1 < upper {
+                for j in (i + 1)..<upper {
+                    if let nextBall = records[j].bestBall {
+                        if nextBall.midY < by - 0.015 {
+                            records[i].ballRising = true
+                        }
+                        if let rimAnchor {
+                            let curDist = hypot(ballBox.midX - rimAnchor.x, by - rimAnchor.y)
+                            let nextDist = hypot(nextBall.midX - rimAnchor.x, nextBall.midY - rimAnchor.y)
+                            if nextDist < curDist - 0.008 {
+                                records[i].ballApproachingRim = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. 拟合进球前空中篮球 2D 抛物线，补全出手瞬间球被手遮挡漏检
+        let ballSamples: [BallSample] = records.compactMap { rec in
+            guard rec.timestamp <= effectiveGoalTs + 0.10, let ball = rec.bestBall else { return nil }
+            return BallSample(timestamp: rec.timestamp, position: CGPoint(x: ball.midX, y: ball.midY))
+        }
+        let trajectory = BallTrajectoryModel.fit(
+            samples: ballSamples,
+            goalTimestamp: effectiveGoalTs,
+            rimAnchor: rimAnchor
+        )
+
+        // 3. 收集每条轨迹的骨架时序样本与基准站立脚底 y，供多帧投篮动作评估使用
+        var posesByTrack: [Int: [TrackedPoseSample]] = [:]
+        var footYsByTrack: [Int: [CGFloat]] = [:]
+        for f in frames {
+            for person in f.record.persons {
+                footYsByTrack[person.trackId, default: []].append(person.box.maxY)
+                if let matchedPose = bestMatchingPose(for: person.box, in: f.poses) {
+                    posesByTrack[person.trackId, default: []].append(
+                        TrackedPoseSample(timestamp: f.record.timestamp, box: person.box, pose: matchedPose)
+                    )
+                }
+            }
+        }
+        var baselineFootYByTrack: [Int: CGFloat] = [:]
+        for (tid, ys) in footYsByTrack where ys.count >= 3 {
+            let sorted = ys.sorted()
+            baselineFootYByTrack[tid] = sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * 0.80))]
+        }
+
+        // 4. 在 [effectiveGoalTs - 2.6s, effectiveGoalTs - 0.12s] 窗口内逐帧生成完整 ShooterEvent
+        let winStart = effectiveGoalTs - 2.6
+        let winEnd = effectiveGoalTs - 0.12
+        var shotEvents: [ShooterEvent] = []
+
+        for idx in records.indices {
+            let rec = records[idx]
+            guard rec.timestamp >= winStart && rec.timestamp <= winEnd && !rec.persons.isEmpty else {
+                continue
+            }
+
+            let ballCenter: CGPoint
+            let effectiveBallRising: Bool
+            let effectiveBallApproachingRim: Bool
+
+            if let ballBox = rec.bestBall {
+                ballCenter = CGPoint(x: ballBox.midX, y: ballBox.midY)
+                effectiveBallRising = rec.ballRising
+                effectiveBallApproachingRim = rec.ballApproachingRim
+            } else if let traj = trajectory, traj.isInLaunchBacktrackWindow(rec.timestamp) {
+                let predicted = traj.predict(at: rec.timestamp)
+                guard predicted.x >= 0.0 && predicted.x <= 1.0 && predicted.y >= 0.14 && predicted.y <= 0.98 else {
+                    continue
+                }
+                ballCenter = predicted
+                let tau = rec.timestamp - traj.referenceTime
+                let dydt = 2.0 * traj.halfG * tau + traj.vy
+                effectiveBallRising = dydt < -0.05
+                effectiveBallApproachingRim = true
+            } else {
+                continue
+            }
+
+            if ballCenter.y < 0.14 { continue }
+
+            let poses = frames[idx].poses
+            let matches = ShooterPoseScorer.scoreFrame(
+                ballCenter: ballCenter,
+                trackedPersons: rec.persons,
+                poses: poses,
+                ballRising: effectiveBallRising
+            )
+            guard let top = matches.first else { continue }
+
+            let isAfterLaunch = trajectory?.isAfterLaunchPhase(rec.timestamp) ?? false
+            let frameCandidates = matches.prefix(2).filter { top.score - $0.score <= 0.45 }
+            for cand in frameCandidates {
+                let prePossession = countPrePossessionFrames(
+                    records: records,
+                    beforeIndex: idx,
+                    trackId: cand.trackId,
+                    lookbackSeconds: 0.45
+                )
+                let trackPoses = posesByTrack[cand.trackId] ?? []
+                let motion = ShootingMotionAnalyzer.evaluate(
+                    at: rec.timestamp,
+                    ballCenter: ballCenter,
+                    samples: trackPoses,
+                    rimAnchor: rimAnchor,
+                    baselineFootY: baselineFootYByTrack[cand.trackId]
+                )
+                let trajBonus = trajectory?.launchAlignmentBonus(
+                    at: rec.timestamp,
+                    wristPoint: cand.wristPoint,
+                    personHeight: cand.box.height
+                ) ?? 0.0
+                let actionProb: Double?
+                if actionModel != nil {
+                    let features = ShootingActionFeatureExtractor.extract(
+                        at: rec.timestamp,
+                        samples: trackPoses,
+                        ballSamples: ballSamples,
+                        trajectory: trajectory,
+                        rimAnchor: rimAnchor,
+                        baselineFootY: baselineFootYByTrack[cand.trackId]
+                    )
+                    actionProb = runShootingActionClassifier(features: features)
+                } else {
+                    actionProb = nil
+                }
+
+                shotEvents.append(
+                    ShooterEvent(
+                        timestamp: rec.timestamp,
+                        score: cand.score,
+                        trackId: cand.trackId,
+                        raised: cand.raised,
+                        ballRising: effectiveBallRising,
+                        ballApproachingRim: effectiveBallApproachingRim,
+                        prePossessionFrames: prePossession,
+                        shootingActionScore: motion.total,
+                        trajectoryBonus: trajBonus,
+                        isAfterTrajectoryLaunch: isAfterLaunch,
+                        shootingActionProbability: actionProb
+                    )
+                )
+            }
+        }
+
+        if let selection = ShooterFinder.selectShooter(events: shotEvents, goalTimestamp: effectiveGoalTs) {
+            return selection
+        }
+
+        // 极端兜底：如果整段窗口完全没检测到篮球，退回最高举手姿态轨迹（优先靠近篮筐、排除画边静止旁观者）
+        var fallbackScores: [Int: (score: Double, ts: TimeInterval)] = [:]
+        for f in frames {
+            let dt = effectiveGoalTs - f.record.timestamp
+            guard dt >= 0.15 && dt <= 2.4 else { continue }
+            let timeWeight = exp(-pow((dt - 0.9) / 0.8, 2.0))
+            for person in f.record.persons {
+                // 画面极边缘（x < 0.05 或 x > 0.95）多为场边裁判/观众，降权处理
+                let edgePenalty: Double = (person.box.midX < 0.05 || person.box.midX > 0.95) ? 0.25 : 1.0
+                guard let pose = bestMatchingPose(for: person.box, in: f.poses),
+                      pose.keypoints.count >= 11 else { continue }
+                let ls = pose.keypoints[5], rs = pose.keypoints[6]
+                let lw = pose.keypoints[9], rw = pose.keypoints[10]
+                if (lw.conf > 0.25 && ls.conf > 0.25 && lw.y < ls.y) ||
+                   (rw.conf > 0.25 && rs.conf > 0.25 && rw.y < rs.y) {
+                    let s = 1.0 * timeWeight * edgePenalty
+                    let prev = fallbackScores[person.trackId]
+                    fallbackScores[person.trackId] = ((prev?.score ?? 0) + s, prev?.ts ?? f.record.timestamp)
+                }
+            }
+        }
+        if let best = fallbackScores.max(by: { $0.value.score < $1.value.score }), best.value.score > 0.4 {
+            return ShooterSelection(trackId: best.key, shotTimestamp: best.value.ts, raised: true)
+        }
+        return nil
     }
 
     /// 无 Pose 关键点时从人物全身裁剪图胸口区域（x: 35%~65%, y: 30%~50%）采样平均 sRGB 颜色
@@ -948,7 +1760,7 @@ public final class ShooterGroupingService {
             for r in rec.rims {
                 let cx = r.midX
                 let cy = r.midY
-                if cx >= 0.25 && cx <= 0.75 && cy <= 0.25 {
+                if cx >= 0.10 && cx <= 0.90 && cy >= 0.02 && cy <= 0.45 {
                     topRims.append(CGPoint(x: cx, y: cy))
                 }
             }

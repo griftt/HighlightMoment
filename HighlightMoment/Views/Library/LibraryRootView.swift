@@ -11,9 +11,14 @@ struct LibraryRootView: View {
     @ObservedObject private var viewModel = ResultsViewModel.shared
     @State private var selectedSession: String?
     let onImmersiveChange: (Bool) -> Void
+    let onReanalyzeSession: (SessionReanalysisRequest) -> Void
 
-    init(onImmersiveChange: @escaping (Bool) -> Void = { _ in }) {
+    init(
+        onImmersiveChange: @escaping (Bool) -> Void = { _ in },
+        onReanalyzeSession: @escaping (SessionReanalysisRequest) -> Void = { _ in }
+    ) {
         self.onImmersiveChange = onImmersiveChange
+        self.onReanalyzeSession = onReanalyzeSession
     }
 
     var body: some View {
@@ -26,7 +31,8 @@ struct LibraryRootView: View {
             } else {
                 SessionListView(
                     viewModel: viewModel,
-                    onOpen: { selectedSession = $0 }
+                    onOpen: { selectedSession = $0 },
+                    onReanalyzeGoals: onReanalyzeSession
                 )
             }
         }

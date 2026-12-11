@@ -932,4 +932,130 @@ final class ShooterGroupingTests: XCTestCase {
         print("=== COMPARE 1124 (20) DONE: builtInGroups=\(builtInRes.groupCount) aiGroups=\(aiRes.groupCount) ===")
         XCTAssertEqual(rows.count, clipNames.count)
     }
+
+    func testWeightedCombineAndTeamUniformClustering() {
+        let combined = ShooterClusterer.weightedCombine([
+            ([1, 0, 0], 0.55),
+            ([0, 1, 0], 0.25),
+            ([0, 0, 1], 0.20)
+        ])
+        XCTAssertNotNil(combined)
+        if let v = combined {
+            let norm = sqrt(v.map { $0 * $0 }.reduce(0, +))
+            XCTAssertEqual(norm, 1.0, accuracy: 1e-4)
+            XCTAssertGreaterThan(v[0], v[1])
+            XCTAssertGreaterThan(v[1], v[2])
+        }
+
+        // 白队 2 球 vs 蓝队 2 球，即使向量接近，按队服亮暗分桶也不应跨队合并
+        let whiteA = BodyProfile(
+            relativeHeight: 1.0,
+            aspectRatio: 0.35,
+            skeletonBuildRatio: 0.5,
+            jerseyColor: JerseyColorSample(r: 0.90, g: 0.90, b: 0.90),
+            sampleCount: 3
+        )
+        let blueA = BodyProfile(
+            relativeHeight: 1.0,
+            aspectRatio: 0.35,
+            skeletonBuildRatio: 0.5,
+            jerseyColor: JerseyColorSample(r: 0.12, g: 0.22, b: 0.65),
+            sampleCount: 3
+        )
+        let items: [ClusterInput] = [
+            ClusterInput(clipId: "w1", vector: [0.95, 0.31], bodyProfile: whiteA),
+            ClusterInput(clipId: "w2", vector: [0.93, 0.36], bodyProfile: whiteA),
+            ClusterInput(clipId: "b1", vector: [0.95, 0.31], bodyProfile: blueA),
+            ClusterInput(clipId: "b2", vector: [0.92, 0.39], bodyProfile: blueA)
+        ]
+        let (assign, count) = ShooterClusterer.clusterTeamUniform(items: items)
+        XCTAssertEqual(count, 2)
+        XCTAssertEqual(assign["w1"], assign["w2"])
+        XCTAssertEqual(assign["b1"], assign["b2"])
+        XCTAssertNotEqual(assign["w1"], assign["b1"])
+    }
+
+    func testEnhancedReIDFusionMathAndByteTrackContinuity() {
+        // 1. 验证块级加权拼接保持单位向量且满足余弦加权性质
+        let fusedA = EnhancedReIDExtractor.fuse(osnet: [1, 0], visionFP: [1, 0, 0], osnetWeight: 0.60)
+        let fusedB = EnhancedReIDExtractor.fuse(osnet: [1, 0], visionFP: [0, 1, 0], osnetWeight: 0.60)
+        XCTAssertNotNil(fusedA)
+        XCTAssertNotNil(fusedB)
+        if let a = fusedA, let b = fusedB {
+            XCTAssertEqual(a.count, 5)
+            let sim = ShooterClusterer.cosineSimilarity(a, b)
+            // osnet 完全相同(1.0 * 0.60) + vision 正交(0.0 * 0.40) => 0.60
+            XCTAssertEqual(sim, 0.60, accuracy: 1e-4)
+        }
+
+        // 2. 验证 ByteTrack 在低置信度遮挡帧保持同一 trackId，且断链可通过 ReID 重连
+        let engine = ByteTrackEngine(highConfThreshold: 0.42, lowConfThreshold: 0.18, maxLostDuration: 14.0, reidReattachThreshold: 0.78)
+        let m1 = engine.update(detections: [
+            ByteTrackDetection(box: CGRect(x: 0.20, y: 0.30, width: 0.08, height: 0.25), confidence: 0.85)
+        ], timestamp: 0.0)
+        XCTAssertEqual(m1.count, 1)
+        let tid = m1[0].trackId
+        engine.activeTracks.first(where: { $0.id == tid })?.embeddings.append([1, 0, 0])
+
+        // 遮挡帧置信度跌到 0.25（低于 highConf 但高于 lowConf），ByteTrack 阶段 2 应保持原 ID
+        let m2 = engine.update(detections: [
+            ByteTrackDetection(box: CGRect(x: 0.21, y: 0.30, width: 0.08, height: 0.25), confidence: 0.25)
+        ], timestamp: 0.1)
+        XCTAssertEqual(m2.first?.trackId, tid, "低置信度遮挡帧应保持同一轨迹 ID")
+
+        // 消失 3 秒后出现在新位置，但 ReID 相同，阶段 3b 应重连回原 ID
+        _ = engine.update(detections: [], timestamp: 0.6)
+        let m3 = engine.update(
+            detections: [ByteTrackDetection(box: CGRect(x: 0.60, y: 0.32, width: 0.08, height: 0.25), confidence: 0.80)],
+            timestamp: 3.6,
+            reidProvider: { _ in [0.99, 0.14, 0] }
+        )
+        XCTAssertEqual(m3.first?.trackId, tid, "短暂消失后应通过融合 ReID 重连回同一轨迹 ID")
+
+        // 3. 跨轨迹归并：同时在场的轨迹绝不合并，非重叠且高相似轨迹应合并
+        let t1 = FullGameTrack(id: 1, box: .zero, time: 0.0)
+        t1.lastSeenTime = 20.0
+        t1.embeddings = [[1, 0, 0]]
+        let t2 = FullGameTrack(id: 2, box: .zero, time: 5.0)
+        t2.lastSeenTime = 25.0 // 与 t1 重叠 15 秒 -> 必为两人
+        t2.embeddings = [[1, 0, 0]]
+        let t3 = FullGameTrack(id: 3, box: .zero, time: 40.0)
+        t3.lastSeenTime = 60.0 // 与 t1 无重叠且高相似 -> 应合并
+        t3.embeddings = [[0.98, 0.20, 0]]
+
+        let merged = ByteTrackEngine.mergeBrokenTracks(goalTrackIds: [1, 2, 3], tracksById: [1: t1, 2: t2, 3: t3])
+        XCTAssertNotEqual(merged[1], merged[2], "同时在场的两条轨迹绝不应合并")
+        XCTAssertEqual(merged[1], merged[3], "时间不重叠且 ReID 高度相似的断链轨迹应合并")
+    }
+
+    func testByteTrackJerseyLuminancePreventsCrossTeamSwap() {
+        let engine = ByteTrackEngine(highConfThreshold: 0.4, lowConfThreshold: 0.2, maxLostDuration: 10.0)
+        // 白队防守人初始化（高明度 0.80）
+        let m1 = engine.update(
+            detections: [
+                ByteTrackDetection(
+                    box: CGRect(x: 0.20, y: 0.30, width: 0.08, height: 0.24),
+                    confidence: 0.85,
+                    jerseyLuminance: 0.80
+                )
+            ],
+            timestamp: 0.0
+        )
+        let whiteId = try! XCTUnwrap(m1.first?.trackId)
+        engine.allTracksById[whiteId]?.jerseyColors = [JerseyColorSample(r: 0.82, g: 0.82, b: 0.80)]
+
+        // 下一帧：白队短暂被挡漏检，贴身位置只出现蓝队进攻人（低明度 0.20，与白队框有部分重叠但 < 0.72）
+        let m2 = engine.update(
+            detections: [
+                ByteTrackDetection(
+                    box: CGRect(x: 0.23, y: 0.30, width: 0.08, height: 0.24),
+                    confidence: 0.85,
+                    jerseyLuminance: 0.20
+                )
+            ],
+            timestamp: 0.1
+        )
+        let blueId = try! XCTUnwrap(m2.first?.trackId)
+        XCTAssertNotEqual(blueId, whiteId, "阵营球衣明暗差距明显时，贴身重叠不应把白队轨迹串号给蓝队球员")
+    }
 }

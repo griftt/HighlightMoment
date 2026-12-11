@@ -45,13 +45,25 @@ struct ImportWizardView: View {
         }
     }
 
+    let initialSessionName: String?
+
     init(
         videoURLs: [URL],
         videoDuration: Double,
+        initialManualRim: Bool = false,
+        initialStep: WizardStep = .video,
+        initialRotate180: Bool = false,
+        initialSessionName: String? = nil,
         onConfirm: @escaping ([VideoTaskItem]) -> Void,
         onCancel: @escaping () -> Void
     ) {
-        _session = StateObject(wrappedValue: ImportSession(videoURLs: videoURLs, videoDuration: videoDuration))
+        let s = ImportSession(videoURLs: videoURLs, videoDuration: videoDuration)
+        s.manualRimEnabled = initialManualRim
+        s.rotate180 = initialRotate180
+        _session = StateObject(wrappedValue: s)
+        _currentStep = State(initialValue: initialStep)
+        _furthestStep = State(initialValue: initialStep)
+        self.initialSessionName = initialSessionName
         self.onConfirm = onConfirm
         self.onCancel = onCancel
     }

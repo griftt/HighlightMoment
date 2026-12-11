@@ -194,11 +194,13 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         let orientedAspect = max(0.25, orientedWidth / max(1.0, orientedHeight))
 
         if let presetBox = logicService.lockedRimBox {
-            if config.enableLockedRimROI {
-                inferenceService.updateRegionOfInterest(computeLockedRimROI(for: presetBox, orientedAspect: orientedAspect))
+            if Self.shouldApplyLockedRimROI(for: presetBox, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
+                let roi = computeLockedRimROI(for: presetBox, orientedAspect: orientedAspect)
+                inferenceService.updateRegionOfInterest(roi)
+                notifyLog("🔍 已启用远景篮筐局部高分 ROI 放大 (\(String(format: "%.2f", roi.width))×\(String(format: "%.2f", roi.height)))")
             }
             notifyEvent(.calibrated(box: presetBox))
-            notifyLog("🔗 已直接复用上一分片锁定的篮筐坐标，秒进检测状态")
+            notifyLog("🔗 已直接复用锁定的篮筐坐标，秒进检测状态")
         }
 
         let sparseInterval = max(0.0, Double(max(1, config.frameSkip)) / 30.0 - 0.004)
@@ -268,7 +270,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                     let prevRim = logicService.lockedRimBox
                     logicService.checkPeriodicRimRecalibration(objects: objects, timestamp: timestamp)
                     if let updatedRim = logicService.lockedRimBox {
-                        if config.enableLockedRimROI {
+                        if Self.shouldApplyLockedRimROI(for: updatedRim, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
                             inferenceService.updateRegionOfInterest(computeLockedRimROI(for: updatedRim, orientedAspect: orientedAspect))
                         }
                         if prevRim != updatedRim {
@@ -284,8 +286,11 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
 
                 // 处理逻辑
                 if let event = logicService.processFrame(objects: objects, timestamp: timestamp) {
-                    if case .calibrated(let box) = event, config.enableLockedRimROI {
-                        inferenceService.updateRegionOfInterest(computeLockedRimROI(for: box, orientedAspect: orientedAspect))
+                    if case .calibrated(let box) = event,
+                       Self.shouldApplyLockedRimROI(for: box, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
+                        let roi = computeLockedRimROI(for: box, orientedAspect: orientedAspect)
+                        inferenceService.updateRegionOfInterest(roi)
+                        notifyLog("🔍 已启用远景篮筐局部高分 ROI 放大 (\(String(format: "%.2f", roi.width))×\(String(format: "%.2f", roi.height)))")
                     }
                     handleEvent(event, videoURL: videoURL)
                 }
@@ -416,26 +421,68 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         }
     }
 
+    /// 判断是否需要启用篮筐局部高分 ROI：
+    /// - 显式开启 `enableLockedRimROI` 时始终启用；
+    /// - 即便默认关闭，遇到超远景小篮筐（横屏宽 < 5.5% 或竖屏高 < 5.5%）也自动启用，避免篮球被压成 <12 px 导致穿网漏检。
+    internal static func shouldApplyLockedRimROI(
+        for rimBox: CGRect,
+        orientedAspect: CGFloat,
+        configEnabled: Bool
+    ) -> Bool {
+        if configEnabled { return true }
+        let safeAspect = max(0.1, orientedAspect)
+        let distantRimTrigger: CGFloat = 0.055
+        if safeAspect >= 1.0 {
+            return rimBox.width > 0 && rimBox.width < distantRimTrigger
+        } else {
+            return rimBox.height > 0 && rimBox.height < distantRimTrigger
+        }
+    }
+
     /// 计算围绕已锁定篮筐的等像素宽高比（1:1 正方形像素区）局部高分 ROI
-    private func computeLockedRimROI(for rimBox: CGRect, orientedAspect: CGFloat) -> CGRect {
+    ///
+    /// - 常规中近景（篮筐宽度 >= 5.5%）：维持 `0.70 × 0.86` 的宽松下限，避免过度放大导致模型超出训练尺度；
+    /// - 超远景小篮筐（如 4K 超广角下篮筐仅占 2%~4%）：按目标让篮筐在 640×640 输入中占 ~8.5%（约 54 px）
+    ///   自适应收紧 ROI，并严格保持 1:1 像素宽高比，防止篮球被压成 <12 px 马赛克导致穿网 `ballLost`。
+    internal static func computeLockedRimROI(for rimBox: CGRect, orientedAspect: CGFloat) -> CGRect {
+        let safeAspect = max(0.1, orientedAspect)
         let rw: CGFloat
         let rh: CGFloat
-        // 宽度下限 0.70：裁得再窄（如 0.48 ≈ 2 倍放大）会让模型在球穿网那一瞬间漏检，
-        // 阶段2 拿不到球 → 整次进球丢失。0.70 实测可连续命中，0.48 完全丢失。
-        let minROISpan: CGFloat = 0.70
-        if orientedAspect >= 1.0 {
-            // 横屏画面（如 16:9）：取 ~92% 高度与对应的正方形像素宽度，兼顾高抛弧线与局部清晰度
-            rh = min(1.0, max(0.86, rimBox.height * 7.5))
-            rw = min(1.0, max(minROISpan, rh / orientedAspect))
+
+        // 常规中近景宽度下限 0.70（避免中景裁得过窄导致球穿网瞬间尺度过大漏检）
+        let defaultMinROISpan: CGFloat = 0.70
+        // 远景小篮筐触发阈值与目标尺度（640 输入下篮筐约 54 px，篮球约 24–28 px）
+        let distantRimTrigger: CGFloat = 0.055
+        let targetRimSpanInROI: CGFloat = 0.085
+        let distantMinROISpan: CGFloat = 0.28
+
+        if safeAspect >= 1.0 {
+            if rimBox.width > 0 && rimBox.width < distantRimTrigger {
+                rw = min(defaultMinROISpan, max(distantMinROISpan, rimBox.width / targetRimSpanInROI))
+                rh = min(0.86, max(0.35, rw * safeAspect))
+            } else {
+                // 横屏画面（如 16:9）：取 ~86%+ 高度与对应的正方形像素宽度，兼顾高抛弧线与局部清晰度
+                rh = min(1.0, max(0.86, rimBox.height * 7.5))
+                rw = min(1.0, max(defaultMinROISpan, rh / safeAspect))
+            }
         } else {
-            // 竖屏画面（如 9:16）：取 ~92% 宽度与对应的正方形像素高度
-            rw = min(1.0, max(0.86, rimBox.width * 7.5))
-            rh = min(1.0, max(minROISpan, rw * orientedAspect))
+            if rimBox.height > 0 && rimBox.height < distantRimTrigger {
+                rh = min(defaultMinROISpan, max(distantMinROISpan, rimBox.height / targetRimSpanInROI))
+                rw = min(0.86, max(0.35, rh / safeAspect))
+            } else {
+                // 竖屏画面（如 9:16）：取 ~86%+ 宽度与对应的正方形像素高度
+                rw = min(1.0, max(0.86, rimBox.width * 7.5))
+                rh = min(1.0, max(defaultMinROISpan, rw * safeAspect))
+            }
         }
         let originX = min(max(0.0, rimBox.midX - rw * 0.5), 1.0 - rw)
         // 上方预留约 40% 捕获高弧线抛投，下方预留 60% 捕获穿网漏斗与起跳接近区
         let originY = min(max(0.0, rimBox.midY - rh * 0.40), 1.0 - rh)
         return CGRect(x: originX, y: originY, width: rw, height: rh)
+    }
+
+    private func computeLockedRimROI(for rimBox: CGRect, orientedAspect: CGFloat) -> CGRect {
+        Self.computeLockedRimROI(for: rimBox, orientedAspect: orientedAspect)
     }
     
     // MARK: - 辅助方法

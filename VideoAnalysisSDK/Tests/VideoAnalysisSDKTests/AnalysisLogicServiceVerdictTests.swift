@@ -2,14 +2,23 @@ import XCTest
 @testable import VideoAnalysisSDK
 
 final class AnalysisLogicServiceVerdictTests: XCTestCase {
-    private func config() -> VideoAnalysisConfig {
+    private func config(emitAmbiguousGoals: Bool = true) -> VideoAnalysisConfig {
         VideoAnalysisConfig(
             eventWindow: 2.5,
             eventCooldown: 0,
             sensitivity: .balanced,
             periodicRecalibrationInterval: nil,
-            initialCalibratedBox: CGRect(x: 0.40, y: 0.10, width: 0.20, height: 0.05)
+            initialCalibratedBox: CGRect(x: 0.40, y: 0.10, width: 0.20, height: 0.05),
+            emitAmbiguousGoals: emitAmbiguousGoals
         )
+    }
+
+    func testBallLostDroppedWhenEmitAmbiguousDisabledByDefault() {
+        let service = AnalysisLogicService(config: config(emitAmbiguousGoals: false))
+        _ = service.processFrame(objects: [ball(x: 0.50, y: 0.125)], timestamp: 0.00)
+        XCTAssertNil(service.processFrame(objects: [], timestamp: 0.10))
+        XCTAssertNil(service.processFrame(objects: [], timestamp: 0.31))
+        XCTAssertEqual(service.lastMissedEvidence?.stage2Outcome, .ballLost)
     }
 
     private func ball(x: CGFloat, y: CGFloat) -> DetectedObject {

@@ -566,6 +566,10 @@ public class AnalysisLogicService {
         }
         guard outcome == .insufficientFrames || outcome == .ballLost || outcome == .insufficientDrop
                 || outcome == .trackBroken else { return nil }
+        guard config.emitAmbiguousGoals else {
+            recordMiss(pending, outcome: outcome, at: now)
+            return nil
+        }
         lastEventTime = now
         let evidence = GoalEvidence(
             stage1Passed: true,

@@ -103,6 +103,9 @@ public struct VideoAnalysisConfig {
     /// 导出切片起始序号偏移（多段连续分片归并同一场次时，避免文件名序号冲突）
     public var startingEventIndex: Int
 
+    /// 阶段 2 未确认穿网（如遮挡丢球、帧数不足）时是否仍产出「待确认（ambiguous）」片段；默认 false（只输出确认进球）
+    public var emitAmbiguousGoals: Bool
+
     // MARK: - 标签配置
 
     /// 目标标签（篮筐、球门等）
@@ -146,7 +149,8 @@ public struct VideoAnalysisConfig {
         rotate180: Bool = false,
         initialCalibratedBox: CGRect? = nil,
         enableLockedRimROI: Bool = false,
-        startingEventIndex: Int = 0
+        startingEventIndex: Int = 0,
+        emitAmbiguousGoals: Bool = false
     ) {
         self.inferenceConfig = inferenceConfig
         self.frameSkip = frameSkip
@@ -173,6 +177,7 @@ public struct VideoAnalysisConfig {
         self.initialCalibratedBox = initialCalibratedBox
         self.enableLockedRimROI = enableLockedRimROI
         self.startingEventIndex = startingEventIndex
+        self.emitAmbiguousGoals = emitAmbiguousGoals
     }
     
     // MARK: - 预设配置

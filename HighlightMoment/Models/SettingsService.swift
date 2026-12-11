@@ -17,6 +17,8 @@ class SettingsService: ObservableObject {
     @AppStorage("confBall") var confBall: Double = 0.15
     /// 两次进球判定的最短间隔；连续快攻/集锦可调低，避免漏球
     @AppStorage("detection.goalCooldownSeconds") var goalCooldown: Double = 2.5
+    /// 阶段 2 未拿到穿网实锤时是否仍生成「待确认」片段（默认关闭，仅保留确认进球）
+    @AppStorage("detection.emitAmbiguousGoals") var emitAmbiguousGoals: Bool = false
     @AppStorage("debugMode") var debugMode: Bool = false
     
     // MARK: - Clipping Settings
@@ -37,6 +39,8 @@ class SettingsService: ObservableObject {
     // MARK: - 进球人识别与分组引擎配置
     /// "builtIn" | "gemini" | "openai_compatible"
     @AppStorage("ai.shooter.engine") var shooterEngine: String = "builtIn"
+    /// 本地内置算法方案："standard" | "mask_debackground" | "clip_mask_tracking" | "team_uniform"
+    @AppStorage("ai.shooter.localStrategy") var localShooterStrategy: String = LocalShooterStrategy.standard.rawValue
     @AppStorage("ai.gemini.enabled") var geminiEnabled: Bool = false
     @AppStorage("ai.gemini.apiKey") var geminiAPIKey: String = ""
     @AppStorage("ai.gemini.model") var geminiModel: String = "gemini-flash-latest"
@@ -59,6 +63,11 @@ class SettingsService: ObservableObject {
         if openAIBaseURL == "https://api.deepseek.com" {
             openAIBaseURL = "https://api.openai.com/v1"
         }
+    }
+
+    /// 返回当前生效的本地端侧分组策略
+    var activeLocalShooterStrategy: LocalShooterStrategy {
+        LocalShooterStrategy(rawValue: localShooterStrategy) ?? .standard
     }
 
     func makeGeminiShooterConfig() -> GeminiShooterConfig? {

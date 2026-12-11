@@ -190,6 +190,7 @@ class ProcessingViewModel: ObservableObject {
         taskConfig.maxConcurrentExports = settings.clipMaxConcurrent
         taskConfig.exportTimeout = settings.clipExportTimeout
         let sensitivity = DetectionSensitivity(rawValue: settings.detectionSensitivity) ?? .highRecall
+        let emitAmbiguousGoals = settings.emitAmbiguousGoals
         let groupBySession = settings.clipGroupBySession
         let includeTimestamp = settings.clipFilenameIncludeTimestamp
         let frozenConfig = taskConfig
@@ -203,7 +204,8 @@ class ProcessingViewModel: ObservableObject {
                     rotate180: item.rotate180,
                     initialCalibratedBox: effectiveRimBox,
                     isManualRim: manualRimBox != nil,
-                    startingEventIndex: startingIndexOffset
+                    startingEventIndex: startingIndexOffset,
+                    emitAmbiguousGoals: emitAmbiguousGoals
                 )
                 let sessionName: String?
                 if let shared = item.sharedSessionName, !shared.isEmpty {
@@ -212,6 +214,28 @@ class ProcessingViewModel: ObservableObject {
                     sessionName = groupBySession
                         ? item.url.deletingPathExtension().lastPathComponent
                         : nil
+                }
+
+                // 方案 A：新场次分析前（非同一场次后续分片）自动清理该场次旧的 clip_*.mp4 与旧分组，并记录源视频与手动篮筐
+                if !isSameGameContinuation, let sessionName, !sessionName.isEmpty {
+                    let sessionURLs: [String]
+                    if let shared = item.sharedSessionName, !shared.isEmpty {
+                        sessionURLs = self.taskQueue
+                            .filter { $0.sharedSessionName == shared }
+                            .map { $0.url.path }
+                    } else {
+                        sessionURLs = [item.url.path]
+                    }
+                    DispatchQueue.main.sync {
+                        self.clipManager.recordSessionAnalysisSource(
+                            sessionName: sessionName,
+                            sourceVideoPaths: sessionURLs,
+                            rimBox: effectiveRimBox,
+                            isManualRim: manualRimBox != nil,
+                            rotate180: item.rotate180
+                        )
+                        self.clipManager.clearSessionClipsForReanalysis(sessionName: sessionName)
+                    }
                 }
                 let clipConfig = self.createSDKClipConfig(
                     frozenConfig,
@@ -342,7 +366,8 @@ class ProcessingViewModel: ObservableObject {
         rotate180: Bool,
         initialCalibratedBox: CGRect? = nil,
         isManualRim: Bool = false,
-        startingEventIndex: Int = 0
+        startingEventIndex: Int = 0,
+        emitAmbiguousGoals: Bool = false
     ) -> VideoAnalysisConfig {
         let inferenceConfig = InferenceConfig(
             confidenceThreshold: min(config.confThresBall, config.confThresRim),
@@ -366,7 +391,8 @@ class ProcessingViewModel: ObservableObject {
             periodicRecalibrationInterval: isManualRim ? nil : 60.0,
             rotate180: rotate180,
             initialCalibratedBox: initialCalibratedBox,
-            startingEventIndex: startingEventIndex
+            startingEventIndex: startingEventIndex,
+            emitAmbiguousGoals: emitAmbiguousGoals
         )
     }
     
