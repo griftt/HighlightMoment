@@ -1,0 +1,250 @@
+{
+  "session": "1208_1",
+  "exportedAt": "2026-12-11T14:11:07.167Z",
+  "players": [
+    {
+      "id": "pmxj24n1x_18",
+      "name": "stef"
+    },
+    {
+      "id": "pmxj24vwg_22",
+      "name": "edd"
+    },
+    {
+      "id": "pmxj267j1_36",
+      "name": "我"
+    },
+    {
+      "id": "pmxj26l7f_39",
+      "name": "sb"
+    },
+    {
+      "id": "pmxj26scm_42",
+      "name": "dun"
+    },
+    {
+      "id": "pmxj27812_65",
+      "name": "gaoge"
+    },
+    {
+      "id": "pmxj28am3_80",
+      "name": "shou"
+    },
+    {
+      "id": "pmxj28nm1_90",
+      "name": "leo"
+    }
+  ],
+  "assignments": [
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_1_311s.mp4",
+      "clipNumber": 1,
+      "fileName": "clip_1_311s.mp4",
+      "playerId": "pmxj24n1x_18",
+      "playerName": "stef"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_2_312s.mp4",
+      "clipNumber": 2,
+      "fileName": "clip_2_312s.mp4",
+      "playerId": "pmxj24vwg_22",
+      "playerName": "edd"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_3_324s.mp4",
+      "clipNumber": 3,
+      "fileName": "clip_3_324s.mp4",
+      "playerId": "pmxj24n1x_18",
+      "playerName": "stef"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_4_356s.mp4",
+      "clipNumber": 4,
+      "fileName": "clip_4_356s.mp4",
+      "playerId": "pmxj267j1_36",
+      "playerName": "我"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_5_381s.mp4",
+      "clipNumber": 5,
+      "fileName": "clip_5_381s.mp4",
+      "playerId": "pmxj26l7f_39",
+      "playerName": "sb"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_6_391s.mp4",
+      "clipNumber": 6,
+      "fileName": "clip_6_391s.mp4",
+      "playerId": "pmxj26scm_42",
+      "playerName": "dun"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_7_436s.mp4",
+      "clipNumber": 7,
+      "fileName": "clip_7_436s.mp4",
+      "playerId": "pmxj24vwg_22",
+      "playerName": "edd"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_8_461s.mp4",
+      "clipNumber": 8,
+      "fileName": "clip_8_461s.mp4",
+      "playerId": "pmxj27812_65",
+      "playerName": "gaoge"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_9_469s.mp4",
+      "clipNumber": 9,
+      "fileName": "clip_9_469s.mp4",
+      "playerId": "pmxj26l7f_39",
+      "playerName": "sb"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_10_489s.mp4",
+      "clipNumber": 10,
+      "fileName": "clip_10_489s.mp4",
+      "playerId": "pmxj24n1x_18",
+      "playerName": "stef"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_11_507s.mp4",
+      "clipNumber": 11,
+      "fileName": "clip_11_507s.mp4",
+      "playerId": "pmxj24n1x_18",
+      "playerName": "stef"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_12_527s.mp4",
+      "clipNumber": 12,
+      "fileName": "clip_12_527s.mp4",
+      "playerId": "pmxj28am3_80",
+      "playerName": "shou"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_13_555s.mp4",
+      "clipNumber": 13,
+      "fileName": "clip_13_555s.mp4",
+      "playerId": "pmxj24n1x_18",
+      "playerName": "stef"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_14_587s.mp4",
+      "clipNumber": 14,
+      "fileName": "clip_14_587s.mp4",
+      "playerId": "pmxj28nm1_90",
+      "playerName": "leo"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_15_601s.mp4",
+      "clipNumber": 15,
+      "fileName": "clip_15_601s.mp4",
+      "playerId": "pmxj267j1_36",
+      "playerName": "我"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_16_625s.mp4",
+      "clipNumber": 16,
+      "fileName": "clip_16_625s.mp4",
+      "playerId": "pmxj24vwg_22",
+      "playerName": "edd"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_17_628s.mp4",
+      "clipNumber": 17,
+      "fileName": "clip_17_628s.mp4",
+      "playerId": "pmxj24vwg_22",
+      "playerName": "edd"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_18_629s.mp4",
+      "clipNumber": 18,
+      "fileName": "clip_18_629s.mp4",
+      "playerId": "pmxj24n1x_18",
+      "playerName": "stef"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_19_676s.mp4",
+      "clipNumber": 19,
+      "fileName": "clip_19_676s.mp4",
+      "playerId": "pmxj26l7f_39",
+      "playerName": "sb"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_20_696s.mp4",
+      "clipNumber": 20,
+      "fileName": "clip_20_696s.mp4",
+      "playerId": "pmxj28nm1_90",
+      "playerName": "leo"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_21_706s.mp4",
+      "clipNumber": 21,
+      "fileName": "clip_21_706s.mp4",
+      "playerId": "pmxj24n1x_18",
+      "playerName": "stef"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_22_716s.mp4",
+      "clipNumber": 22,
+      "fileName": "clip_22_716s.mp4",
+      "playerId": "pmxj24n1x_18",
+      "playerName": "stef"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_23_718s.mp4",
+      "clipNumber": 23,
+      "fileName": "clip_23_718s.mp4",
+      "playerId": "pmxj24n1x_18",
+      "playerName": "stef"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_24_734s.mp4",
+      "clipNumber": 24,
+      "fileName": "clip_24_734s.mp4",
+      "playerId": "pmxj24vwg_22",
+      "playerName": "edd"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_25_752s.mp4",
+      "clipNumber": 25,
+      "fileName": "clip_25_752s.mp4",
+      "playerId": "pmxj26l7f_39",
+      "playerName": "sb"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_26_768s.mp4",
+      "clipNumber": 26,
+      "fileName": "clip_26_768s.mp4",
+      "playerId": "pmxj267j1_36",
+      "playerName": "我"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_27_781s.mp4",
+      "clipNumber": 27,
+      "fileName": "clip_27_781s.mp4",
+      "playerId": "pmxj26scm_42",
+      "playerName": "dun"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_28_793s.mp4",
+      "clipNumber": 28,
+      "fileName": "clip_28_793s.mp4",
+      "playerId": "pmxj267j1_36",
+      "playerName": "我"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_29_805s.mp4",
+      "clipNumber": 29,
+      "fileName": "clip_29_805s.mp4",
+      "playerId": "pmxj28am3_80",
+      "playerName": "shou"
+    },
+    {
+      "clipId": "DJI_20261208194448_0211_D/clip_30_813s.mp4",
+      "clipNumber": 30,
+      "fileName": "clip_30_813s.mp4",
+      "playerId": "pmxj24n1x_18",
+      "playerName": "stef"
+    }
+  ]
+}
