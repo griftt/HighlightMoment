@@ -456,13 +456,13 @@ struct SettingsView: View {
     private var activeLocalStrategyDescription: String {
         switch settings.activeLocalShooterStrategy {
         case .standard:
-            return "默认推荐，识别速度最快。基于局部姿态定位与 OSNet + Vision 双骨干融合特征聚类，适合日常野球等球员着装差异明显的场景。"
+            return "基于局部姿态定位与 OSNet + Vision 双骨干融合特征聚类，识别速度最快，适合日常野球等球员着装差异明显的场景。"
         case .maskDebackground:
-            return "通过端侧人体实例分割精准去除球场背景与邻近防守干扰，再提取双骨干融合特征，适合贴身防守或背景复杂的画面。"
+            return "默认推荐。通过端侧人体实例分割精准去除球场背景与邻近防守干扰，再提取双骨干融合特征，适合贴身防守或背景复杂的画面。"
         case .clipMaskTracking:
             return "在出手窗口内结合人体掩码纯度过滤遮挡与重影帧，提升多人篮下对抗时的出手人锁定与特征稳定性。"
         case .teamUniform:
-            return "针对统一队服的正式比赛场景优化。先按队服明暗区分阵营，再弱化上衣权重、侧重鞋袜、头部及身高体型特征进行队内分组。"
+            return "只按队服明暗把进球片段分成浅色队 / 深色队两组，不区分个人，适合需要先按阵营整理素材的统一队服比赛。"
         case .fullGameTracking:
             return "基于原始整场视频执行 ByteTrack 连续人物追踪，并结合双骨干融合特征做断链重连，将每次进球直接绑定至连续轨迹 ID，适合统一队服且无号码的比赛录像（耗时略长）。"
         }
@@ -526,11 +526,9 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
                         Picker("", selection: $settings.localShooterStrategy) {
-                            Text("标准模式").tag(LocalShooterStrategy.standard.rawValue)
                             Text("人体分割").tag(LocalShooterStrategy.maskDebackground.rawValue)
                             Text("掩码追踪").tag(LocalShooterStrategy.clipMaskTracking.rawValue)
                             Text("队服模式").tag(LocalShooterStrategy.teamUniform.rawValue)
-                            Text("全场追踪").tag(LocalShooterStrategy.fullGameTracking.rawValue)
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()

@@ -39,8 +39,8 @@ class SettingsService: ObservableObject {
     // MARK: - 进球人识别与分组引擎配置
     /// "builtIn" | "gemini" | "openai_compatible"
     @AppStorage("ai.shooter.engine") var shooterEngine: String = "builtIn"
-    /// 本地内置算法方案："standard" | "mask_debackground" | "clip_mask_tracking" | "team_uniform"
-    @AppStorage("ai.shooter.localStrategy") var localShooterStrategy: String = LocalShooterStrategy.standard.rawValue
+    /// 本地内置算法方案："standard" | "mask_debackground" | "clip_mask_tracking" | "team_uniform" | "full_game_tracking"
+    @AppStorage("ai.shooter.localStrategy") var localShooterStrategy: String = LocalShooterStrategy.maskDebackground.rawValue
     @AppStorage("ai.gemini.enabled") var geminiEnabled: Bool = false
     @AppStorage("ai.gemini.apiKey") var geminiAPIKey: String = ""
     @AppStorage("ai.gemini.model") var geminiModel: String = "gemini-flash-latest"
@@ -57,6 +57,11 @@ class SettingsService: ObservableObject {
         if geminiEnabled && shooterEngine == "builtIn" {
             shooterEngine = "gemini"
         }
+        // 已下线策略的历史配置一次性迁移，避免设置页选择器出现空白项
+        if localShooterStrategy == LocalShooterStrategy.fullGameTracking.rawValue
+            || localShooterStrategy == LocalShooterStrategy.standard.rawValue {
+            localShooterStrategy = LocalShooterStrategy.maskDebackground.rawValue
+        }
         if openAIModel == "deepseek-vl2" {
             openAIModel = "gpt-4o-mini"
         }
@@ -66,8 +71,16 @@ class SettingsService: ObservableObject {
     }
 
     /// 返回当前生效的本地端侧分组策略
+    /// 注：已下线「全场追踪」（三套数据集加权 F1 垫底、耗时 3~5 倍）与「标准模式」（仅次于全场追踪的最弱策略，
+    /// 异人合并与串号明显），历史配置一律回落为人体分割
     var activeLocalShooterStrategy: LocalShooterStrategy {
-        LocalShooterStrategy(rawValue: localShooterStrategy) ?? .standard
+        let stored = LocalShooterStrategy(rawValue: localShooterStrategy) ?? .maskDebackground
+        switch stored {
+        case .fullGameTracking, .standard:
+            return .maskDebackground
+        default:
+            return stored
+        }
     }
 
     func makeGeminiShooterConfig() -> GeminiShooterConfig? {
