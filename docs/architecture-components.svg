@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1000" viewBox="0 0 1800 1000">
+  <defs>
+    <marker id="aCall" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#5D6B7A"/>
+    </marker>
+    <marker id="aPost" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#8B5CF6"/>
+    </marker>
+    <marker id="aPlat" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#64748B"/>
+    </marker>
+    <style>
+      text { font-family: "Hiragino Sans","Heiti SC","PingFang SC","Noto Sans CJK SC",sans-serif; fill:#1B2430; }
+      .mono { font-family: "SF Mono","JetBrains Mono",Menlo,monospace; }
+      .muted { fill:#5D6B7A; }
+      .dim { fill:#7C8A99; }
+      .band-title { font-size:12px; letter-spacing:1.4px; font-weight:600; fill:#5D6B7A; }
+      .comp-title { font-size:14.5px; font-weight:700; }
+      .comp-sub { font-size:11px; }
+      .label { font-size:10.5px; fill:#5D6B7A; }
+      .proto { font-size:10.5px; fill:#B45309; letter-spacing:0.6px; }
+    </style>
+  </defs>
+
+  <rect width="1800" height="1000" fill="#F6F8FA"/>
+
+  <!-- 标题 -->
+  <text x="56" y="56" font-size="30" font-weight="700" letter-spacing="0.3">HighlightMoment 组件架构</text>
+  <text x="56" y="88" font-size="14" class="muted">组件边界、依赖方向与协议契约 · 运行期视角</text>
+  <line x1="56" y1="108" x2="1744" y2="108" stroke="#D5DDE6"/>
+  <text x="1744" y="56" text-anchor="end" font-size="10.5" class="dim">macOS App + 进程内 Swift Package</text>
+  <text x="1744" y="76" text-anchor="end" font-size="10.5" class="dim">以当前 master 为准</text>
+
+  <!-- ================= App ================= -->
+  <rect x="230" y="140" width="560" height="470" rx="14" fill="#FFFFFF" stroke="#D5DDE6"/>
+  <rect x="230" y="140" width="4" height="470" rx="2" fill="#2F6FEB"/>
+  <text x="254" y="170" class="band-title">macOS APP · SWIFTUI（主进程）</text>
+
+  <rect x="260" y="195" width="500" height="85" rx="9" fill="#FBFCFD" stroke="#D5DDE6"/>
+  <text x="278" y="222" class="comp-title">Views</text>
+  <text x="278" y="244" font-size="11.5" class="muted">ImportWizard · Dashboard</text>
+  <text x="278" y="264" font-size="11.5" class="muted">Results · Settings</text>
+
+  <rect x="260" y="315" width="500" height="115" rx="9" fill="#FBFCFD" stroke="#D5DDE6"/>
+  <text x="278" y="342" class="comp-title">ViewModels &amp; State</text>
+  <text x="278" y="366" font-size="11.5" class="muted">ProcessingViewModel（批量分析 / 队列）</text>
+  <text x="278" y="388" font-size="11.5" class="muted">ResultsViewModel（筛选 / 球员分组）</text>
+  <text x="278" y="410" font-size="11.5" class="muted">ImportSession · SettingsService</text>
+
+  <rect x="260" y="465" width="240" height="95" rx="9" fill="#FBFCFD" stroke="#D5DDE6"/>
+  <text x="278" y="492" class="comp-title">ClipManager</text>
+  <text x="278" y="514" font-size="11.5" class="muted">片段元数据 · 缩略图</text>
+  <text x="278" y="534" font-size="11.5" class="muted">筛选 · 删除 · 合成</text>
+
+  <rect x="520" y="465" width="240" height="95" rx="9" fill="#FBFCFD" stroke="#D5DDE6"/>
+  <text x="538" y="492" class="comp-title">UpdateChecker</text>
+  <text x="538" y="514" font-size="11.5" class="muted">GitHub Releases</text>
+  <text x="538" y="534" font-size="11.5" class="muted">版本比较 · 下载 DMG</text>
+
+  <!-- 用户 -->
+  <rect x="60" y="200" width="130" height="90" rx="45" fill="#FFFFFF" stroke="#D5DDE6"/>
+  <text x="125" y="238" text-anchor="middle" font-size="14" font-weight="700">用户</text>
+  <text x="125" y="260" text-anchor="middle" font-size="10.5" class="muted">导入 / 筛片 / 导出</text>
+
+  <!-- App 内部与入口箭头 -->
+  <line x1="192" y1="245" x2="254" y2="245" stroke="#5D6B7A" stroke-width="1.4" marker-end="url(#aCall)"/>
+  <line x1="510" y1="282" x2="510" y2="309" stroke="#5D6B7A" stroke-width="1.4" marker-end="url(#aCall)"/>
+  <line x1="380" y1="432" x2="380" y2="459" stroke="#5D6B7A" stroke-width="1.4" marker-end="url(#aCall)"/>
+  <line x1="640" y1="432" x2="640" y2="459" stroke="#5D6B7A" stroke-width="1.4" marker-end="url(#aCall)"/>
+
+  <!-- ================= SDK ================= -->
+  <rect x="820" y="140" width="600" height="590" rx="14" fill="#FFFFFF" stroke="#D5DDE6"/>
+  <rect x="820" y="140" width="4" height="590" rx="2" fill="#E07A1F"/>
+  <text x="844" y="170" class="band-title">VIDEOANALYSISSDK · 进程内 SWIFT PACKAGE</text>
+  <text x="1396" y="170" text-anchor="end" font-size="10.5" class="dim">读帧 → 推理 → 判定 → 切片</text>
+
+  <!-- App → SDK 门面 -->
+  <path d="M760 360 H800 V235 H846" fill="none" stroke="#5D6B7A" stroke-width="1.5" marker-end="url(#aCall)"/>
+  <text x="786" y="300" text-anchor="end" class="label">调用门面</text>
+
+  <rect x="850" y="195" width="540" height="80" rx="9" fill="#FFFBF6" stroke="#E5C9A8"/>
+  <text x="868" y="222" class="comp-title">VideoAnalysisSDK（门面）</text>
+  <text x="868" y="244" font-size="10.5" class="mono muted">createVideoAnalysisService · createInferenceService</text>
+  <text x="868" y="262" font-size="10.5" class="mono muted">createVideoClipService</text>
+
+  <rect x="850" y="315" width="540" height="100" rx="9" fill="#FFFBF6" stroke="#E5C9A8"/>
+  <text x="868" y="342" class="comp-title">VideoAnalysisService</text>
+  <text x="868" y="366" font-size="11.5" class="muted">AVAssetReader 读帧 · 逐帧 / 跳帧调度</text>
+  <text x="868" y="388" font-size="11.5" class="muted">事件触发切片 · 汇总 completion</text>
+
+  <rect x="850" y="460" width="250" height="100" rx="9" fill="#FBFCFD" stroke="#D5DDE6"/>
+  <text x="868" y="487" class="comp-title">AnalysisLogicService</text>
+  <text x="868" y="509" font-size="11.5" class="muted">篮筐校准（中位数）</text>
+  <text x="868" y="531" font-size="11.5" class="muted">双阶段穿框 / 穿网</text>
+
+  <rect x="1130" y="460" width="250" height="100" rx="9" fill="#F2FBF6" stroke="#B9E3C8" stroke-dasharray="5 4"/>
+  <text x="1148" y="483" class="proto">«PROTOCOL»</text>
+  <text x="1148" y="504" class="comp-title">InferenceServiceProtocol</text>
+  <text x="1148" y="526" font-size="11.5" class="muted">CoreMLInferenceService</text>
+  <text x="1148" y="546" font-size="10.5" class="dim">CPU + GPU + ANE · 可选 CloudAPI（示例）</text>
+
+  <rect x="850" y="605" width="250" height="95" rx="9" fill="#FBFCFD" stroke="#D5DDE6"/>
+  <text x="868" y="632" class="comp-title">VideoClipService</text>
+  <text x="868" y="654" font-size="11.5" class="muted">AVAssetExportSession 导出</text>
+  <text x="868" y="676" font-size="11.5" class="muted">信号量限制并发</text>
+
+  <rect x="1130" y="605" width="250" height="95" rx="9" fill="#FAF7FF" stroke="#D9CCF5"/>
+  <text x="1148" y="632" class="comp-title">ShooterGroupingService</text>
+  <text x="1148" y="654" font-size="11.5" class="muted">姿态 + ReID 特征</text>
+  <text x="1148" y="676" font-size="11.5" class="muted">IoU 跟踪 / 聚类</text>
+
+  <!-- SDK 内部箭头 -->
+  <line x1="1120" y1="277" x2="1120" y2="311" stroke="#5D6B7A" stroke-width="1.4" marker-end="url(#aCall)"/>
+  <text x="1128" y="298" class="label">构造</text>
+  <line x1="975" y1="417" x2="975" y2="456" stroke="#5D6B7A" stroke-width="1.4" marker-end="url(#aCall)"/>
+  <text x="983" y="440" class="label">每帧</text>
+  <line x1="1255" y1="417" x2="1255" y2="456" stroke="#5D6B7A" stroke-width="1.4" marker-end="url(#aCall)"/>
+  <text x="1263" y="440" class="label">performInference()</text>
+  <path d="M1115 417 V442 H1115 V660 H1104" fill="none" stroke="#5D6B7A" stroke-width="1.4" marker-end="url(#aCall)"/>
+  <text transform="translate(1122 565) rotate(-90)" class="label">事件</text>
+
+  <!-- 分析完成后 → 球员分组 -->
+  <path d="M760 412 H790 V752 H1255 V704" fill="none" stroke="#8B5CF6" stroke-width="1.5" stroke-dasharray="6 5" marker-end="url(#aPost)"/>
+  <text x="1000" y="744" text-anchor="middle" class="label" fill="#7C3AED">分析完成后按需</text>
+
+  <!-- ================= 平台能力 ================= -->
+  <rect x="56" y="770" width="1688" height="180" rx="14" fill="#FFFFFF" stroke="#D5DDE6"/>
+  <text x="80" y="794" class="band-title">平台与外部依赖 / PLATFORM</text>
+
+  <rect x="200" y="812" width="260" height="100" rx="9" fill="#FBFCFD" stroke="#D5DDE6"/>
+  <text x="218" y="840" class="comp-title">文件系统</text>
+  <text x="218" y="862" font-size="11.5" class="muted">clips / metadata / 缩略图</text>
+  <text x="218" y="884" font-size="11.5" class="muted">用户选择的导出目录</text>
+
+  <rect x="500" y="812" width="260" height="100" rx="9" fill="#FBFCFD" stroke="#D5DDE6"/>
+  <text x="518" y="840" class="comp-title">GitHub Releases API</text>
+  <text x="518" y="862" font-size="11.5" class="muted">latest release · DMG</text>
+  <text x="518" y="884" font-size="11.5" class="muted">UpdateChecker 读取</text>
+
+  <rect x="800" y="812" width="240" height="100" rx="9" fill="#FBFCFD" stroke="#D5DDE6"/>
+  <text x="818" y="840" class="comp-title">AVFoundation</text>
+  <text x="818" y="862" font-size="11.5" class="muted">AVAssetReader</text>
+  <text x="818" y="884" font-size="11.5" class="muted">AVAssetExportSession</text>
+
+  <rect x="1080" y="812" width="320" height="100" rx="9" fill="#F2FBF6" stroke="#B9E3C8"/>
+  <text x="1098" y="840" class="comp-title">CoreML / ANE</text>
+  <text x="1098" y="862" font-size="11.5" class="muted">best · yolo11n-pose · osnet</text>
+  <text x="1098" y="884" font-size="11.5" class="muted">CPU + GPU + Neural Engine</text>
+
+  <rect x="1440" y="812" width="304" height="100" rx="9" fill="#FFFBEB" stroke="#F1D58A"/>
+  <text x="1458" y="840" class="comp-title">端侧运行</text>
+  <text x="1458" y="862" font-size="11.5" class="muted">视频帧不出设备</text>
+  <text x="1458" y="884" font-size="11.5" class="muted">模型随 App 打包</text>
+
+  <!-- 平台箭头 -->
+  <line x1="380" y1="562" x2="380" y2="808" stroke="#64748B" stroke-width="1.4" marker-end="url(#aPlat)"/>
+  <text x="388" y="690" class="label">片段 / 元数据</text>
+  <line x1="640" y1="562" x2="640" y2="808" stroke="#64748B" stroke-width="1.4" marker-end="url(#aPlat)"/>
+  <text x="648" y="690" class="label">版本检查</text>
+  <line x1="975" y1="702" x2="975" y2="808" stroke="#64748B" stroke-width="1.4" marker-end="url(#aPlat)"/>
+  <text x="983" y="755" class="label">导出</text>
+  <path d="M1140 562 H1105 V760 H1290 V808" fill="none" stroke="#64748B" stroke-width="1.4" marker-end="url(#aPlat)"/>
+  <line x1="1330" y1="702" x2="1330" y2="808" stroke="#64748B" stroke-width="1.4" marker-end="url(#aPlat)"/>
+  <text x="1338" y="755" class="label">姿态 / ReID</text>
+
+  <!-- 图例 -->
+  <line x1="56" y1="976" x2="96" y2="976" stroke="#5D6B7A" stroke-width="1.6" marker-end="url(#aCall)"/>
+  <text x="106" y="980" font-size="10.5" class="muted">调用 / 依赖</text>
+  <line x1="230" y1="976" x2="270" y2="976" stroke="#8B5CF6" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#aPost)"/>
+  <text x="280" y="980" font-size="10.5" class="muted">后处理 / 按需</text>
+  <line x1="410" y1="976" x2="450" y2="976" stroke="#64748B" stroke-width="1.6" marker-end="url(#aPlat)"/>
+  <text x="460" y="980" font-size="10.5" class="muted">平台能力</text>
+  <text x="1744" y="980" text-anchor="end" font-size="10.5" class="dim">App 依赖 SDK 公开类型与两个入口：分析门面、球员分组服务</text>
+</svg>
