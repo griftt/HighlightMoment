@@ -1650,9 +1650,8 @@ public enum ShooterClusterer {
         return acc
     }
 
-    /// 比赛队服模式专用聚类：
-    /// 1) 先按上衣主色亮度/色差切分成 2 支队（浅色队 vs 深色队），避免跨队误合；
-    /// 2) 队内使用更宽松的外观阈值（0.66）+ 强化身高/体型区分权重，防止同队服被炸成 1 球 1 组的碎片。
+    /// 比赛队服模式聚类：只按上衣主色亮度切分阵营（浅色队 vs 深色队），不再细分个人。
+    /// 两队的进球片段会分别归入「浅色队」「深色队」；若全场上衣亮度没有明显分化，则视为同一队。
     public static func clusterTeamUniform(
         items: [ClusterInput],
         heightTolerance: Float = 0.05,
@@ -1661,54 +1660,22 @@ public enum ShooterClusterer {
         buildPenaltyWeight: Float = 0.45
     ) -> (assignments: [String: String], groupCount: Int) {
         guard !items.isEmpty else { return ([:], 0) }
-        if items.count == 1 {
-            return ([items[0].clipId: playerLabel(for: 0)], 1)
-        }
 
-        // 先按球衣亮度均值二分两支队（有明显亮暗分化时拆成两队，否则按单队处理）
         let lumas = items.compactMap { $0.bodyProfile?.jerseyColor?.luminance }
-        var buckets: [[ClusterInput]] = []
-        if let minL = lumas.min(), let maxL = lumas.max(), (maxL - minL) >= 0.22 {
-            let split = (minL + maxL) * 0.5
-            let lightTeam = items.filter { ($0.bodyProfile?.jerseyColor?.luminance ?? split) >= split }
-            let darkTeam = items.filter { ($0.bodyProfile?.jerseyColor?.luminance ?? split) < split }
-            if !lightTeam.isEmpty { buckets.append(lightTeam) }
-            if !darkTeam.isEmpty { buckets.append(darkTeam) }
-        } else {
-            buckets = [items]
+        guard let minL = lumas.min(), let maxL = lumas.max(), (maxL - minL) >= 0.22 else {
+            // 没有明显亮暗分化：按同一队处理
+            let assignments = Dictionary(uniqueKeysWithValues: items.map { ($0.clipId, "同一队") })
+            return (assignments, 1)
         }
 
-        var allClusters: [[ClusterInput]] = []
-        for bucket in buckets {
-            let (subAssign, _) = cluster(
-                items: bucket,
-                threshold: 0.66,
-                heightTolerance: heightTolerance,
-                heightPenaltyWeight: heightPenaltyWeight,
-                buildTolerance: buildTolerance,
-                buildPenaltyWeight: buildPenaltyWeight
-            )
-            var grouped: [String: [ClusterInput]] = [:]
-            for item in bucket {
-                if let gid = subAssign[item.clipId] {
-                    grouped[gid, default: []].append(item)
-                }
-            }
-            allClusters.append(contentsOf: grouped.values)
-        }
-
-        allClusters.sort {
-            if $0.count != $1.count { return $0.count > $1.count }
-            return ($0.first?.clipId ?? "") < ($1.first?.clipId ?? "")
-        }
+        let split = (minL + maxL) * 0.5
+        let lightTeam = items.filter { ($0.bodyProfile?.jerseyColor?.luminance ?? split) >= split }
+        let darkTeam = items.filter { ($0.bodyProfile?.jerseyColor?.luminance ?? split) < split }
 
         var assignments: [String: String] = [:]
-        for (idx, members) in allClusters.enumerated() {
-            let label = playerLabel(for: idx)
-            for item in members {
-                assignments[item.clipId] = label
-            }
-        }
-        return (assignments, allClusters.count)
+        for item in lightTeam { assignments[item.clipId] = "浅色队" }
+        for item in darkTeam { assignments[item.clipId] = "深色队" }
+        let groupCount = (lightTeam.isEmpty ? 0 : 1) + (darkTeam.isEmpty ? 0 : 1)
+        return (assignments, groupCount)
     }
 }
