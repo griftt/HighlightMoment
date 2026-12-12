@@ -142,6 +142,7 @@ def collect_rows(clips_dir: Path) -> list[dict]:
             "session": session,
             "clipNumber": meta.get("clipNumber"),
             "duration": meta.get("duration"),
+            "lead": meta.get("leadTime") or 4.0,
             "status": meta.get("selectionStatus", "keep"),
             "verdict": meta.get("verdict", "made"),
             "outcome": evidence.get("stage2Outcome") or "",

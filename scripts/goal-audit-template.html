@@ -112,6 +112,7 @@
     <button class="tab" data-filter="false">误检</button>
     <button class="tab" data-filter="unsure">不确定</button>
     <button class="tab" data-filter="high">高风险分箱</button>
+    <button class="tab" data-filter="okfalse">高分误检</button>
     <input type="search" id="search" placeholder="搜索场次 / 编号">
     <button class="export" id="export" disabled>导出判定 JSON</button>
   </div>
@@ -134,6 +135,8 @@
     <div class="pane-foot">
       <label><input type="checkbox" id="autoNext" checked> 判定后自动下一球</label>
       <label><input type="checkbox" id="sound"> 声音</label>
+      <label><input type="checkbox" id="slow"> 慢放 0.5×</label>
+      <button id="replayBtn">重播进球</button>
       <button id="followBtn">跟随鼠标</button>
     </div>
   </aside>
@@ -150,6 +153,7 @@ let query = "";
 let currentKey = null;
 let pinned = false;
 let hoverTimer = null;
+let pendingSeek = null;
 
 const list = document.getElementById("list");
 const video = document.getElementById("video");
@@ -171,6 +175,7 @@ function visible(row) {
   if (filter === "false" && st !== "false") return false;
   if (filter === "unsure" && st !== "unsure") return false;
   if (filter === "high" && row.bucket !== "high") return false;
+  if (filter === "okfalse" && !(st === "false" && row.score >= 80)) return false;
   if (query) {
     const hay = (row.session + " " + (row.clipNumber ?? "")).toLowerCase();
     if (!hay.includes(query)) return false;
@@ -231,6 +236,7 @@ function select(key, forceScroll) {
   list.querySelectorAll(".row").forEach(el => el.classList.toggle("current", el.dataset.key === key));
   updatePane();
   if (video.dataset.key !== key) {
+    pendingSeek = Math.max(0, (row.lead ?? 4) - 1.0);
     video.src = encodeURI(row.video);
     video.dataset.key = key;
     videoEmpty.style.display = "none";
@@ -263,6 +269,7 @@ function updatePane() {
     <span class="chip">下落 <b>${fmtNum(row.drop)}</b></span>
     <span class="chip">漂移 <b>${fmtNum(row.drift)}</b></span>
     <span class="chip">入框偏移 <b>${fmtNum(row.offset)}</b></span>
+    <span class="chip">进球约 <b>${(row.lead ?? 4).toFixed(0)}s</b></span>
     <span class="chip">原审核状态 <b>${esc(statusLabel(row.status))}</b></span>`;
   renderPaneButtons();
 }
@@ -357,6 +364,26 @@ document.getElementById("search").addEventListener("input", ev => {
 
 document.getElementById("sound").addEventListener("change", ev => {
   video.muted = !ev.target.checked;
+});
+
+document.getElementById("slow").addEventListener("change", ev => {
+  video.playbackRate = ev.target.checked ? 0.5 : 1;
+});
+
+document.getElementById("replayBtn").addEventListener("click", () => {
+  const row = currentRow();
+  if (!row) return;
+  video.currentTime = Math.max(0, (row.lead ?? 4) - 1);
+  video.play().catch(() => {});
+});
+
+video.addEventListener("loadedmetadata", () => {
+  video.playbackRate = document.getElementById("slow").checked ? 0.5 : 1;
+  if (pendingSeek != null) {
+    const duration = video.duration || 7;
+    video.currentTime = Math.min(pendingSeek, Math.max(0, duration - 0.1));
+    pendingSeek = null;
+  }
 });
 
 document.getElementById("autoNext").addEventListener("change", () => {});
