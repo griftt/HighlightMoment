@@ -357,6 +357,7 @@ document.querySelectorAll(".tab").forEach(tab => {
     document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
     tab.classList.add("active");
     filter = tab.dataset.filter;
+    history.replaceState(null, "", "#" + filter);
     render();
   };
 });
@@ -431,6 +432,15 @@ document.getElementById("export").onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
+function applyHash() {
+  const f = location.hash.replace("#", "");
+  const allowed = ["all", "todo", "true", "false", "unsure", "high", "okfalse"];
+  if (!allowed.includes(f)) return;
+  filter = f;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.filter === f));
+}
+
+applyHash();
 render();
 </script>
 </body>
