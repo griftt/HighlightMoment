@@ -2,7 +2,8 @@
 """生成进球误检人工审核页。
 
 读取 HighlightClips 的 .clip_metadata.json，把带判定证据（GoalEvidence）的片段
-渲染成一个本地 HTML 页面：逐条看视频，勾选「真进球 / 误检 / 不确定」，导出 JSON。
+渲染成一个本地 HTML 页面：鼠标悬停左侧大屏播放，勾选「真进球 / 误检 / 不确定」，
+导出 JSON 交给 Claude 统计误检率。
 
 只读元数据与片段，不改动 App 的任何文件。
 
@@ -15,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import subprocess
 import sys
@@ -23,6 +23,7 @@ from datetime import datetime
 from pathlib import Path
 
 DEFAULT_CLIPS_DIR = Path.home() / "Documents" / "HighlightClips"
+TEMPLATE_PATH = Path(__file__).resolve().with_name("goal-audit-template.html")
 
 OUTCOME_SCORE = {
     "confirmed": 78,
@@ -89,12 +90,6 @@ def score_bin(score: int) -> tuple[str, str]:
     if score < 80:
         return ("low", "偏低")
     return ("ok", "高可信")
-
-
-def fmt(value, digits: int = 3) -> str:
-    if isinstance(value, (int, float)):
-        return f"{value:.{digits}f}"
-    return "—"
 
 
 def thumb_name(key: str) -> str:
@@ -169,292 +164,19 @@ def collect_rows(clips_dir: Path) -> list[dict]:
 
 
 def build_html(rows: list[dict], clips_dir: Path) -> str:
-    data_json = json.dumps(rows, ensure_ascii=False).replace("</", "<\\/")
-    generated = datetime.now().strftime("%Y-%m-%d %H:%M")
-    return f"""<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>进球误检审核 · {len(rows)} 条</title>
-<style>
-  :root {{
-    --bg:#0f1012; --panel:#17181c; --panel2:#1e2025; --line:rgba(255,255,255,.09);
-    --text:#f2f3f5; --muted:#9aa0aa; --accent:#ff7a3d; --green:#30d158;
-    --red:#ff453a; --yellow:#ffd60a;
-  }}
-  * {{ box-sizing:border-box; }}
-  body {{ margin:0; background:var(--bg); color:var(--text);
-    font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; }}
-  header {{ position:sticky; top:0; z-index:10; padding:18px 28px 12px;
-    background:rgba(15,16,18,.92); backdrop-filter:blur(12px); border-bottom:1px solid var(--line); }}
-  h1 {{ margin:0 0 4px; font-size:20px; }}
-  .sub {{ color:var(--muted); font-size:12.5px; }}
-  .stats {{ display:flex; gap:18px; flex-wrap:wrap; margin-top:12px; font-size:13px; }}
-  .stats b {{ font-variant-numeric:tabular-nums; }}
-  .stats .ok b {{ color:var(--green); }} .stats .bad b {{ color:var(--red); }}
-  .stats .maybe b {{ color:var(--yellow); }}
-  .toolbar {{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; }}
-  .tab {{ padding:5px 12px; border-radius:999px; border:1px solid var(--line);
-    background:var(--panel); color:var(--muted); cursor:pointer; font-size:12.5px; }}
-  .tab.active {{ background:var(--accent); border-color:var(--accent); color:#1a0d05; font-weight:600; }}
-  input[type=search] {{ margin-left:auto; width:220px; padding:6px 10px; border-radius:8px;
-    border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:12.5px; }}
-  .export {{ padding:6px 14px; border-radius:8px; border:0; background:var(--accent);
-    color:#1a0d05; font-weight:600; cursor:pointer; }}
-  .export:disabled {{ opacity:.4; cursor:not-allowed; }}
-  main {{ padding:12px 28px 60px; display:flex; flex-direction:column; gap:8px; }}
-  .row {{ display:grid; grid-template-columns:150px 1fr auto; gap:14px; align-items:center;
-    background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px; }}
-  .row.judged-true {{ border-left:3px solid var(--green); }}
-  .row.judged-false {{ border-left:3px solid var(--red); }}
-  .row.judged-unsure {{ border-left:3px solid var(--yellow); }}
-  .thumb {{ position:relative; width:150px; height:84px; border-radius:8px; overflow:hidden;
-    background:#000; cursor:pointer; }}
-  .thumb img {{ width:100%; height:100%; object-fit:cover; display:block; }}
-  .thumb .play {{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-    color:#fff; font-size:22px; text-shadow:0 2px 8px #000; }}
-  .meta-line {{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:5px; }}
-  .clip {{ font-weight:600; font-size:14px; }}
-  .session {{ color:var(--muted); font-size:12px; }}
-  .score {{ padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:700;
-    font-variant-numeric:tabular-nums; }}
-  .score.high {{ background:rgba(255,69,58,.18); color:#ff8a80; }}
-  .score.mid {{ background:rgba(255,214,10,.15); color:#ffe066; }}
-  .score.low {{ background:rgba(255,122,61,.16); color:#ffb08a; }}
-  .score.ok {{ background:rgba(48,209,88,.16); color:#7ee2a0; }}
-  .chips {{ display:flex; gap:6px; flex-wrap:wrap; }}
-  .chip {{ font-size:11px; color:var(--muted); background:var(--panel2);
-    border:1px solid var(--line); padding:2px 7px; border-radius:6px; }}
-  .chip b {{ color:#d8dbe0; font-weight:600; font-variant-numeric:tabular-nums; }}
-  .actions {{ display:flex; gap:6px; }}
-  .actions button {{ min-width:86px; padding:8px 10px; border-radius:8px; cursor:pointer;
-    border:1px solid var(--line); background:var(--panel2); color:var(--text); font-size:12.5px; }}
-  .actions button.sel-true {{ background:var(--green); color:#06220d; border-color:var(--green); font-weight:700; }}
-  .actions button.sel-false {{ background:var(--red); color:#2a0603; border-color:var(--red); font-weight:700; }}
-  .actions button.sel-unsure {{ background:var(--yellow); color:#2a2200; border-color:var(--yellow); font-weight:700; }}
-  .empty {{ color:var(--muted); text-align:center; padding:60px 0; }}
-  dialog {{ border:1px solid var(--line); border-radius:14px; background:#000; padding:0;
-    max-width:min(1100px,92vw); width:fit-content; }}
-  dialog::backdrop {{ background:rgba(0,0,0,.75); }}
-  dialog video {{ display:block; max-width:90vw; max-height:80vh; background:#000; }}
-  .dialog-bar {{ display:flex; justify-content:space-between; align-items:center;
-    padding:8px 12px; color:var(--muted); font-size:12.5px; }}
-  .dialog-bar button {{ background:var(--panel2); color:var(--text); border:1px solid var(--line);
-    border-radius:7px; padding:5px 12px; cursor:pointer; }}
-  footer {{ position:fixed; right:24px; bottom:18px; color:var(--muted); font-size:11.5px; }}
-</style>
-</head>
-<body>
-<header>
-  <h1>进球误检审核</h1>
-  <div class="sub">共 <b>{len(rows)}</b> 条带判定证据的片段。建议从低分开始：看视频后勾选「真进球 / 误检 / 不确定」。数据只存在本机浏览器，导出 JSON 后交给 Claude 统计误检率。</div>
-  <div class="stats">
-    <span>已判 <b id="judged">0</b> / {len(rows)}</span>
-    <span class="ok">真进球 <b id="cTrue">0</b></span>
-    <span class="bad">误检 <b id="cFalse">0</b></span>
-    <span class="maybe">不确定 <b id="cUnsure">0</b></span>
-    <span>当前误检率 <b id="fpRate">—</b></span>
-  </div>
-  <div class="toolbar">
-    <button class="tab active" data-filter="all">全部</button>
-    <button class="tab" data-filter="todo">待判定</button>
-    <button class="tab" data-filter="true">真进球</button>
-    <button class="tab" data-filter="false">误检</button>
-    <button class="tab" data-filter="unsure">不确定</button>
-    <button class="tab" data-filter="high">高风险分箱</button>
-    <input type="search" id="search" placeholder="搜索场次 / 编号">
-    <button class="export" id="export" disabled>导出判定 JSON</button>
-  </div>
-</header>
-<main id="list"></main>
-<dialog id="player">
-  <div class="dialog-bar">
-    <span id="playerTitle"></span>
-    <button id="closePlayer">关闭 Esc</button>
-  </div>
-  <video id="video" controls playsinline></video>
-</dialog>
-<footer>生成于 {generated} · 本地文件 {clips_dir}</footer>
-<script>
-const ROWS = {data_json};
-const STORE_KEY = "goal-audit-labels-v1";
-let labels = {{}};
-try {{ labels = JSON.parse(localStorage.getItem(STORE_KEY) || "{{}}") || {{}}; }} catch (e) {{ labels = {{}}; }}
-let filter = "all";
-let query = "";
-let activeKey = null;
-
-const list = document.getElementById("list");
-const player = document.getElementById("player");
-const video = document.getElementById("video");
-
-function esc(s) {{
-  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[c]));
-}}
-
-function statusOf(row) {{ return labels[row.key] || ""; }}
-
-function visible(row) {{
-  const st = statusOf(row);
-  if (filter === "todo" && st) return false;
-  if (filter === "true" && st !== "true") return false;
-  if (filter === "false" && st !== "false") return false;
-  if (filter === "unsure" && st !== "unsure") return false;
-  if (filter === "high" && row.bucket !== "high") return false;
-  if (query) {{
-    const hay = (row.session + " " + (row.clipNumber ?? "")).toLowerCase();
-    if (!hay.includes(query)) return false;
-  }}
-  return true;
-}}
-
-function render() {{
-  const rows = ROWS.filter(visible);
-  if (!rows.length) {{
-    list.innerHTML = '<div class="empty">没有符合条件的片段</div>';
-  }} else {{
-    list.innerHTML = rows.map(row => {{
-      const st = statusOf(row);
-      const cls = st ? " judged-" + st : "";
-      return `
-      <section class="row${{cls}}" data-key="${{esc(row.key)}}">
-        <div class="thumb" data-open="${{esc(row.key)}}">
-          <img loading="lazy" src=".goal-audit/thumbs/${{esc(thumbName(row.key))}}" alt="">
-          <div class="play">▶</div>
-        </div>
-        <div>
-          <div class="meta-line">
-            <span class="clip">#${{esc(row.clipNumber ?? "?")}}</span>
-            <span class="session">${{esc(row.session)}} · ${{esc(row.duration ? row.duration + "s" : "")}}</span>
-            <span class="score ${{row.bucket}}">${{row.score}} 分 · ${{row.bucketLabel}}</span>
-            <span class="chip">${{esc(row.outcomeLabel)}}</span>
-            <span class="chip">审核状态 <b>${{esc(statusLabel(row.status))}}</b></span>
-          </div>
-          <div class="chips">
-            <span class="chip">阶段1 <b>${{row.stage1 ? "通过" : "跳过"}}</b></span>
-            <span class="chip">篮下帧 <b>${{esc(row.frames ?? "—")}}</b></span>
-            <span class="chip">下落 <b>${{fmtNum(row.drop)}}</b></span>
-            <span class="chip">水平漂移 <b>${{fmtNum(row.drift)}}</b></span>
-            <span class="chip">入框偏移 <b>${{fmtNum(row.offset)}}</b></span>
-          </div>
-        </div>
-        <div class="actions">
-          <button data-judge="true" class="${{st === "true" ? "sel-true" : ""}}">✓ 真进球</button>
-          <button data-judge="false" class="${{st === "false" ? "sel-false" : ""}}">✗ 误检</button>
-          <button data-judge="unsure" class="${{st === "unsure" ? "sel-unsure" : ""}}">? 不确定</button>
-        </div>
-      </section>`;
-    }}).join("");
-  }}
-  updateStats();
-}}
-
-function thumbName(key) {{
-  // 与生成脚本保持一致：md5(key).jpg
-  return key.replace(/[^a-zA-Z0-9]/g, "_") + ".jpg";
-}}
-
-function fmtNum(v) {{
-  return (typeof v === "number") ? v.toFixed(3) : "—";
-}}
-
-function statusLabel(s) {{
-  return ({{keep:"保留", pending:"待确认", excluded:"已排除"}})[s] || s;
-}}
-
-function updateStats() {{
-  let t = 0, f = 0, u = 0;
-  for (const row of ROWS) {{
-    const st = labels[row.key];
-    if (st === "true") t++;
-    else if (st === "false") f++;
-    else if (st === "unsure") u++;
-  }}
-  document.getElementById("judged").textContent = t + f + u;
-  document.getElementById("cTrue").textContent = t;
-  document.getElementById("cFalse").textContent = f;
-  document.getElementById("cUnsure").textContent = u;
-  document.getElementById("fpRate").textContent =
-    (t + f) ? (f / (t + f) * 100).toFixed(1) + "%" : "—";
-  document.getElementById("export").disabled = (t + f + u) === 0;
-}}
-
-function setLabel(key, value) {{
-  if (labels[key] === value) delete labels[key];
-  else labels[key] = value;
-  localStorage.setItem(STORE_KEY, JSON.stringify(labels));
-  render();
-}}
-
-list.addEventListener("click", ev => {{
-  const btn = ev.target.closest("button[data-judge]");
-  if (btn) {{
-    const key = btn.closest(".row").dataset.key;
-    setLabel(key, btn.dataset.judge);
-    return;
-  }}
-  const thumb = ev.target.closest("[data-open]");
-  if (thumb) openPlayer(thumb.dataset.open);
-}});
-
-function openPlayer(key) {{
-  const row = ROWS.find(r => r.key === key);
-  if (!row) return;
-  activeKey = key;
-  document.getElementById("playerTitle").textContent =
-    row.session + " · #" + (row.clipNumber ?? "?") + " · " + row.score + " 分";
-  video.src = encodeURI(row.video);
-  player.showModal();
-  video.play().catch(() => {{}});
-}}
-
-document.getElementById("closePlayer").onclick = () => {{
-  video.pause(); video.removeAttribute("src"); video.load(); player.close();
-}};
-player.addEventListener("click", ev => {{ if (ev.target === player) document.getElementById("closePlayer").click(); }});
-document.addEventListener("keydown", ev => {{
-  if (ev.key === "Escape" && player.open) document.getElementById("closePlayer").click();
-}});
-
-document.querySelectorAll(".tab").forEach(tab => {{
-  tab.onclick = () => {{
-    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
-    tab.classList.add("active");
-    filter = tab.dataset.filter;
-    render();
-  }};
-}});
-
-document.getElementById("search").addEventListener("input", ev => {{
-  query = ev.target.value.trim().toLowerCase();
-  render();
-}});
-
-document.getElementById("export").onclick = () => {{
-  const payload = {{
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    clipsDir: {json.dumps(str(clips_dir))},
-    labels: ROWS.filter(r => labels[r.key]).map(r => ({{
-      key: r.key, session: r.session, clipNumber: r.clipNumber,
-      score: r.score, bucket: r.bucket,
-      outcome: r.outcome, label: labels[r.key],
-    }})),
-  }};
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {{type: "application/json"}});
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "goal-audit-labels.json";
-  a.click();
-  URL.revokeObjectURL(a.href);
-}};
-
-render();
-</script>
-</body>
-</html>
-"""
+    if not TEMPLATE_PATH.exists():
+        sys.exit(f"找不到页面模板：{TEMPLATE_PATH}")
+    template = TEMPLATE_PATH.read_text(encoding="utf-8")
+    replacements = {
+        "__COUNT__": str(len(rows)),
+        "__ROWS_JSON__": json.dumps(rows, ensure_ascii=False).replace("</", "<\\/"),
+        "__GENERATED__": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "__CLIPS_DIR__": str(clips_dir),
+        "__CLIPS_DIR_JSON__": json.dumps(str(clips_dir), ensure_ascii=False),
+    }
+    for token, value in replacements.items():
+        template = template.replace(token, value)
+    return template
 
 
 def main() -> None:
