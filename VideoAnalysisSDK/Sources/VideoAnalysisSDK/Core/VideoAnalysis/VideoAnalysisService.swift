@@ -429,6 +429,11 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         return false
     }
 
+    private static func isConfirmed(_ event: AnalysisEvent) -> Bool {
+        if case .eventDetected(_, _, .made, _) = event { return true }
+        return false
+    }
+
     private func flushMotionVerification(videoURL: URL) {
         let pending = pendingMotionEvents
         pendingMotionEvents.removeAll()
@@ -453,9 +458,29 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             return
         }
 
-        guard activity.mean >= config.netMotionThreshold else {
-            notifyLog("🚫 篮网像素复核未通过，丢弃 \(stamp) 的事件（运动 \(String(format: "%.3f", activity.mean))）")
+        // 篮网偏硬的机位（例如用户视频 0167）球落网后 0.3s 内运动就衰减完，
+        // 残余窗口读不到；阶段 2 已确认进球的，再看穿网瞬间的峰值作为补充证据。
+        let transientPeak = NetMotionGate.transientPeak(
+            eventTimestamp: pending.timestamp,
+            samples: netMotionSamples
+        )
+        // 只给「球从上方落下」的确认进球兜底；从篮筐下方往上弹的假球不放行。
+        let ballDescends = logicService.lockedRimBox.map { _ in
+            NetMotionGate.ballDescendsBeforeAnchor(
+                anchor: pending.timestamp,
+                sightings: ballSightings
+            )
+        } ?? true
+        let transientAccepted = Self.isConfirmed(pending.event)
+            && (transientPeak ?? 0) >= NetMotionGate.transientPeakThreshold
+            && ballDescends
+
+        guard activity.mean >= config.netMotionThreshold || transientAccepted else {
+            notifyLog("🚫 篮网像素复核未通过，丢弃 \(stamp) 的事件（运动 \(String(format: "%.3f", activity.mean))，峰值 \(String(format: "%.3f", transientPeak ?? 0))）")
             return
+        }
+        if transientAccepted, activity.mean < config.netMotionThreshold {
+            notifyLog("✨ 篮网瞬时运动通过 \(stamp)（运动 \(String(format: "%.3f", activity.mean))，峰值 \(String(format: "%.3f", transientPeak ?? 0))）")
         }
 
         // 阶段 2 因过筐丢球没确认、但篮网确实动了的，升级为确认进球。

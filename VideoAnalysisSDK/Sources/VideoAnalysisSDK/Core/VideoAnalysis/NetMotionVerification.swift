@@ -30,6 +30,14 @@ enum NetMotionGate {
     static let postWindowEnd: TimeInterval = 0.90
     static let minimumSamples = 5
 
+    /// 球穿网瞬间的短时强运动窗口（相对事件锚点）。
+    /// 部分球场（例如用户视频 0167）的篮网偏硬，球落网后 0.3s 内运动就衰减完，
+    /// 沿用「进球后 0.30–0.90s」窗口会漏掉真球；这里改为检查穿网那一刻的峰值。
+    /// 真球实测峰值 0.12–0.19；常见假球峰值在 0.10 以下。
+    static let transientWindowStart: TimeInterval = -0.10
+    static let transientWindowEnd: TimeInterval = 0.35
+    static let transientPeakThreshold: Double = 0.12
+
     /// 待确认事件升级前的球位置检查窗口（相对事件锚点）。
     /// 锚点是「最后一次在筐口高度附近看到球」的时刻；真进球通常在这个时刻之后
     /// 从篮网下方重新出现，而球员走动/机位抖动造成的假篮网运动不会伴随球重新出现。
@@ -117,6 +125,21 @@ enum NetMotionGate {
         return maxTimestamp - minTimestamp >= staticSightingSpan
     }
 
+    /// 锚点前球是否整体向下运动（Vision 坐标 y 增大）。
+    /// 真进球是球从上往下穿网；从篮筐下方往上弹的假球（反弹/补篮干扰）不满足。
+    /// 观测不足时返回 true，避免误伤。
+    static func ballDescendsBeforeAnchor(
+        anchor: TimeInterval,
+        sightings: [BallSighting]
+    ) -> Bool {
+        let window = sightings
+            .filter { $0.timestamp >= anchor - 0.45 && $0.timestamp <= anchor + 0.10 }
+            .sorted { $0.timestamp < $1.timestamp }
+        guard let first = window.first, let last = window.last,
+              last.timestamp - first.timestamp >= 0.10 else { return true }
+        return last.center.y >= first.center.y
+    }
+
     /// 观察窗口内的平均活动像素比例；样本不足时返回 nil。
     static func averageActivity(
         eventTimestamp: TimeInterval,
@@ -129,6 +152,20 @@ enum NetMotionGate {
         guard window.count >= minimumSamples else { return nil }
         let mean = window.reduce(0.0) { $0 + $1.activeFraction } / Double(window.count)
         return (mean, window.count)
+    }
+
+    /// 球穿网瞬间（锚点前后）的最大活动像素比例；样本不足时返回 nil。
+    /// 用于篮网偏硬、运动很快衰减的机位：残余运动窗口读不到时，看穿网那一刻的峰值。
+    static func transientPeak(
+        eventTimestamp: TimeInterval,
+        samples: [NetMotionSample]
+    ) -> Double? {
+        let window = samples.filter {
+            $0.timestamp >= eventTimestamp + transientWindowStart &&
+            $0.timestamp <= eventTimestamp + transientWindowEnd
+        }
+        guard window.count >= minimumSamples else { return nil }
+        return window.map(\.activeFraction).max()
     }
 
     static func decide(
@@ -244,6 +281,15 @@ final class NetMotionSampler {
             counted += 1
         }
         guard Double(counted) >= Double(pixelCount) * minimumVisibleRatio else { return nil }
+
+        if ProcessInfo.processInfo.environment["NET_MOTION_DEBUG"] == "1" {
+            let activeFraction = Double(active) / Double(counted)
+            let meanDifference = Double(totalDifference) / Double(counted)
+            FileHandle.standardError.write(Data(String(
+                format: "NETSAMPLE t=%.2f active=%.4f mean=%.1f counted=%.2f\n",
+                timestamp, activeFraction, meanDifference, Double(counted) / Double(pixelCount)
+            ).utf8))
+        }
 
         return NetMotionSample(
             timestamp: timestamp,

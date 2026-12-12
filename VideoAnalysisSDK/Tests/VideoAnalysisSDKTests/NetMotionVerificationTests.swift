@@ -60,6 +60,31 @@ final class NetMotionVerificationTests: XCTestCase {
         XCTAssertNil(NetMotionGate.averageActivity(eventTimestamp: 4.0, samples: samples))
     }
 
+    func testTransientPeakReportsMaximumNearAnchor() {
+        // 穿网瞬间的峰值出现在锚点前 0.05s；窗口外的强运动不计入
+        let samples = [
+            sample(3.90, active: 0.001),
+            sample(3.95, active: 0.16),
+            sample(4.00, active: 0.02),
+            sample(4.10, active: 0.05),
+            sample(4.35, active: 0.004),
+            sample(4.60, active: 0.50),
+        ]
+        XCTAssertEqual(
+            NetMotionGate.transientPeak(eventTimestamp: 4.0, samples: samples),
+            0.16
+        )
+    }
+
+    func testTransientPeakNilWhenInsufficient() {
+        let samples = [
+            sample(3.95, active: 0.16),
+            sample(4.00, active: 0.02),
+            sample(4.10, active: 0.05),
+        ]
+        XCTAssertNil(NetMotionGate.transientPeak(eventTimestamp: 4.0, samples: samples))
+    }
+
     // MARK: - 升级前的球位置检查
 
     private let rimBox = CGRect(x: 0.40, y: 0.10, width: 0.20, height: 0.05)
@@ -169,5 +194,31 @@ final class NetMotionVerificationTests: XCTestCase {
             rimBox: edgeRim,
             sightings: sightings
         ))
+    }
+
+    // MARK: - 瞬时峰值兜底的前置检查
+
+    func testDescendingBallPasses() {
+        let sightings = [
+            sighting(3.60, x: 0.50, y: 0.10),
+            sighting(3.80, x: 0.50, y: 0.12),
+            sighting(4.00, x: 0.50, y: 0.15),
+        ]
+        XCTAssertTrue(NetMotionGate.ballDescendsBeforeAnchor(anchor: 4.0, sightings: sightings))
+    }
+
+    func testRisingBallIsRejected() {
+        // 从篮筐下方往上弹的球：y 越来越小，不算穿网
+        let sightings = [
+            sighting(3.60, x: 0.50, y: 0.22),
+            sighting(3.80, x: 0.50, y: 0.18),
+            sighting(4.00, x: 0.50, y: 0.14),
+        ]
+        XCTAssertFalse(NetMotionGate.ballDescendsBeforeAnchor(anchor: 4.0, sightings: sightings))
+    }
+
+    func testDescendCheckPassesWhenSightingsAreSparse() {
+        let sightings = [sighting(4.00, x: 0.50, y: 0.15)]
+        XCTAssertTrue(NetMotionGate.ballDescendsBeforeAnchor(anchor: 4.0, sightings: sightings))
     }
 }
