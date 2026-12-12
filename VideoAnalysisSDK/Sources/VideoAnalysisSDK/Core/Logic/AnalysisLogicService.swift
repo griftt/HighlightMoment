@@ -19,26 +19,29 @@ public class AnalysisLogicService {
         let minDropFactor: CGFloat
         let minDropFloor: CGFloat
         let enableNetOnlyFallback: Bool
-        
+        /// 筐口邻近区（按筐宽的倍数向左右外扩）；球心进入该范围即视为阶段1候选，
+        /// 用于接住从侧面升到筐口上方再落下、但没有检测到「筐内下落」的抛投。
+        let entryProximityFactor: CGFloat
+
         static func from(_ mode: DetectionSensitivity) -> SensitivityParams {
             switch mode {
             case .strict:
                 return SensitivityParams(
                     entryInsetRatio: 0.10, maxCoreU: 0.28, maxDriftFactor: 0.38,
                     maxDriftRatio: 1.45, minDropFactor: 0.65, minDropFloor: 0.016,
-                    enableNetOnlyFallback: false
+                    enableNetOnlyFallback: false, entryProximityFactor: 0.30
                 )
             case .balanced:
                 return SensitivityParams(
                     entryInsetRatio: 0.05, maxCoreU: 0.34, maxDriftFactor: 0.48,
                     maxDriftRatio: 1.75, minDropFactor: 0.55, minDropFloor: 0.014,
-                    enableNetOnlyFallback: false
+                    enableNetOnlyFallback: false, entryProximityFactor: 0.50
                 )
             case .highRecall:
                 return SensitivityParams(
                     entryInsetRatio: -0.04, maxCoreU: 0.45, maxDriftFactor: 0.68,
                     maxDriftRatio: 2.30, minDropFactor: 0.40, minDropFloor: 0.010,
-                    enableNetOnlyFallback: true
+                    enableNetOnlyFallback: true, entryProximityFactor: 0.80
                 )
             }
         }
@@ -51,6 +54,7 @@ public class AnalysisLogicService {
     private var calibrationBuffer: [CGRect] = []
     private var targetBox: CGRect?
     private var targetZone: CGRect?        // 篮筐口核心区（阶段1）
+    private var proximityZone: CGRect?     // 筐口邻近区（阶段1 放宽候选）
     private var belowTargetZone: CGRect?   // 篮网下方穿越区（阶段2）
     private var pendingRecalibrationBox: CGRect?
     public private(set) var needsFollowupRimCheck: Bool = false
@@ -89,6 +93,10 @@ public class AnalysisLogicService {
         var highestY: CGFloat
         var minCoreU: CGFloat
         var lastBallTime: TimeInterval
+        /// 最后一次「球心在筐口高度附近」看到球的时刻（不含已经在篮网下方的帧）；
+        /// 篮网复核窗口以它为准，避免邻近区把 entryTime 提前后窗口落到真实穿网之前，
+        /// 也避免球在网下被跟帧时窗口滑到穿网之后。
+        var lastAboveRimTime: TimeInterval
         var belowZoneFrames: Int = 0
         var movingUpStreak: Int = 0
         var lateralExitStreak: Int = 0
@@ -98,8 +106,11 @@ public class AnalysisLogicService {
     }
 
     private var pendingGoal: PendingGoal?
-    private let ambiguousBallLossGrace: TimeInterval = 0.25
+    private let ambiguousBallLossGrace: TimeInterval = 0.6
     private let strongEvidenceFrames = 3
+    /// 阶段 1 路径确认进球前，球至少要在篮网下方区被连续观测到的帧数。
+    /// 离线审核显示「进网第一帧就确认」的片段误检率高达 77%，因此推迟确认。
+    private let minConfirmedBelowZoneFrames = 2
     private let reboundDy: CGFloat = -0.008
     private let lateralExitHalfWidthFactor: CGFloat = 0.9
     private let driftExitHalfWidthFactor: CGFloat = 1.5
@@ -238,6 +249,16 @@ public class AnalysisLogicService {
             height: entryAboveHeight + lockedBox.height * 1.06
         )
         
+        // 阶段1 邻近区：球心贴近筐口（左右按筐宽外扩）也记为候选，
+        // 覆盖从侧面升到筐口上方、随后掉进筐但检测没跟上的抛投
+        let proximityMargin = lockedBox.width * params.entryProximityFactor
+        self.proximityZone = CGRect(
+            x: lockedBox.minX - proximityMargin,
+            y: lockedBox.minY - entryAboveHeight,
+            width: lockedBox.width + proximityMargin * 2,
+            height: entryAboveHeight + lockedBox.height * 2.0
+        )
+
         // 阶段2：篮网下方穿越区（允许斜角投篮穿网后的正常水平惯性，靠篮筐核心/漏斗物理约束把关）
         let netHorizontalMargin = lockedBox.width * 0.28
         let netHeight = max(config.targetZoneBelowHeight, lockedBox.height * 3.5)
@@ -295,6 +316,7 @@ public class AnalysisLogicService {
     private func processEventDetection(objects: [DetectedObject], timestamp: TimeInterval) -> AnalysisEvent? {
         guard let rim = self.targetBox,
               let rimEntryZone = self.targetZone,
+              let nearRimZone = self.proximityZone,
               let netExitZone = self.belowTargetZone else {
             return nil
         }
@@ -358,6 +380,9 @@ public class AnalysisLogicService {
         
         // === 阶段 1：检测球进入篮筐口核心区，或轨迹线段穿过篮筐口平面 ===
         let enteredRimZone = rimEntryZone.contains(center)
+        // 邻近区只在「筐口左右范围内、筐口下方」之外生效，避免把筐下运球当成候选
+        let underRimOpening = center.x >= rimEntryZone.minX && center.x <= rimEntryZone.maxX
+        let inProximityZone = nearRimZone.contains(center) && (center.y <= rim.maxY || !underRimOpening)
         let crossedRimPlane: Bool
         if isContinuous, let prev = lastBallPosition {
             crossedRimPlane = segmentCrossesRimPlane(
@@ -371,10 +396,10 @@ public class AnalysisLogicService {
             crossedRimPlane = false
         }
         
-        // 允许软挑篮/补篮攀升至篮筐平面之上，仅拒绝在篮筐中线下方自下向上擦碰框底
-        let risingIntoUnderside = isContinuous && (lastBallPosition!.y > rim.midY) && (center.y > rim.midY) && (dy < -0.008)
-        
-        if (enteredRimZone || crossedRimPlane) && !risingIntoUnderside {
+        // 允许软挑篮/补篮攀升至篮筐平面之上；只拒绝在筐口左右范围内自下向上擦碰框底
+        let risingIntoUnderside = isContinuous && underRimOpening && (lastBallPosition!.y > rim.midY) && (center.y > rim.midY) && (dy < -0.008)
+
+        if (enteredRimZone || crossedRimPlane || inProximityZone) && !risingIntoUnderside {
             if timestamp - lastRimEntryTime > maxPassThroughWindow || pendingGoal == nil {
                 minRimEntryNormalizedOffset = currentU
                 highestRimEntryY = center.y
@@ -383,7 +408,8 @@ public class AnalysisLogicService {
                     entryPosition: center,
                     highestY: center.y,
                     minCoreU: currentU,
-                    lastBallTime: timestamp
+                    lastBallTime: timestamp,
+                    lastAboveRimTime: timestamp
                 )
             } else {
                 minRimEntryNormalizedOffset = min(minRimEntryNormalizedOffset, currentU)
@@ -392,6 +418,9 @@ public class AnalysisLogicService {
                     pending.minCoreU = min(pending.minCoreU, currentU)
                     pending.highestY = min(pending.highestY, center.y)
                     pending.lastBallTime = timestamp
+                    if center.y <= rim.maxY + rim.height * 0.5 {
+                        pending.lastAboveRimTime = timestamp
+                    }
                     pendingGoal = pending
                 }
             }
@@ -399,9 +428,9 @@ public class AnalysisLogicService {
             lastRimEntryPos = center
             denseSamplingUntil = max(denseSamplingUntil, timestamp + 1.2)
             if config.debugMode {
-                log("   🏀 [阶段1] 命中篮筐口核心区 (entered=\(enteredRimZone), crossed=\(crossedRimPlane), minU=\(String(format: "%.2f", minRimEntryNormalizedOffset)))")
+                log("   🏀 [阶段1] 命中筐口候选 (entered=\(enteredRimZone), crossed=\(crossedRimPlane), near=\(inProximityZone), minU=\(String(format: "%.2f", minRimEntryNormalizedOffset)))")
             }
-        } else if (enteredRimZone || crossedRimPlane) && risingIntoUnderside && config.debugMode {
+        } else if (enteredRimZone || crossedRimPlane || inProximityZone) && risingIntoUnderside && config.debugMode {
             log("   ⚠️ 忽略自篮筐下方上弹擦框: lastY=\(String(format: "%.3f", lastBallPosition!.y)) dy=\(String(format: "%+.4f", dy))")
         }
         
@@ -410,6 +439,10 @@ public class AnalysisLogicService {
         // 更新 pending 证据链，并在出现强反证时判定为未进（不生成片段）
         if var pending = pendingGoal {
             pending.lastBallTime = timestamp
+            let nearRimArea = enteredRimZone || inProximityZone || crossedRimPlane
+            if nearRimArea, center.y <= rim.maxY + rim.height * 0.5 {
+                pending.lastAboveRimTime = timestamp
+            }
             if inNetZone {
                 pending.belowZoneFrames += 1
             }
@@ -482,8 +515,12 @@ public class AnalysisLogicService {
             let validDriftRatio = driftRatio <= params.maxDriftRatio
             let passedThroughCore = minCoreU <= params.maxCoreU
             let notMovingUp = !isContinuous || dy >= -0.003
-            
-            if validDrop && validDrift && validDriftRatio && passedThroughCore && notMovingUp {
+            // 阶段 1 路径必须有 pending（lastRimEntryPos 与 pendingGoal 同生同灭）；
+            // 只看到 1 帧篮下时先不确认，等下一帧仍满足几何条件再落成进球。
+            let netFrames = pendingGoal?.belowZoneFrames ?? 0
+            let hasEnoughNetFrames = netFrames >= minConfirmedBelowZoneFrames
+
+            if validDrop && validDrift && validDriftRatio && passedThroughCore && notMovingUp && hasEnoughNetFrames {
                 goalTriggered = true
                 if config.debugMode {
                     log("   ✨ [阶段2] 穿网确认！Δt=\(String(format: "%.2f", sinceEntry))s, Δy=\(String(format: "%.3f", netDropY)), |Δx|=\(String(format: "%.3f", horizontalDrift)), ratio=\(String(format: "%.2f", driftRatio)), coreU=\(String(format: "%.2f", minCoreU))")
@@ -495,6 +532,7 @@ public class AnalysisLogicService {
                 if !validDriftRatio { reasons.append("driftRatio=\(String(format: "%.2f", driftRatio))>\(String(format: "%.2f", params.maxDriftRatio))") }
                 if !passedThroughCore { reasons.append("coreU=\(String(format: "%.2f", minCoreU))>\(String(format: "%.2f", params.maxCoreU))") }
                 if !notMovingUp { reasons.append("movingUp(dy=\(String(format: "%+.4f", dy)))") }
+                if !hasEnoughNetFrames { reasons.append("篮下帧数=\(netFrames)<\(minConfirmedBelowZoneFrames)") }
                 log("   ⚠️ 过滤疑似打铁/弹框: \(reasons.joined(separator: ", "))")
             }
         } else if inNetZone && config.debugMode {
@@ -566,7 +604,8 @@ public class AnalysisLogicService {
         }
         guard outcome == .insufficientFrames || outcome == .ballLost || outcome == .insufficientDrop
                 || outcome == .trackBroken else { return nil }
-        guard config.emitAmbiguousGoals else {
+        // 篮网像素复核需要在抛出后拿到待确认事件（用于升级），此时先放行，由复核层决定是否输出
+        guard config.emitAmbiguousGoals || config.netMotionVerification else {
             recordMiss(pending, outcome: outcome, at: now)
             return nil
         }
@@ -580,7 +619,7 @@ public class AnalysisLogicService {
             horizontalDrift: Double(pending.maxDrift)
         )
         return .eventDetected(
-            timestamp: pending.entryTime,
+            timestamp: max(pending.entryTime, pending.lastAboveRimTime),
             metadata: nil,
             verdict: .ambiguous,
             evidence: evidence

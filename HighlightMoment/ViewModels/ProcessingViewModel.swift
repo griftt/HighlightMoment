@@ -191,6 +191,7 @@ class ProcessingViewModel: ObservableObject {
         taskConfig.exportTimeout = settings.clipExportTimeout
         let sensitivity = DetectionSensitivity(rawValue: settings.detectionSensitivity) ?? .highRecall
         let emitAmbiguousGoals = settings.emitAmbiguousGoals
+        let netMotionVerification = settings.netMotionVerification
         let groupBySession = settings.clipGroupBySession
         let includeTimestamp = settings.clipFilenameIncludeTimestamp
         let frozenConfig = taskConfig
@@ -205,7 +206,8 @@ class ProcessingViewModel: ObservableObject {
                     initialCalibratedBox: effectiveRimBox,
                     isManualRim: manualRimBox != nil,
                     startingEventIndex: startingIndexOffset,
-                    emitAmbiguousGoals: emitAmbiguousGoals
+                    emitAmbiguousGoals: emitAmbiguousGoals,
+                    netMotionVerification: netMotionVerification
                 )
                 let sessionName: String?
                 if let shared = item.sharedSessionName, !shared.isEmpty {
@@ -367,7 +369,8 @@ class ProcessingViewModel: ObservableObject {
         initialCalibratedBox: CGRect? = nil,
         isManualRim: Bool = false,
         startingEventIndex: Int = 0,
-        emitAmbiguousGoals: Bool = false
+        emitAmbiguousGoals: Bool = false,
+        netMotionVerification: Bool = false
     ) -> VideoAnalysisConfig {
         let inferenceConfig = InferenceConfig(
             confidenceThreshold: min(config.confThresBall, config.confThresRim),
@@ -392,7 +395,8 @@ class ProcessingViewModel: ObservableObject {
             rotate180: rotate180,
             initialCalibratedBox: initialCalibratedBox,
             startingEventIndex: startingEventIndex,
-            emitAmbiguousGoals: emitAmbiguousGoals
+            emitAmbiguousGoals: emitAmbiguousGoals,
+            netMotionVerification: netMotionVerification
         )
     }
     

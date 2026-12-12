@@ -121,6 +121,26 @@ struct SettingsView: View {
                         Divider()
                             .background(Color.white.opacity(0.08))
 
+                        // 篮网正下方像素复核：过滤球从篮下横穿但没碰网的误检
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 12) {
+                                Text("篮网像素复核（减少误检）")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.85))
+                                Spacer()
+                                Toggle("", isOn: $settings.netMotionVerification)
+                                    .toggleStyle(.switch)
+                                    .tint(.brandOrange)
+                                    .labelsHidden()
+                            }
+                            Text("进球确认后再观察篮筐正下方 0.9 秒：真穿网会留下篮网摆动，球从篮下横穿则不会。默认开启，每个进球晚约 0.9 秒生成片段；过筐丢球而篮网明显摆动的待确认项会自动升级为确认进球。机位过远或篮网与背景颜色接近时可关闭。")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+
+                        Divider()
+                            .background(Color.white.opacity(0.08))
+
                         // 进球判定冷却：连续进球间隔短时调低，避免后一球被吞
                         VStack(alignment: .leading, spacing: 5) {
                             sliderRow(

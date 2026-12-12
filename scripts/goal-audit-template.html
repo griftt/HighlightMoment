@@ -97,7 +97,7 @@
 <body>
 <header>
   <h1>进球误检审核</h1>
-  <div class="sub">共 <b>__COUNT__</b> 条带判定证据的片段。鼠标移到右侧片段即在左边大屏播放（滚轮继续浏览），看完勾选「真进球 / 误检 / 不确定」。判定只存本机浏览器，导出 JSON 后交给 Claude 统计。</div>
+  <div class="sub">共 <b>__COUNT__</b> 条带判定证据的片段。鼠标移到右侧片段即在左边大屏播放（滚轮继续浏览），看完勾选「真进球 / 误检 / 不确定」。判定只存本机浏览器，导出 JSON 后交给 Claude 统计。分数按篮下连续帧数计算：1 帧≈75% 误检，≥2 帧≈30% 误检。</div>
   <div class="stats">
     <span>已判 <b id="judged">0</b> / __COUNT__</span>
     <span class="ok">真进球 <b id="cTrue">0</b></span>

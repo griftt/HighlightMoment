@@ -30,6 +30,14 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     private var startTime: Date?
     private let exportGroup = DispatchGroup()
 
+    // 篮网像素复核
+    private let netMotionSampler = NetMotionSampler()
+    private var netMotionSamples: [NetMotionSample] = []
+    private var pendingMotionEvents: [(event: AnalysisEvent, timestamp: TimeInterval)] = []
+    private var lastBallBoxes: [CGRect] = []
+    /// 最近几秒的篮球检测位置，供升级前的球位置检查使用。
+    private var ballSightings: [BallSighting] = []
+
     public var isRunning: Bool {
         runningLock.lock()
         defer { runningLock.unlock() }
@@ -216,6 +224,12 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         var shouldComplete = false
         var lastRimCheckTime: TimeInterval = startTime
 
+        netMotionSampler.reset()
+        netMotionSamples.removeAll()
+        pendingMotionEvents.removeAll()
+        lastBallBoxes.removeAll()
+        ballSightings.removeAll()
+
         while isRunning && !shouldComplete {
             autoreleasepool {
                 while isPaused && isRunning {
@@ -234,6 +248,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 }
 
                 let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                recordNetMotion(pixelBuffer: pixelBuffer, timestamp: timestamp, swapsAxes: swapsAxes)
 
                 // 基于 PTS 时间戳的自适应采样：兼容 24/30/60/120fps，避免 60fps 素材白耗双倍推理算力
                 let requiredInterval = (!logicService.isCalibrated || logicService.shouldUseDenseSampling)
@@ -241,6 +256,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                     : sparseInterval
                 if timestamp - lastInferTimestamp < requiredInterval && timestamp >= lastInferTimestamp {
                     frameIndex += 1
+                    pumpMotionVerification(at: timestamp, videoURL: videoURL)
                     return
                 }
                 lastInferTimestamp = timestamp
@@ -263,6 +279,15 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                     pixelBuffer: pixelBuffer,
                     orientation: orientation
                 )
+                lastBallBoxes = objects
+                    .filter { config.objectLabels.contains($0.label.lowercased()) }
+                    .map { $0.boundingBox.rect }
+                if config.netMotionVerification {
+                    ballSightings.removeAll { $0.timestamp < timestamp - 3.0 }
+                    ballSightings.append(contentsOf: lastBallBoxes.map {
+                        BallSighting(timestamp: timestamp, center: CGPoint(x: $0.midX, y: $0.midY))
+                    })
+                }
 
                 if dueForPeriodicCheck {
                     inferenceService.updateLabelFilter(config.objectLabels)
@@ -292,8 +317,9 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                         inferenceService.updateRegionOfInterest(roi)
                         notifyLog("🔍 已启用远景篮筐局部高分 ROI 放大 (\(String(format: "%.2f", roi.width))×\(String(format: "%.2f", roi.height)))")
                     }
-                    handleEvent(event, videoURL: videoURL)
+                    handleOrDeferEvent(event, videoURL: videoURL)
                 }
+                pumpMotionVerification(at: timestamp, videoURL: videoURL)
 
                 // 更新进度
                 if totalFrames % 15 == 0 {
@@ -308,8 +334,9 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         }
 
         if isRunning, let event = logicService.flushPendingGoal(at: endTime) {
-            handleEvent(event, videoURL: videoURL)
+            handleOrDeferEvent(event, videoURL: videoURL)
         }
+        flushMotionVerification(videoURL: videoURL)
 
         reader.cancelReading()
         inferenceService.updateRegionOfInterest(nil)
@@ -341,6 +368,147 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             self.callbacks?.onLog?(String(repeating: "=", count: 60) + "\n")
             self.callbacks?.onCompletion?(result)
         }
+    }
+
+    // MARK: - 篮网像素复核
+
+    private func recordNetMotion(
+        pixelBuffer: CVPixelBuffer,
+        timestamp: TimeInterval,
+        swapsAxes: Bool
+    ) {
+        guard config.netMotionVerification, !swapsAxes, let rimBox = logicService.lockedRimBox else { return }
+        guard let sample = netMotionSampler.sample(
+            pixelBuffer: pixelBuffer,
+            timestamp: timestamp,
+            rimBox: rimBox,
+            rotate180: config.rotate180,
+            ballBoxes: lastBallBoxes
+        ) else {
+            return
+        }
+        netMotionSamples.append(sample)
+        let cutoff = timestamp - 3.0
+        if let firstKept = netMotionSamples.firstIndex(where: { $0.timestamp >= cutoff }) {
+            if firstKept > 0 { netMotionSamples.removeFirst(firstKept) }
+        } else {
+            netMotionSamples.removeAll()
+        }
+    }
+
+    private func handleOrDeferEvent(_ event: AnalysisEvent, videoURL: URL) {
+        guard config.netMotionVerification,
+              case .eventDetected(let timestamp, _, _, _) = event else {
+            handleEvent(event, videoURL: videoURL)
+            return
+        }
+        pendingMotionEvents.append((event, timestamp))
+        notifyLog("⏳ 篮网像素复核：等待进球后 \(Int(NetMotionGate.postWindowEnd * 1000))ms 的运动数据")
+    }
+
+    private func pumpMotionVerification(at now: TimeInterval, videoURL: URL) {
+        guard config.netMotionVerification, !pendingMotionEvents.isEmpty else { return }
+        var remaining: [(event: AnalysisEvent, timestamp: TimeInterval)] = []
+        for pending in pendingMotionEvents {
+            // 待确认事件可能被篮网运动升级，需要等到球位置检查窗口结束；
+            // 已确认事件只看篮网运动窗口，提前结算减少延迟。
+            let windowEnd = Self.isAmbiguous(pending.event)
+                ? NetMotionGate.promotionReappearEnd
+                : NetMotionGate.postWindowEnd
+            if now + 1e-6 < pending.timestamp + windowEnd {
+                remaining.append(pending)
+                continue
+            }
+            finishMotionVerification(pending, videoURL: videoURL)
+        }
+        pendingMotionEvents = remaining
+    }
+
+    private static func isAmbiguous(_ event: AnalysisEvent) -> Bool {
+        if case .eventDetected(_, _, .ambiguous, _) = event { return true }
+        return false
+    }
+
+    private func flushMotionVerification(videoURL: URL) {
+        let pending = pendingMotionEvents
+        pendingMotionEvents.removeAll()
+        for item in pending {
+            finishMotionVerification(item, videoURL: videoURL)
+        }
+    }
+
+    private func finishMotionVerification(
+        _ pending: (event: AnalysisEvent, timestamp: TimeInterval),
+        videoURL: URL
+    ) {
+        let minutes = Int(pending.timestamp) / 60
+        let seconds = Int(pending.timestamp) % 60
+        let stamp = "\(minutes):\(String(format: "%02d", seconds))"
+
+        guard let activity = NetMotionGate.averageActivity(
+            eventTimestamp: pending.timestamp,
+            samples: netMotionSamples
+        ) else {
+            handleEvent(pending.event, videoURL: videoURL)
+            return
+        }
+
+        guard activity.mean >= config.netMotionThreshold else {
+            notifyLog("🚫 篮网像素复核未通过，丢弃 \(stamp) 的事件（运动 \(String(format: "%.3f", activity.mean))）")
+            return
+        }
+
+        // 阶段 2 因过筐丢球没确认、但篮网确实动了的，升级为确认进球。
+        // 篮网运动也可能来自球员走动/机位抖动，所以升级前还要求球确实在篮下重新出现。
+        if case .eventDetected(let timestamp, let metadata, .ambiguous, let evidence) = pending.event,
+           activity.mean >= config.netMotionConfirmThreshold {
+            let ballReappeared = logicService.lockedRimBox.map {
+                NetMotionGate.ballCrossesRimDownward(
+                    anchor: timestamp,
+                    rimBox: $0,
+                    sightings: ballSightings
+                )
+            } ?? true
+            if ballReappeared {
+                let upgraded = evidence.map { withNetMotionScore($0, score: activity.mean) }
+                notifyLog("✨ 篮网像素复核升级为确认进球 \(stamp)（运动 \(String(format: "%.3f", activity.mean))）")
+                handleEvent(.eventDetected(timestamp: timestamp, metadata: metadata, verdict: .made, evidence: upgraded), videoURL: videoURL)
+                return
+            }
+            notifyLog("🚫 篮网像素复核升级被拦截：球未在篮下重新出现 \(stamp)（运动 \(String(format: "%.3f", activity.mean))）")
+        }
+
+        // 未升级的待确认事件：仅在允许输出待确认片段时保留
+        if case .eventDetected(_, _, .ambiguous, _) = pending.event, !config.emitAmbiguousGoals {
+            return
+        }
+        handleEvent(withNetMotionScore(pending.event, score: activity.mean), videoURL: videoURL)
+    }
+
+    /// 把篮网运动分数写进证据链，便于审核页解释判定
+    private func withNetMotionScore(_ event: AnalysisEvent, score: Double) -> AnalysisEvent {
+        guard case .eventDetected(let timestamp, let metadata, let verdict, let evidence) = event,
+              let evidence else {
+            return event
+        }
+        return .eventDetected(
+            timestamp: timestamp,
+            metadata: metadata,
+            verdict: verdict,
+            evidence: withNetMotionScore(evidence, score: score)
+        )
+    }
+
+    private func withNetMotionScore(_ evidence: GoalEvidence, score: Double) -> GoalEvidence {
+        GoalEvidence(
+            stage1Passed: evidence.stage1Passed,
+            entryOffset: evidence.entryOffset,
+            stage2Outcome: evidence.stage2Outcome,
+            belowZoneFrames: evidence.belowZoneFrames,
+            dropDistance: evidence.dropDistance,
+            horizontalDrift: evidence.horizontalDrift,
+            netMotionScore: score
+        )
     }
 
     private func handleEvent(_ event: AnalysisEvent, videoURL: URL) {

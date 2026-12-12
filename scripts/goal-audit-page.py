@@ -25,14 +25,6 @@ from pathlib import Path
 DEFAULT_CLIPS_DIR = Path.home() / "Documents" / "HighlightClips"
 TEMPLATE_PATH = Path(__file__).resolve().with_name("goal-audit-template.html")
 
-OUTCOME_SCORE = {
-    "confirmed": 78,
-    "trackBroken": 55,
-    "ballLost": 45,
-    "insufficientDrop": 40,
-    "insufficientFrames": 35,
-}
-
 OUTCOME_LABEL = {
     "confirmed": "双阶段确认",
     "ballLost": "丢失球轨迹",
@@ -43,41 +35,28 @@ OUTCOME_LABEL = {
 
 
 def goal_score(evidence: dict) -> int:
-    """基于 GoalEvidence 的透明启发式评分（0–100，越高越可信）。"""
-    outcome = evidence.get("stage2Outcome") or ""
-    score = OUTCOME_SCORE.get(outcome, 30)
+    """按篮网下方区连续帧数打分（0–100，越高越可信）。
 
-    if evidence.get("stage1Passed"):
-        score += 6
-    else:
-        score -= 18
-
+    90 条人工标注的校准结果：
+    - 篮下 1 帧：24/32 是误检（75%）
+    - 篮下 0 帧：17/35 是误检（49%）
+    - 篮下 ≥2 帧：7/23 是误检（30%）
+    因此分数几乎只由 belowZoneFrames 决定，阶段 1 未通过再降一档。
+    """
     frames = evidence.get("belowZoneFrames")
-    if isinstance(frames, (int, float)) and frames > 0:
-        score += min(12, int(frames) * 2)
+    if not isinstance(frames, (int, float)):
+        score = 40
+    elif frames >= 3:
+        score = 90
+    elif frames == 2:
+        score = 82
+    elif frames == 1:
+        score = 24
+    else:
+        score = 45
 
-    drop = evidence.get("dropDistance")
-    if isinstance(drop, (int, float)):
-        if drop >= 0.08:
-            score += 8
-        elif drop >= 0.05:
-            score += 4
-        elif drop < 0.02:
-            score -= 8
-
-    drift = evidence.get("horizontalDrift")
-    if isinstance(drift, (int, float)):
-        if drift > 0.15:
-            score -= 10
-        elif drift > 0.10:
-            score -= 5
-
-    offset = evidence.get("entryOffset")
-    if isinstance(offset, (int, float)):
-        if offset > 0.30:
-            score -= 10
-        elif offset > 0.20:
-            score -= 5
+    if not evidence.get("stage1Passed"):
+        score -= 8
 
     return max(0, min(100, score))
 
@@ -193,12 +172,18 @@ def main() -> None:
             ({"stage2Outcome": "confirmed", "stage1Passed": True,
               "belowZoneFrames": 4, "dropDistance": 0.1,
               "horizontalDrift": 0.02, "entryOffset": 0.05}, "ok"),
+            ({"stage2Outcome": "confirmed", "stage1Passed": True,
+              "belowZoneFrames": 2, "dropDistance": 0.06,
+              "horizontalDrift": 0.02, "entryOffset": 0.1}, "ok"),
             ({"stage2Outcome": "ballLost", "stage1Passed": True,
               "belowZoneFrames": 1, "dropDistance": 0.03,
               "horizontalDrift": 0.2, "entryOffset": 0.4}, "high"),
+            ({"stage2Outcome": "insufficientFrames", "stage1Passed": True,
+              "belowZoneFrames": 0, "dropDistance": 0.03,
+              "horizontalDrift": 0.02, "entryOffset": 0.1}, "mid"),
             ({"stage2Outcome": "confirmed", "stage1Passed": False,
               "belowZoneFrames": None, "dropDistance": None,
-              "horizontalDrift": None, "entryOffset": None}, "low"),
+              "horizontalDrift": None, "entryOffset": None}, "high"),
         ]
         for evidence, expected in cases:
             score = goal_score(evidence)
