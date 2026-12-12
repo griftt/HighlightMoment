@@ -299,6 +299,10 @@ function updateStats() {
   document.getElementById("fpRate").textContent =
     (t + f) ? (f / (t + f) * 100).toFixed(1) + "%" : "—";
   document.getElementById("export").disabled = (t + f + u) === 0;
+  const okFalse = ROWS.filter(r => labels[r.key] === "false" && r.score >= 80).length;
+  const todo = ROWS.filter(r => !labels[r.key]).length;
+  document.querySelector('[data-filter="okfalse"]').textContent = "高分误检 · " + okFalse;
+  document.querySelector('[data-filter="todo"]').textContent = "待判定 · " + todo;
 }
 
 function setLabel(key, value) {
