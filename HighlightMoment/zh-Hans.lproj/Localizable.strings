@@ -92,11 +92,11 @@
 "settings_ball_tracker_desc" = "ByteTrack 用低分检测补关联；OC-SORT 对遮挡和变速更稳。切换后对新分析生效。";
 "settings_ball_tracker_legacy_prefix" = "适合";
 "settings_ball_tracker_legacy_keyword" = "常规单球比赛 / 日常录影";
-"settings_ball_tracker_legacy_suffix" = "，默认稳妥，直接追踪离篮筐最近的球；切换后对新分析生效。";
+"settings_ball_tracker_legacy_suffix" = "，行为轻量直观，直接追踪离篮筐最近的球；切换后对新分析生效。";
 "settings_ball_tracker_bytetrack_prefix" = "适合";
 "settings_ball_tracker_bytetrack_keyword" = "远机位、逆光或球模糊易漏检";
 "settings_ball_tracker_bytetrack_suffix" = "的场景，会利用低分检测补全轨迹；切换后对新分析生效。";
-"settings_ball_tracker_ocsort_prefix" = "适合";
+"settings_ball_tracker_ocsort_prefix" = "默认推荐，适合";
 "settings_ball_tracker_ocsort_keyword" = "多球干扰、频繁遮挡或追求更高帧率";
 "settings_ball_tracker_ocsort_suffix" = "的录像，按运动方向预测关联更稳；切换后对新分析生效。";
 "settings_conf_rim" = "篮筐置信度阈值";

@@ -92,11 +92,11 @@
 "settings_ball_tracker_desc" = "ByteTrack recovers low-score detections; OC-SORT handles occlusion and speed changes better. Applies to new analyses.";
 "settings_ball_tracker_legacy_prefix" = "Best for ";
 "settings_ball_tracker_legacy_keyword" = "standard single-ball games";
-"settings_ball_tracker_legacy_suffix" = "; steady default that tracks the ball closest to the rim. Applies to new analyses.";
+"settings_ball_tracker_legacy_suffix" = "; lightweight baseline tracking the ball closest to the rim. Applies to new analyses.";
 "settings_ball_tracker_bytetrack_prefix" = "Best for ";
 "settings_ball_tracker_bytetrack_keyword" = "distant cameras, backlighting, or blurry balls";
 "settings_ball_tracker_bytetrack_suffix" = "; uses low-score detections to bridge missed frames. Applies to new analyses.";
-"settings_ball_tracker_ocsort_prefix" = "Best for ";
+"settings_ball_tracker_ocsort_prefix" = "Recommended default, best for ";
 "settings_ball_tracker_ocsort_keyword" = "multi-ball courts, heavy occlusion, or faster speed";
 "settings_ball_tracker_ocsort_suffix" = "; uses motion-direction prediction for steadier tracks. Applies to new analyses.";
 "settings_conf_rim" = "Rim Confidence";
