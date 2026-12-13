@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import VideoAnalysisSDK
 
 enum ClipSelectionStatus: String, Codable, Sendable, Equatable {
@@ -20,11 +21,60 @@ struct ManualPlayerGroup: Codable, Sendable, Equatable, Identifiable {
     var id: String { groupId }
 }
 
+/// 场次级分析源信息：记录源视频、已保存篮筐与是否手动标记，便于「重新识别进球」时沿用或重标
+struct SessionAnalysisSource: Equatable {
+    let sessionName: String
+    let sourceVideoURLs: [URL]
+    let savedRimBox: CGRect?
+    let isManualRim: Bool
+    let rotate180: Bool
+}
+
+enum SessionReanalysisMode: Equatable {
+    case reuseSavedRim
+    case reselectManualRim
+    case autoRim
+}
+
+struct SessionReanalysisRequest: Identifiable, Equatable {
+    let id = UUID()
+    let source: SessionAnalysisSource
+    let mode: SessionReanalysisMode
+}
+
 struct SessionGroupingMeta: Codable, Sendable, Equatable {
     var lastGroupedAt: Date? = nil
     var slots: [String: Int] = [:]
     var nextSlot: Int = 1
     var manualGroups: [ManualPlayerGroup] = []
+    var sourceVideoPaths: [String] = []
+    var savedRimX: Double? = nil
+    var savedRimY: Double? = nil
+    var savedRimW: Double? = nil
+    var savedRimH: Double? = nil
+    var isManualRim: Bool = false
+    var rotate180: Bool = false
+
+    var savedRimBox: CGRect? {
+        get {
+            guard let x = savedRimX, let y = savedRimY, let w = savedRimW, let h = savedRimH,
+                  w > 0, h > 0 else { return nil }
+            return CGRect(x: x, y: y, width: w, height: h)
+        }
+        set {
+            if let r = newValue, r.width > 0, r.height > 0 {
+                savedRimX = Double(r.origin.x)
+                savedRimY = Double(r.origin.y)
+                savedRimW = Double(r.size.width)
+                savedRimH = Double(r.size.height)
+            } else {
+                savedRimX = nil
+                savedRimY = nil
+                savedRimW = nil
+                savedRimH = nil
+            }
+        }
+    }
 
     init() {}
 
@@ -34,6 +84,13 @@ struct SessionGroupingMeta: Codable, Sendable, Equatable {
         slots = try c.decodeIfPresent([String: Int].self, forKey: .slots) ?? [:]
         nextSlot = try c.decodeIfPresent(Int.self, forKey: .nextSlot) ?? 1
         manualGroups = try c.decodeIfPresent([ManualPlayerGroup].self, forKey: .manualGroups) ?? []
+        sourceVideoPaths = try c.decodeIfPresent([String].self, forKey: .sourceVideoPaths) ?? []
+        savedRimX = try c.decodeIfPresent(Double.self, forKey: .savedRimX)
+        savedRimY = try c.decodeIfPresent(Double.self, forKey: .savedRimY)
+        savedRimW = try c.decodeIfPresent(Double.self, forKey: .savedRimW)
+        savedRimH = try c.decodeIfPresent(Double.self, forKey: .savedRimH)
+        isManualRim = try c.decodeIfPresent(Bool.self, forKey: .isManualRim) ?? false
+        rotate180 = try c.decodeIfPresent(Bool.self, forKey: .rotate180) ?? false
     }
 
     mutating func allocateSlot(for groupId: String) -> Int? {

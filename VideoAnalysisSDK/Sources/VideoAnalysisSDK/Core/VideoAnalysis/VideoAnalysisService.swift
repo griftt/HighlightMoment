@@ -30,6 +30,14 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     private var startTime: Date?
     private let exportGroup = DispatchGroup()
 
+    // 篮网像素复核
+    private let netMotionSampler = NetMotionSampler()
+    private var netMotionSamples: [NetMotionSample] = []
+    private var pendingMotionEvents: [(event: AnalysisEvent, timestamp: TimeInterval)] = []
+    private var lastBallBoxes: [CGRect] = []
+    /// 最近几秒的篮球检测位置，供升级前的球位置检查使用。
+    private var ballSightings: [BallSighting] = []
+
     public var isRunning: Bool {
         runningLock.lock()
         defer { runningLock.unlock() }
@@ -194,11 +202,13 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         let orientedAspect = max(0.25, orientedWidth / max(1.0, orientedHeight))
 
         if let presetBox = logicService.lockedRimBox {
-            if config.enableLockedRimROI {
-                inferenceService.updateRegionOfInterest(computeLockedRimROI(for: presetBox, orientedAspect: orientedAspect))
+            if Self.shouldApplyLockedRimROI(for: presetBox, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
+                let roi = computeLockedRimROI(for: presetBox, orientedAspect: orientedAspect)
+                inferenceService.updateRegionOfInterest(roi)
+                notifyLog("🔍 已启用远景篮筐局部高分 ROI 放大 (\(String(format: "%.2f", roi.width))×\(String(format: "%.2f", roi.height)))")
             }
             notifyEvent(.calibrated(box: presetBox))
-            notifyLog("🔗 已直接复用上一分片锁定的篮筐坐标，秒进检测状态")
+            notifyLog("🔗 已直接复用锁定的篮筐坐标，秒进检测状态")
         }
 
         let sparseInterval = max(0.0, Double(max(1, config.frameSkip)) / 30.0 - 0.004)
@@ -213,6 +223,12 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         let totalDuration = max(0.001, endTime - startTime)
         var shouldComplete = false
         var lastRimCheckTime: TimeInterval = startTime
+
+        netMotionSampler.reset()
+        netMotionSamples.removeAll()
+        pendingMotionEvents.removeAll()
+        lastBallBoxes.removeAll()
+        ballSightings.removeAll()
 
         while isRunning && !shouldComplete {
             autoreleasepool {
@@ -232,6 +248,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 }
 
                 let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                recordNetMotion(pixelBuffer: pixelBuffer, timestamp: timestamp, swapsAxes: swapsAxes)
 
                 // 基于 PTS 时间戳的自适应采样：兼容 24/30/60/120fps，避免 60fps 素材白耗双倍推理算力
                 let requiredInterval = (!logicService.isCalibrated || logicService.shouldUseDenseSampling)
@@ -239,6 +256,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                     : sparseInterval
                 if timestamp - lastInferTimestamp < requiredInterval && timestamp >= lastInferTimestamp {
                     frameIndex += 1
+                    pumpMotionVerification(at: timestamp, videoURL: videoURL)
                     return
                 }
                 lastInferTimestamp = timestamp
@@ -261,6 +279,15 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                     pixelBuffer: pixelBuffer,
                     orientation: orientation
                 )
+                lastBallBoxes = objects
+                    .filter { config.objectLabels.contains($0.label.lowercased()) }
+                    .map { $0.boundingBox.rect }
+                if config.netMotionVerification {
+                    ballSightings.removeAll { $0.timestamp < timestamp - 3.0 }
+                    ballSightings.append(contentsOf: lastBallBoxes.map {
+                        BallSighting(timestamp: timestamp, center: CGPoint(x: $0.midX, y: $0.midY))
+                    })
+                }
 
                 if dueForPeriodicCheck {
                     inferenceService.updateLabelFilter(config.objectLabels)
@@ -268,7 +295,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                     let prevRim = logicService.lockedRimBox
                     logicService.checkPeriodicRimRecalibration(objects: objects, timestamp: timestamp)
                     if let updatedRim = logicService.lockedRimBox {
-                        if config.enableLockedRimROI {
+                        if Self.shouldApplyLockedRimROI(for: updatedRim, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
                             inferenceService.updateRegionOfInterest(computeLockedRimROI(for: updatedRim, orientedAspect: orientedAspect))
                         }
                         if prevRim != updatedRim {
@@ -284,11 +311,15 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
 
                 // 处理逻辑
                 if let event = logicService.processFrame(objects: objects, timestamp: timestamp) {
-                    if case .calibrated(let box) = event, config.enableLockedRimROI {
-                        inferenceService.updateRegionOfInterest(computeLockedRimROI(for: box, orientedAspect: orientedAspect))
+                    if case .calibrated(let box) = event,
+                       Self.shouldApplyLockedRimROI(for: box, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
+                        let roi = computeLockedRimROI(for: box, orientedAspect: orientedAspect)
+                        inferenceService.updateRegionOfInterest(roi)
+                        notifyLog("🔍 已启用远景篮筐局部高分 ROI 放大 (\(String(format: "%.2f", roi.width))×\(String(format: "%.2f", roi.height)))")
                     }
-                    handleEvent(event, videoURL: videoURL)
+                    handleOrDeferEvent(event, videoURL: videoURL)
                 }
+                pumpMotionVerification(at: timestamp, videoURL: videoURL)
 
                 // 更新进度
                 if totalFrames % 15 == 0 {
@@ -303,8 +334,9 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         }
 
         if isRunning, let event = logicService.flushPendingGoal(at: endTime) {
-            handleEvent(event, videoURL: videoURL)
+            handleOrDeferEvent(event, videoURL: videoURL)
         }
+        flushMotionVerification(videoURL: videoURL)
 
         reader.cancelReading()
         inferenceService.updateRegionOfInterest(nil)
@@ -336,6 +368,172 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             self.callbacks?.onLog?(String(repeating: "=", count: 60) + "\n")
             self.callbacks?.onCompletion?(result)
         }
+    }
+
+    // MARK: - 篮网像素复核
+
+    private func recordNetMotion(
+        pixelBuffer: CVPixelBuffer,
+        timestamp: TimeInterval,
+        swapsAxes: Bool
+    ) {
+        guard config.netMotionVerification, !swapsAxes, let rimBox = logicService.lockedRimBox else { return }
+        guard let sample = netMotionSampler.sample(
+            pixelBuffer: pixelBuffer,
+            timestamp: timestamp,
+            rimBox: rimBox,
+            rotate180: config.rotate180,
+            ballBoxes: lastBallBoxes
+        ) else {
+            return
+        }
+        netMotionSamples.append(sample)
+        let cutoff = timestamp - 3.0
+        if let firstKept = netMotionSamples.firstIndex(where: { $0.timestamp >= cutoff }) {
+            if firstKept > 0 { netMotionSamples.removeFirst(firstKept) }
+        } else {
+            netMotionSamples.removeAll()
+        }
+    }
+
+    private func handleOrDeferEvent(_ event: AnalysisEvent, videoURL: URL) {
+        guard config.netMotionVerification,
+              case .eventDetected(let timestamp, _, _, _) = event else {
+            handleEvent(event, videoURL: videoURL)
+            return
+        }
+        pendingMotionEvents.append((event, timestamp))
+        notifyLog("⏳ 篮网像素复核：等待进球后 \(Int(NetMotionGate.postWindowEnd * 1000))ms 的运动数据")
+    }
+
+    private func pumpMotionVerification(at now: TimeInterval, videoURL: URL) {
+        guard config.netMotionVerification, !pendingMotionEvents.isEmpty else { return }
+        var remaining: [(event: AnalysisEvent, timestamp: TimeInterval)] = []
+        for pending in pendingMotionEvents {
+            // 待确认事件可能被篮网运动升级，需要等到球位置检查窗口结束；
+            // 已确认事件只看篮网运动窗口，提前结算减少延迟。
+            let windowEnd = Self.isAmbiguous(pending.event)
+                ? NetMotionGate.promotionReappearEnd
+                : NetMotionGate.postWindowEnd
+            if now + 1e-6 < pending.timestamp + windowEnd {
+                remaining.append(pending)
+                continue
+            }
+            finishMotionVerification(pending, videoURL: videoURL)
+        }
+        pendingMotionEvents = remaining
+    }
+
+    private static func isAmbiguous(_ event: AnalysisEvent) -> Bool {
+        if case .eventDetected(_, _, .ambiguous, _) = event { return true }
+        return false
+    }
+
+    private static func isConfirmed(_ event: AnalysisEvent) -> Bool {
+        if case .eventDetected(_, _, .made, _) = event { return true }
+        return false
+    }
+
+    private func flushMotionVerification(videoURL: URL) {
+        let pending = pendingMotionEvents
+        pendingMotionEvents.removeAll()
+        for item in pending {
+            finishMotionVerification(item, videoURL: videoURL)
+        }
+    }
+
+    private func finishMotionVerification(
+        _ pending: (event: AnalysisEvent, timestamp: TimeInterval),
+        videoURL: URL
+    ) {
+        let minutes = Int(pending.timestamp) / 60
+        let seconds = Int(pending.timestamp) % 60
+        let stamp = "\(minutes):\(String(format: "%02d", seconds))"
+
+        guard let activity = NetMotionGate.averageActivity(
+            eventTimestamp: pending.timestamp,
+            samples: netMotionSamples
+        ) else {
+            handleEvent(pending.event, videoURL: videoURL)
+            return
+        }
+
+        // 篮网偏硬的机位（例如用户视频 0167）球落网后 0.3s 内运动就衰减完，
+        // 残余窗口读不到；阶段 2 已确认进球的，再看穿网瞬间的峰值作为补充证据。
+        let transientPeak = NetMotionGate.transientPeak(
+            eventTimestamp: pending.timestamp,
+            samples: netMotionSamples
+        )
+        // 只给「球从上方落下」的确认进球兜底；从篮筐下方往上弹的假球不放行。
+        let ballDescends = logicService.lockedRimBox.map { _ in
+            NetMotionGate.ballDescendsBeforeAnchor(
+                anchor: pending.timestamp,
+                sightings: ballSightings
+            )
+        } ?? true
+        let transientAccepted = Self.isConfirmed(pending.event)
+            && (transientPeak ?? 0) >= NetMotionGate.transientPeakThreshold
+            && ballDescends
+
+        guard activity.mean >= config.netMotionThreshold || transientAccepted else {
+            notifyLog("🚫 篮网像素复核未通过，丢弃 \(stamp) 的事件（运动 \(String(format: "%.3f", activity.mean))，峰值 \(String(format: "%.3f", transientPeak ?? 0))）")
+            return
+        }
+        if transientAccepted, activity.mean < config.netMotionThreshold {
+            notifyLog("✨ 篮网瞬时运动通过 \(stamp)（运动 \(String(format: "%.3f", activity.mean))，峰值 \(String(format: "%.3f", transientPeak ?? 0))）")
+        }
+
+        // 阶段 2 因过筐丢球没确认、但篮网确实动了的，升级为确认进球。
+        // 篮网运动也可能来自球员走动/机位抖动，所以升级前还要求球确实在篮下重新出现。
+        if case .eventDetected(let timestamp, let metadata, .ambiguous, let evidence) = pending.event,
+           activity.mean >= config.netMotionConfirmThreshold {
+            let ballReappeared = logicService.lockedRimBox.map {
+                NetMotionGate.ballCrossesRimDownward(
+                    anchor: timestamp,
+                    rimBox: $0,
+                    sightings: ballSightings
+                )
+            } ?? true
+            if ballReappeared {
+                let upgraded = evidence.map { withNetMotionScore($0, score: activity.mean) }
+                notifyLog("✨ 篮网像素复核升级为确认进球 \(stamp)（运动 \(String(format: "%.3f", activity.mean))）")
+                handleEvent(.eventDetected(timestamp: timestamp, metadata: metadata, verdict: .made, evidence: upgraded), videoURL: videoURL)
+                return
+            }
+            notifyLog("🚫 篮网像素复核升级被拦截：球未在篮下重新出现 \(stamp)（运动 \(String(format: "%.3f", activity.mean))）")
+        }
+
+        // 未升级的待确认事件：仅在允许输出待确认片段时保留
+        if case .eventDetected(_, _, .ambiguous, _) = pending.event, !config.emitAmbiguousGoals {
+            return
+        }
+        handleEvent(withNetMotionScore(pending.event, score: activity.mean), videoURL: videoURL)
+    }
+
+    /// 把篮网运动分数写进证据链，便于审核页解释判定
+    private func withNetMotionScore(_ event: AnalysisEvent, score: Double) -> AnalysisEvent {
+        guard case .eventDetected(let timestamp, let metadata, let verdict, let evidence) = event,
+              let evidence else {
+            return event
+        }
+        return .eventDetected(
+            timestamp: timestamp,
+            metadata: metadata,
+            verdict: verdict,
+            evidence: withNetMotionScore(evidence, score: score)
+        )
+    }
+
+    private func withNetMotionScore(_ evidence: GoalEvidence, score: Double) -> GoalEvidence {
+        GoalEvidence(
+            stage1Passed: evidence.stage1Passed,
+            entryOffset: evidence.entryOffset,
+            stage2Outcome: evidence.stage2Outcome,
+            belowZoneFrames: evidence.belowZoneFrames,
+            dropDistance: evidence.dropDistance,
+            horizontalDrift: evidence.horizontalDrift,
+            netMotionScore: score
+        )
     }
 
     private func handleEvent(_ event: AnalysisEvent, videoURL: URL) {
@@ -416,26 +614,68 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         }
     }
 
+    /// 判断是否需要启用篮筐局部高分 ROI：
+    /// - 显式开启 `enableLockedRimROI` 时始终启用；
+    /// - 即便默认关闭，遇到超远景小篮筐（横屏宽 < 5.5% 或竖屏高 < 5.5%）也自动启用，避免篮球被压成 <12 px 导致穿网漏检。
+    internal static func shouldApplyLockedRimROI(
+        for rimBox: CGRect,
+        orientedAspect: CGFloat,
+        configEnabled: Bool
+    ) -> Bool {
+        if configEnabled { return true }
+        let safeAspect = max(0.1, orientedAspect)
+        let distantRimTrigger: CGFloat = 0.055
+        if safeAspect >= 1.0 {
+            return rimBox.width > 0 && rimBox.width < distantRimTrigger
+        } else {
+            return rimBox.height > 0 && rimBox.height < distantRimTrigger
+        }
+    }
+
     /// 计算围绕已锁定篮筐的等像素宽高比（1:1 正方形像素区）局部高分 ROI
-    private func computeLockedRimROI(for rimBox: CGRect, orientedAspect: CGFloat) -> CGRect {
+    ///
+    /// - 常规中近景（篮筐宽度 >= 5.5%）：维持 `0.70 × 0.86` 的宽松下限，避免过度放大导致模型超出训练尺度；
+    /// - 超远景小篮筐（如 4K 超广角下篮筐仅占 2%~4%）：按目标让篮筐在 640×640 输入中占 ~8.5%（约 54 px）
+    ///   自适应收紧 ROI，并严格保持 1:1 像素宽高比，防止篮球被压成 <12 px 马赛克导致穿网 `ballLost`。
+    internal static func computeLockedRimROI(for rimBox: CGRect, orientedAspect: CGFloat) -> CGRect {
+        let safeAspect = max(0.1, orientedAspect)
         let rw: CGFloat
         let rh: CGFloat
-        // 宽度下限 0.70：裁得再窄（如 0.48 ≈ 2 倍放大）会让模型在球穿网那一瞬间漏检，
-        // 阶段2 拿不到球 → 整次进球丢失。0.70 实测可连续命中，0.48 完全丢失。
-        let minROISpan: CGFloat = 0.70
-        if orientedAspect >= 1.0 {
-            // 横屏画面（如 16:9）：取 ~92% 高度与对应的正方形像素宽度，兼顾高抛弧线与局部清晰度
-            rh = min(1.0, max(0.86, rimBox.height * 7.5))
-            rw = min(1.0, max(minROISpan, rh / orientedAspect))
+
+        // 常规中近景宽度下限 0.70（避免中景裁得过窄导致球穿网瞬间尺度过大漏检）
+        let defaultMinROISpan: CGFloat = 0.70
+        // 远景小篮筐触发阈值与目标尺度（640 输入下篮筐约 54 px，篮球约 24–28 px）
+        let distantRimTrigger: CGFloat = 0.055
+        let targetRimSpanInROI: CGFloat = 0.085
+        let distantMinROISpan: CGFloat = 0.28
+
+        if safeAspect >= 1.0 {
+            if rimBox.width > 0 && rimBox.width < distantRimTrigger {
+                rw = min(defaultMinROISpan, max(distantMinROISpan, rimBox.width / targetRimSpanInROI))
+                rh = min(0.86, max(0.35, rw * safeAspect))
+            } else {
+                // 横屏画面（如 16:9）：取 ~86%+ 高度与对应的正方形像素宽度，兼顾高抛弧线与局部清晰度
+                rh = min(1.0, max(0.86, rimBox.height * 7.5))
+                rw = min(1.0, max(defaultMinROISpan, rh / safeAspect))
+            }
         } else {
-            // 竖屏画面（如 9:16）：取 ~92% 宽度与对应的正方形像素高度
-            rw = min(1.0, max(0.86, rimBox.width * 7.5))
-            rh = min(1.0, max(minROISpan, rw * orientedAspect))
+            if rimBox.height > 0 && rimBox.height < distantRimTrigger {
+                rh = min(defaultMinROISpan, max(distantMinROISpan, rimBox.height / targetRimSpanInROI))
+                rw = min(0.86, max(0.35, rh / safeAspect))
+            } else {
+                // 竖屏画面（如 9:16）：取 ~86%+ 宽度与对应的正方形像素高度
+                rw = min(1.0, max(0.86, rimBox.width * 7.5))
+                rh = min(1.0, max(defaultMinROISpan, rw * safeAspect))
+            }
         }
         let originX = min(max(0.0, rimBox.midX - rw * 0.5), 1.0 - rw)
         // 上方预留约 40% 捕获高弧线抛投，下方预留 60% 捕获穿网漏斗与起跳接近区
         let originY = min(max(0.0, rimBox.midY - rh * 0.40), 1.0 - rh)
         return CGRect(x: originX, y: originY, width: rw, height: rh)
+    }
+
+    private func computeLockedRimROI(for rimBox: CGRect, orientedAspect: CGFloat) -> CGRect {
+        Self.computeLockedRimROI(for: rimBox, orientedAspect: orientedAspect)
     }
     
     // MARK: - 辅助方法

@@ -28,6 +28,8 @@ public struct GoalEvidence: Codable, Sendable, Equatable {
     public let belowZoneFrames: Int?
     public let dropDistance: Double?
     public let horizontalDrift: Double?
+    /// 篮网像素复核的平均活动像素比例；仅在开启复核时写入
+    public let netMotionScore: Double?
 
     public init(
         stage1Passed: Bool,
@@ -35,7 +37,8 @@ public struct GoalEvidence: Codable, Sendable, Equatable {
         stage2Outcome: GoalStage2Outcome,
         belowZoneFrames: Int?,
         dropDistance: Double?,
-        horizontalDrift: Double?
+        horizontalDrift: Double?,
+        netMotionScore: Double? = nil
     ) {
         self.stage1Passed = stage1Passed
         self.entryOffset = entryOffset
@@ -43,5 +46,6 @@ public struct GoalEvidence: Codable, Sendable, Equatable {
         self.belowZoneFrames = belowZoneFrames
         self.dropDistance = dropDistance
         self.horizontalDrift = horizontalDrift
+        self.netMotionScore = netMotionScore
     }
 }

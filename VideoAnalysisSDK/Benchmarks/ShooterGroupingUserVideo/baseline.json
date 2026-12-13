@@ -1,0 +1,119 @@
+{
+  "dataset": "用户视频 17条",
+  "generatedAt": "2026-12-11T14:21:47.834319+00:00",
+  "groundTruth": "manual.json（7 位进球人 / 17 条）",
+  "models": "release app Resources (best / yolo11n-pose / osnet_x1_0_msmt17 / dinov2_vits14)",
+  "personStrategies": {
+    "clip_mask_tracking": {
+      "accuracy": 0.7059,
+      "ari": 0.1792,
+      "elapsedSeconds": 108.9,
+      "f1": 0.3265,
+      "groupCount": 6,
+      "mergedGroups": 3,
+      "precision": 0.3478,
+      "recall": 0.3077,
+      "review": 9,
+      "splitPlayers": 2,
+      "unassigned": 1
+    },
+    "full_game_tracking": {
+      "accuracy": 0.7647,
+      "ari": 0.3905,
+      "elapsedSeconds": 291.1,
+      "f1": 0.4889,
+      "groupCount": 8,
+      "mergedGroups": 4,
+      "precision": 0.5789,
+      "recall": 0.4231,
+      "review": 2,
+      "splitPlayers": 3,
+      "unassigned": 0
+    },
+    "mask_debackground": {
+      "accuracy": 0.7059,
+      "ari": 0.1792,
+      "elapsedSeconds": 106.1,
+      "f1": 0.3265,
+      "groupCount": 6,
+      "mergedGroups": 3,
+      "precision": 0.3478,
+      "recall": 0.3077,
+      "review": 9,
+      "splitPlayers": 2,
+      "unassigned": 1
+    },
+    "standard": {
+      "accuracy": 0.6471,
+      "ari": 0.1554,
+      "elapsedSeconds": 103.2,
+      "f1": 0.3137,
+      "groupCount": 5,
+      "mergedGroups": 3,
+      "precision": 0.32,
+      "recall": 0.3077,
+      "review": 9,
+      "splitPlayers": 2,
+      "unassigned": 1
+    }
+  },
+  "teamMode": {
+    "crossTeamPlayers": [],
+    "elapsedSeconds": 96.9,
+    "groupCount": 2,
+    "playerTeams": {
+      "白4高": {
+        "深色队": 1
+      },
+      "白三高黑鞋": {
+        "浅色队": 1
+      },
+      "白肥": {
+        "浅色队": 6
+      },
+      "蓝4高": {
+        "深色队": 1
+      },
+      "蓝第一高": {
+        "深色队": 5
+      },
+      "蓝第二高短发黑裤": {
+        "浅色队": 2
+      }
+    },
+    "teams": {
+      "未分配": {
+        "clipCount": 1,
+        "clips": [
+          13
+        ]
+      },
+      "浅色队": {
+        "clipCount": 9,
+        "clips": [
+          1,
+          2,
+          4,
+          6,
+          10,
+          11,
+          12,
+          15,
+          16
+        ]
+      },
+      "深色队": {
+        "clipCount": 7,
+        "clips": [
+          3,
+          5,
+          7,
+          8,
+          9,
+          14,
+          17
+        ]
+      }
+    }
+  }
+}

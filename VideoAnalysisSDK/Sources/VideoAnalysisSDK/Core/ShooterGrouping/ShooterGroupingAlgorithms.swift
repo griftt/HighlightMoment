@@ -1626,4 +1626,56 @@ public enum ShooterClusterer {
         }
         return "Player_\(index + 1)"
     }
+
+    /// 将多个特征向量按权重加权融合并 L2 归一化（用于比赛队服模式：弱化上衣，强化鞋袜与头部特征）
+    public static func weightedCombine(_ weightedVectors: [([Float], Float)]) -> [Float]? {
+        guard let dim = weightedVectors.first?.0.count, dim > 0 else { return nil }
+        var acc = [Float](repeating: 0, count: dim)
+        var totalWeight: Float = 0
+        for (vec, w) in weightedVectors where vec.count == dim && w > 0 {
+            totalWeight += w
+            for i in 0..<dim {
+                acc[i] += vec[i] * w
+            }
+        }
+        guard totalWeight > 0 else { return nil }
+        var normSq: Float = 0
+        for i in 0..<dim {
+            acc[i] /= totalWeight
+            normSq += acc[i] * acc[i]
+        }
+        let norm = sqrt(normSq)
+        guard norm > 1e-6 else { return nil }
+        for i in 0..<dim { acc[i] /= norm }
+        return acc
+    }
+
+    /// 比赛队服模式聚类：只按上衣主色亮度切分阵营（浅色队 vs 深色队），不再细分个人。
+    /// 两队的进球片段会分别归入「浅色队」「深色队」；若全场上衣亮度没有明显分化，则视为同一队。
+    public static func clusterTeamUniform(
+        items: [ClusterInput],
+        heightTolerance: Float = 0.05,
+        heightPenaltyWeight: Float = 1.25,
+        buildTolerance: Float = 0.10,
+        buildPenaltyWeight: Float = 0.45
+    ) -> (assignments: [String: String], groupCount: Int) {
+        guard !items.isEmpty else { return ([:], 0) }
+
+        let lumas = items.compactMap { $0.bodyProfile?.jerseyColor?.luminance }
+        guard let minL = lumas.min(), let maxL = lumas.max(), (maxL - minL) >= 0.22 else {
+            // 没有明显亮暗分化：按同一队处理
+            let assignments = Dictionary(uniqueKeysWithValues: items.map { ($0.clipId, "同一队") })
+            return (assignments, 1)
+        }
+
+        let split = (minL + maxL) * 0.5
+        let lightTeam = items.filter { ($0.bodyProfile?.jerseyColor?.luminance ?? split) >= split }
+        let darkTeam = items.filter { ($0.bodyProfile?.jerseyColor?.luminance ?? split) < split }
+
+        var assignments: [String: String] = [:]
+        for item in lightTeam { assignments[item.clipId] = "浅色队" }
+        for item in darkTeam { assignments[item.clipId] = "深色队" }
+        let groupCount = (lightTeam.isEmpty ? 0 : 1) + (darkTeam.isEmpty ? 0 : 1)
+        return (assignments, groupCount)
+    }
 }

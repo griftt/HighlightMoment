@@ -1700,6 +1700,91 @@ class ClipManager: ObservableObject {
         groupingStore.save(all)
     }
 
+    /// 记录场次的分析源视频与篮筐标记（用于后续「重新识别进球」沿用或重标）
+    func recordSessionAnalysisSource(
+        sessionName: String,
+        sourceVideoPaths: [String],
+        rimBox: CGRect?,
+        isManualRim: Bool,
+        rotate180: Bool
+    ) {
+        var meta = groupingMeta(for: sessionName)
+        if !sourceVideoPaths.isEmpty {
+            meta.sourceVideoPaths = sourceVideoPaths
+        }
+        if let rimBox {
+            meta.savedRimBox = rimBox
+        }
+        meta.isManualRim = isManualRim
+        meta.rotate180 = rotate180
+        saveGroupingMeta(meta, for: sessionName)
+    }
+
+    /// 查询场次的分析源信息；若旧场次尚未写入场次元数据，则回退读取其片段里的源路径与篮筐坐标
+    func sessionAnalysisSource(for sessionName: String) -> SessionAnalysisSource? {
+        let meta = groupingMeta(for: sessionName)
+        let sessionClips = clips.filter { $0.sessionName == sessionName }
+
+        var paths = meta.sourceVideoPaths
+        if paths.isEmpty {
+            var seen = Set<String>()
+            for clip in sessionClips {
+                if let p = clip.sourceVideoURL?.path, seen.insert(p).inserted {
+                    paths.append(p)
+                }
+            }
+        }
+        guard !paths.isEmpty else { return nil }
+
+        let rimBox = meta.savedRimBox ?? sessionClips.compactMap(\.rimBox).first
+        let rotate180 = meta.sourceVideoPaths.isEmpty
+            ? (sessionClips.first?.rotate180 ?? false)
+            : meta.rotate180
+
+        return SessionAnalysisSource(
+            sessionName: sessionName,
+            sourceVideoURLs: paths.map { URL(fileURLWithPath: $0) },
+            savedRimBox: rimBox,
+            isManualRim: meta.isManualRim,
+            rotate180: rotate180
+        )
+    }
+
+    /// 方案 A：对已有场次重新运行进球识别前，清理旧的 clip_*.mp4、旧片段元数据与旧球员分组
+    /// （保留源视频路径、手动篮筐标框等场次分析源记录）
+    @MainActor
+    func clearSessionClipsForReanalysis(sessionName: String) {
+        let sessionDir = clipsDirectory.appendingPathComponent(sessionName)
+        let fm = FileManager.default
+        var removedURLs: [URL] = []
+
+        if let files = try? fm.contentsOfDirectory(at: sessionDir, includingPropertiesForKeys: nil) {
+            for file in files where file.pathExtension.lowercased() == "mp4" && file.lastPathComponent.hasPrefix("clip_") {
+                try? fm.removeItem(at: file)
+                removedURLs.append(file)
+            }
+        }
+
+        // 同时清理内存 clips 与持久化元数据中属于该场次的旧切片
+        let staleClips = clips.filter { $0.sessionName == sessionName }
+        for clip in staleClips {
+            if !removedURLs.contains(clip.videoURL) {
+                try? fm.removeItem(at: clip.videoURL)
+                removedURLs.append(clip.videoURL)
+            }
+        }
+        clips.removeAll { $0.sessionName == sessionName }
+        removeMetadataEntries(for: removedURLs)
+
+        // 重置分组槽位与手动球员组，但保留源视频与手动篮筐记录
+        var meta = groupingMeta(for: sessionName)
+        meta.lastGroupedAt = nil
+        meta.slots = [:]
+        meta.nextSlot = 1
+        meta.manualGroups = []
+        saveGroupingMeta(meta, for: sessionName)
+    }
+
     private func manualGroupAvatar(groupId: String, inSession session: String) -> String? {
         groupingMeta(for: session).manualGroups.first(where: { $0.groupId == groupId })?.avatarPath
     }

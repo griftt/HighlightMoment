@@ -10,14 +10,22 @@ import SwiftUI
 struct SessionListView: View {
     @ObservedObject var viewModel: ResultsViewModel
     let onOpen: (String) -> Void
+    let onReanalyzeGoals: (SessionReanalysisRequest) -> Void
     @State private var renamingSession: String?
     @State private var renameDraft = ""
     @State private var regroupingSession: SessionAggregate?
+    @State private var reanalyzingSource: SessionAnalysisSource?
+    @State private var missingSourceAlertMessage: String?
     @State private var showAllSessions = false
 
-    init(viewModel: ResultsViewModel, onOpen: @escaping (String) -> Void) {
+    init(
+        viewModel: ResultsViewModel,
+        onOpen: @escaping (String) -> Void,
+        onReanalyzeGoals: @escaping (SessionReanalysisRequest) -> Void = { _ in }
+    ) {
         self.viewModel = viewModel
         self.onOpen = onOpen
+        self.onReanalyzeGoals = onReanalyzeGoals
     }
 
     private var hero: SessionAggregate? {
@@ -60,7 +68,8 @@ struct SessionListView: View {
                         session: hero,
                         onOpen: { onOpen(hero.name) },
                         onRename: { name in renamingSession = name; renameDraft = name },
-                        onRegroup: { handleRegroupRequest($0) }
+                        onRegroup: { handleRegroupRequest($0) },
+                        onReanalyzeGoals: { handleReanalyzeGoalsRequest($0) }
                     )
                 }
                 if !rest.isEmpty {
@@ -84,7 +93,8 @@ struct SessionListView: View {
                                 session: item,
                                 onOpen: { onOpen(item.name) },
                                 onRename: { name in renamingSession = name; renameDraft = name },
-                                onRegroup: { handleRegroupRequest($0) }
+                                onRegroup: { handleRegroupRequest($0) },
+                                onReanalyzeGoals: { handleReanalyzeGoalsRequest($0) }
                             )
                         }
                     }
@@ -121,6 +131,36 @@ struct SessionListView: View {
         } message: {
             Text("results_regroup_confirm_message".localized)
         }
+        .overlay {
+            if let source = reanalyzingSource {
+                ZStack {
+                    Color.black.opacity(0.58)
+                        .ignoresSafeArea()
+                        .onTapGesture { reanalyzingSource = nil }
+
+                    ReanalyzeGoalsSheet(
+                        source: source,
+                        onSelect: { mode in
+                            onReanalyzeGoals(SessionReanalysisRequest(source: source, mode: mode))
+                            reanalyzingSource = nil
+                        },
+                        onCancel: {
+                            reanalyzingSource = nil
+                        }
+                    )
+                    .transition(.scale(scale: 0.96).combined(with: .opacity))
+                }
+                .animation(.easeOut(duration: 0.16), value: reanalyzingSource != nil)
+            }
+        }
+        .alert("无法重新识别进球", isPresented: Binding(
+            get: { missingSourceAlertMessage != nil },
+            set: { if !$0 { missingSourceAlertMessage = nil } }
+        )) {
+            Button("确定", role: .cancel) { missingSourceAlertMessage = nil }
+        } message: {
+            Text(missingSourceAlertMessage ?? "")
+        }
     }
 
     private func handleRegroupRequest(_ session: SessionAggregate) {
@@ -129,6 +169,26 @@ struct SessionListView: View {
         } else {
             regroupingSession = session
         }
+    }
+
+    private func handleReanalyzeGoalsRequest(_ session: SessionAggregate) {
+        guard let source = ClipManager.shared.sessionAnalysisSource(for: session.name) else {
+            missingSourceAlertMessage = "未找到该场次的原视频记录，请在「AI 工作台」重新导入视频。"
+            return
+        }
+        let existingURLs = source.sourceVideoURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard !existingURLs.isEmpty else {
+            let paths = source.sourceVideoURLs.map(\.lastPathComponent).joined(separator: "、")
+            missingSourceAlertMessage = "原视频文件已移动或删除（\(paths)），请重新导入原视频。"
+            return
+        }
+        reanalyzingSource = SessionAnalysisSource(
+            sessionName: source.sessionName,
+            sourceVideoURLs: existingURLs,
+            savedRimBox: source.savedRimBox,
+            isManualRim: source.isManualRim,
+            rotate180: source.rotate180
+        )
     }
 }
 
@@ -209,6 +269,7 @@ struct SessionHeroCard: View {
     let onOpen: () -> Void
     let onRename: (String) -> Void
     let onRegroup: (SessionAggregate) -> Void
+    let onReanalyzeGoals: (SessionAggregate) -> Void
 
     private var isGroupingActive: Bool {
         switch session.groupingState {
@@ -254,6 +315,11 @@ struct SessionHeroCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 16))
         .onTapGesture(perform: onOpen)
         .contextMenu {
+            Button {
+                onReanalyzeGoals(session)
+            } label: {
+                Label("重新识别进球", systemImage: "arrow.clockwise.circle")
+            }
             Button {
                 onRegroup(session)
             } label: {
@@ -329,6 +395,25 @@ struct SessionHeroCard: View {
 
     private var heroActions: some View {
         HStack(spacing: 10) {
+            Button(action: { onReanalyzeGoals(session) }) {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("重新识别进球")
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .frame(height: 42)
+                .background(Color.black.opacity(0.48))
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                )
+            }
+            .buttonStyle(.desktopHover)
+
             Button(action: { onRename(session.name) }) {
                 Text("library_rename".localized)
                     .font(.system(size: 13, weight: .semibold))
@@ -384,6 +469,7 @@ struct SessionPosterCard: View {
     let onOpen: () -> Void
     let onRename: (String) -> Void
     let onRegroup: (SessionAggregate) -> Void
+    let onReanalyzeGoals: (SessionAggregate) -> Void
 
     private var isGroupingActive: Bool {
         switch session.groupingState {
@@ -480,6 +566,11 @@ struct SessionPosterCard: View {
         .buttonStyle(.desktopHover)
         .contextMenu {
             Button {
+                onReanalyzeGoals(session)
+            } label: {
+                Label("重新识别进球", systemImage: "arrow.clockwise.circle")
+            }
+            Button {
                 onRegroup(session)
             } label: {
                 Label("results_regroup_shooters".localized, systemImage: "sparkles")
@@ -510,5 +601,171 @@ struct SessionPosterCard: View {
         if clip.duration == 0 {
             ClipManager.shared.requestDuration(for: clip)
         }
+    }
+}
+
+private struct ReanalyzeGoalsSheet: View {
+    let source: SessionAnalysisSource
+    let onSelect: (SessionReanalysisMode) -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.brandOrange.opacity(0.16))
+                        .frame(width: 38, height: 38)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(Color.brandOrange.opacity(0.35), lineWidth: 1)
+                        )
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Color.brandOrange)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("重新识别进球")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text(source.sessionName)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Button(action: onCancel) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.65))
+                        .frame(width: 28, height: 28)
+                        .background(Color.white.opacity(0.06))
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.desktopHover)
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.brandOrange)
+                Text(source.isManualRim && source.savedRimBox != nil
+                     ? "已检测到手动标记的篮筐位置，重跑会自动清理旧片段与旧分组。"
+                     : "重跑会自动清理该场次已有的旧切片与旧分组，避免重复片段。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.white.opacity(0.76))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.brandOrange.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color.brandOrange.opacity(0.22), lineWidth: 1)
+            )
+
+            VStack(spacing: 10) {
+                if source.savedRimBox != nil {
+                    optionCard(
+                        icon: "scope",
+                        title: source.isManualRim ? "沿用已标记篮筐直接重跑" : "沿用已记录篮筐直接重跑",
+                        subtitle: "保留当前篮筐坐标，跳过标框立即重新检测",
+                        accent: true
+                    ) {
+                        onSelect(.reuseSavedRim)
+                    }
+                }
+
+                optionCard(
+                    icon: "viewfinder",
+                    title: source.isManualRim ? "重新手动标记篮筐" : "改为手动标记篮筐",
+                    subtitle: "打开篮筐标框页，重新圈选更精准的篮筐位置",
+                    accent: source.savedRimBox == nil
+                ) {
+                    onSelect(.reselectManualRim)
+                }
+
+                if !source.isManualRim {
+                    optionCard(
+                        icon: "sparkles",
+                        title: "自动锁筐重跑",
+                        subtitle: "放弃旧篮筐坐标，由模型重新自动识别篮筐",
+                        accent: false
+                    ) {
+                        onSelect(.autoRim)
+                    }
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button("cancel".localized, action: onCancel)
+                    .buttonStyle(.desktopHover)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.72))
+                    .padding(.horizontal, 16)
+                    .frame(height: 34)
+                    .background(Color.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .padding(22)
+        .frame(width: 440)
+        .background(Color(red: 0.08, green: 0.09, blue: 0.12))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.55), radius: 32, y: 12)
+    }
+
+    private func optionCard(
+        icon: String,
+        title: String,
+        subtitle: String,
+        accent: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(accent ? Color.brandOrange : Color.white.opacity(0.8))
+                    .frame(width: 34, height: 34)
+                    .background(accent ? Color.brandOrange.opacity(0.16) : Color.white.opacity(0.06))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text(subtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.white.opacity(0.56))
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(accent ? Color.brandOrange : Color.white.opacity(0.35))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(accent ? Color.brandOrange.opacity(0.10) : Color.white.opacity(0.04))
+            .clipShape(RoundedRectangle(cornerRadius: 11))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11)
+                    .stroke(accent ? Color.brandOrange.opacity(0.45) : Color.white.opacity(0.08), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(.desktopHover)
     }
 }

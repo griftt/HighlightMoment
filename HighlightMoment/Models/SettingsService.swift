@@ -19,6 +19,10 @@ class SettingsService: ObservableObject {
     @AppStorage("confBall") var confBall: Double = 0.15
     /// 两次进球判定的最短间隔；连续快攻/集锦可调低，避免漏球
     @AppStorage("detection.goalCooldownSeconds") var goalCooldown: Double = 2.5
+    /// 阶段 2 未拿到穿网实锤时是否仍生成「待确认」片段（默认关闭，仅保留确认进球）
+    @AppStorage("detection.emitAmbiguousGoals") var emitAmbiguousGoals: Bool = false
+    /// 进球后 0.3–0.9s 复核篮网正下方的像素残余运动，过滤球从篮下横穿但没碰网的误检
+    @AppStorage("detection.netMotionVerification") var netMotionVerification: Bool = true
     @AppStorage("debugMode") var debugMode: Bool = false
     
     // MARK: - Clipping Settings
@@ -39,6 +43,8 @@ class SettingsService: ObservableObject {
     // MARK: - 进球人识别与分组引擎配置
     /// "builtIn" | "gemini" | "openai_compatible"
     @AppStorage("ai.shooter.engine") var shooterEngine: String = "builtIn"
+    /// 本地内置算法方案："standard" | "mask_debackground" | "clip_mask_tracking" | "team_uniform" | "full_game_tracking"
+    @AppStorage("ai.shooter.localStrategy") var localShooterStrategy: String = LocalShooterStrategy.maskDebackground.rawValue
     @AppStorage("ai.gemini.enabled") var geminiEnabled: Bool = false
     @AppStorage("ai.gemini.apiKey") var geminiAPIKey: String = ""
     @AppStorage("ai.gemini.model") var geminiModel: String = "gemini-flash-latest"
@@ -55,11 +61,29 @@ class SettingsService: ObservableObject {
         if geminiEnabled && shooterEngine == "builtIn" {
             shooterEngine = "gemini"
         }
+        // 已下线策略的历史配置一次性迁移，避免设置页选择器出现空白项
+        if localShooterStrategy == LocalShooterStrategy.fullGameTracking.rawValue
+            || localShooterStrategy == LocalShooterStrategy.standard.rawValue {
+            localShooterStrategy = LocalShooterStrategy.maskDebackground.rawValue
+        }
         if openAIModel == "deepseek-vl2" {
             openAIModel = "gpt-4o-mini"
         }
         if openAIBaseURL == "https://api.deepseek.com" {
             openAIBaseURL = "https://api.openai.com/v1"
+        }
+    }
+
+    /// 返回当前生效的本地端侧分组策略
+    /// 注：已下线「全场追踪」（三套数据集加权 F1 垫底、耗时 3~5 倍）与「标准模式」（仅次于全场追踪的最弱策略，
+    /// 异人合并与串号明显），历史配置一律回落为人体分割
+    var activeLocalShooterStrategy: LocalShooterStrategy {
+        let stored = LocalShooterStrategy(rawValue: localShooterStrategy) ?? .maskDebackground
+        switch stored {
+        case .fullGameTracking, .standard:
+            return .maskDebackground
+        default:
+            return stored
         }
     }
 
@@ -94,6 +118,7 @@ class SettingsService: ObservableObject {
         confRim = 0.15
         confBall = 0.15
         goalCooldown = 2.5
+        netMotionVerification = true
         debugMode = false
         clipLeadSeconds = 4.0
         clipTrailSeconds = 2.0

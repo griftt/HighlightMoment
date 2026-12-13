@@ -1,0 +1,140 @@
+{
+  "dataset": "1124场次 前30条",
+  "generatedAt": "2026-12-11T13:50:41.021049+00:00",
+  "groundTruth": "manual.json（7 位进球人 / 30 条）",
+  "models": "release app Resources (best / yolo11n-pose / osnet_x1_0_msmt17 / dinov2_vits14)",
+  "personStrategies": {
+    "clip_mask_tracking": {
+      "accuracy": 0.8,
+      "ari": 0.3512,
+      "elapsedSeconds": 83.3,
+      "f1": 0.4167,
+      "groupCount": 10,
+      "mergedGroups": 6,
+      "precision": 0.5882,
+      "recall": 0.3226,
+      "review": 21,
+      "splitPlayers": 4,
+      "unassigned": 3
+    },
+    "full_game_tracking": {
+      "accuracy": 0.4333,
+      "ari": 0.0892,
+      "elapsedSeconds": 484.6,
+      "f1": 0.2584,
+      "groupCount": 5,
+      "mergedGroups": 4,
+      "precision": 0.1983,
+      "recall": 0.371,
+      "review": 3,
+      "splitPlayers": 5,
+      "unassigned": 0
+    },
+    "mask_debackground": {
+      "accuracy": 0.8333,
+      "ari": 0.3743,
+      "elapsedSeconds": 64.2,
+      "f1": 0.4375,
+      "groupCount": 10,
+      "mergedGroups": 5,
+      "precision": 0.6176,
+      "recall": 0.3387,
+      "review": 21,
+      "splitPlayers": 4,
+      "unassigned": 3
+    },
+    "standard": {
+      "accuracy": 0.7,
+      "ari": 0.189,
+      "elapsedSeconds": 50.8,
+      "f1": 0.2708,
+      "groupCount": 9,
+      "mergedGroups": 6,
+      "precision": 0.3824,
+      "recall": 0.2097,
+      "review": 21,
+      "splitPlayers": 5,
+      "unassigned": 3
+    }
+  },
+  "teamMode": {
+    "crossTeamPlayers": [
+      "remy",
+      "wang"
+    ],
+    "elapsedSeconds": 69.1,
+    "groupCount": 2,
+    "playerTeams": {
+      "leo": {
+        "深色队": 2
+      },
+      "remy": {
+        "浅色队": 5,
+        "深色队": 3
+      },
+      "sb": {
+        "深色队": 5
+      },
+      "wang": {
+        "浅色队": 3,
+        "深色队": 1
+      },
+      "出画面": {
+        "深色队": 1
+      },
+      "大个": {
+        "深色队": 2
+      },
+      "我": {
+        "深色队": 5
+      }
+    },
+    "teams": {
+      "未分配": {
+        "clipCount": 3,
+        "clips": [
+          16,
+          20,
+          24
+        ]
+      },
+      "浅色队": {
+        "clipCount": 8,
+        "clips": [
+          9,
+          10,
+          11,
+          17,
+          19,
+          26,
+          27,
+          28
+        ]
+      },
+      "深色队": {
+        "clipCount": 19,
+        "clips": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          12,
+          13,
+          14,
+          15,
+          18,
+          21,
+          22,
+          23,
+          25,
+          29,
+          30
+        ]
+      }
+    }
+  }
+}

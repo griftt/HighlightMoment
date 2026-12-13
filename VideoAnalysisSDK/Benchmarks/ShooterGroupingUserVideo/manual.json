@@ -1,0 +1,155 @@
+{
+  "session": "用户视频",
+  "exportedAt": "2026-12-11T14:20:10.132Z",
+  "players": [
+    {
+      "id": "pmxj2kdoq_39",
+      "name": "蓝第二高短发黑裤"
+    },
+    {
+      "id": "pmxj2kxvz_61",
+      "name": "白三高黑鞋"
+    },
+    {
+      "id": "pmxj2l8w1_83",
+      "name": "蓝第一高"
+    },
+    {
+      "id": "pmxj2lml7_109",
+      "name": "白肥"
+    },
+    {
+      "id": "pmxj2m73a_128",
+      "name": "蓝4高"
+    },
+    {
+      "id": "pmxj2nxnd_193",
+      "name": "蓝二高画花裤"
+    },
+    {
+      "id": "pmxj2ouy0_202",
+      "name": "白4高"
+    }
+  ],
+  "assignments": [
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_1_24s.mp4",
+      "clipNumber": 1,
+      "fileName": "clip_1_24s.mp4",
+      "playerId": "pmxj2kdoq_39",
+      "playerName": "蓝第二高短发黑裤"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_2_32s.mp4",
+      "clipNumber": 2,
+      "fileName": "clip_2_32s.mp4",
+      "playerId": "pmxj2kxvz_61",
+      "playerName": "白三高黑鞋"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_3_58s.mp4",
+      "clipNumber": 3,
+      "fileName": "clip_3_58s.mp4",
+      "playerId": "pmxj2l8w1_83",
+      "playerName": "蓝第一高"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_4_69s.mp4",
+      "clipNumber": 4,
+      "fileName": "clip_4_69s.mp4",
+      "playerId": "pmxj2lml7_109",
+      "playerName": "白肥"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_5_82s.mp4",
+      "clipNumber": 5,
+      "fileName": "clip_5_82s.mp4",
+      "playerId": "pmxj2l8w1_83",
+      "playerName": "蓝第一高"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_6_92s.mp4",
+      "clipNumber": 6,
+      "fileName": "clip_6_92s.mp4",
+      "playerId": "pmxj2lml7_109",
+      "playerName": "白肥"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_7_111s.mp4",
+      "clipNumber": 7,
+      "fileName": "clip_7_111s.mp4",
+      "playerId": "pmxj2m73a_128",
+      "playerName": "蓝4高"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_8_137s.mp4",
+      "clipNumber": 8,
+      "fileName": "clip_8_137s.mp4",
+      "playerId": "pmxj2l8w1_83",
+      "playerName": "蓝第一高"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_9_195s.mp4",
+      "clipNumber": 9,
+      "fileName": "clip_9_195s.mp4",
+      "playerId": "pmxj2l8w1_83",
+      "playerName": "蓝第一高"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_10_210s.mp4",
+      "clipNumber": 10,
+      "fileName": "clip_10_210s.mp4",
+      "playerId": "pmxj2lml7_109",
+      "playerName": "白肥"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_11_252s.mp4",
+      "clipNumber": 11,
+      "fileName": "clip_11_252s.mp4",
+      "playerId": "pmxj2kdoq_39",
+      "playerName": "蓝第二高短发黑裤"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_12_262s.mp4",
+      "clipNumber": 12,
+      "fileName": "clip_12_262s.mp4",
+      "playerId": "pmxj2lml7_109",
+      "playerName": "白肥"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_13_277s.mp4",
+      "clipNumber": 13,
+      "fileName": "clip_13_277s.mp4",
+      "playerId": "pmxj2nxnd_193",
+      "playerName": "蓝二高画花裤"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_14_293s.mp4",
+      "clipNumber": 14,
+      "fileName": "clip_14_293s.mp4",
+      "playerId": "pmxj2l8w1_83",
+      "playerName": "蓝第一高"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_15_318s.mp4",
+      "clipNumber": 15,
+      "fileName": "clip_15_318s.mp4",
+      "playerId": "pmxj2lml7_109",
+      "playerName": "白肥"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_16_329s.mp4",
+      "clipNumber": 16,
+      "fileName": "clip_16_329s.mp4",
+      "playerId": "pmxj2lml7_109",
+      "playerName": "白肥"
+    },
+    {
+      "clipId": "DJI_20250906190429_0167_D/clip_17_356s.mp4",
+      "clipNumber": 17,
+      "fileName": "clip_17_356s.mp4",
+      "playerId": "pmxj2ouy0_202",
+      "playerName": "白4高"
+    }
+  ]
+}

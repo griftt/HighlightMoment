@@ -6,6 +6,7 @@
 //
 import Vision
 import SwiftUI
+import AVFoundation
 #if os(macOS)
 import AppKit
 #endif
@@ -32,6 +33,7 @@ struct ModernAutoEditorView: View {
     @State private var showCameraGuide = false
     @State private var showSplash = true
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @State private var pendingManualRimReanalysis: SessionAnalysisSource?
     @ObservedObject private var settings = SettingsService.shared
 
     /// 是否已经看过首次启动的拍摄指南（独立 key，避免被旧标记影响）
@@ -91,9 +93,12 @@ struct ModernAutoEditorView: View {
                                 }
                             )
                         } else if selectedTab == "results" {
-                            LibraryRootView { immersive in
-                                columnVisibility = immersive ? .detailOnly : .all
-                            }
+                            LibraryRootView(
+                                onImmersiveChange: { immersive in
+                                    columnVisibility = immersive ? .detailOnly : .all
+                                },
+                                onReanalyzeSession: handleReanalyzeSession
+                            )
                         } else {
                             SettingsView()
                         }
@@ -108,6 +113,44 @@ struct ModernAutoEditorView: View {
             }
             .navigationSplitViewStyle(.balanced)
             
+            if let reanalysis = pendingManualRimReanalysis,
+               let firstURL = reanalysis.sourceVideoURLs.first {
+                let dur = AVURLAsset(url: firstURL).duration.seconds
+                ImportWizardView(
+                    videoURLs: reanalysis.sourceVideoURLs,
+                    videoDuration: dur.isFinite ? dur : 0,
+                    initialManualRim: true,
+                    initialStep: .rim,
+                    initialRotate180: reanalysis.rotate180,
+                    initialSessionName: reanalysis.sessionName,
+                    onConfirm: { items in
+                        let sessionName = reanalysis.sessionName
+                        let boundItems = items.map { item in
+                            VideoTaskItem(
+                                url: item.url,
+                                startTime: item.startTime,
+                                endTime: item.endTime,
+                                rotate180: item.rotate180,
+                                duration: item.duration,
+                                sharedSessionName: sessionName,
+                                manualRimBox: item.manualRimBox
+                            )
+                        }
+                        pendingManualRimReanalysis = nil
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            selectedTab = "dashboard"
+                        }
+                        startSyncTimer()
+                        viewModel.startBatchAnalysis(items: boundItems)
+                    },
+                    onCancel: {
+                        pendingManualRimReanalysis = nil
+                    }
+                )
+                .zIndex(8)
+                .transition(.opacity)
+            }
+
             if showCameraGuide {
                 Color.black.opacity(0.55)
                     .ignoresSafeArea()
@@ -232,6 +275,36 @@ struct ModernAutoEditorView: View {
         settings.hasSeenOnboarding = true
         withAnimation(.easeInOut(duration: 0.2)) {
             showCameraGuide = false
+        }
+    }
+
+    private func handleReanalyzeSession(_ request: SessionReanalysisRequest) {
+        let source = request.source
+        switch request.mode {
+        case .reselectManualRim:
+            withAnimation(.easeInOut(duration: 0.2)) {
+                pendingManualRimReanalysis = source
+            }
+        case .reuseSavedRim, .autoRim:
+            let rimBox: CGRect? = (request.mode == .reuseSavedRim) ? source.savedRimBox : nil
+            let items: [VideoTaskItem] = source.sourceVideoURLs.enumerated().map { idx, url in
+                let dur = AVURLAsset(url: url).duration.seconds
+                return VideoTaskItem(
+                    url: url,
+                    startTime: nil,
+                    endTime: nil,
+                    rotate180: source.rotate180,
+                    duration: dur.isFinite ? dur : 0,
+                    sharedSessionName: source.sessionName,
+                    manualRimBox: idx == 0 ? rimBox : nil
+                )
+            }
+            guard !items.isEmpty else { return }
+            withAnimation(.easeInOut(duration: 0.2)) {
+                selectedTab = "dashboard"
+            }
+            startSyncTimer()
+            viewModel.startBatchAnalysis(items: items)
         }
     }
 }

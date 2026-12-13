@@ -106,6 +106,18 @@ public struct VideoAnalysisConfig {
     /// 导出切片起始序号偏移（多段连续分片归并同一场次时，避免文件名序号冲突）
     public var startingEventIndex: Int
 
+    /// 阶段 2 未确认穿网（如遮挡丢球、帧数不足）时是否仍产出「待确认（ambiguous）」片段；默认 false（只输出确认进球）
+    public var emitAmbiguousGoals: Bool
+
+    /// 是否在进球后 0.3–0.9s 复核篮网正下方区域的像素残余运动；默认关闭
+    public var netMotionVerification: Bool
+
+    /// 篮网残余运动阈值（帧差 >18 的像素占比）；0.012 对应约 30fps 采样下的校准值
+    public var netMotionThreshold: Double
+
+    /// 待确认（ambiguous）事件升级为确认进球的篮网运动阈值；低于它但高于 `netMotionThreshold` 的仍保留为待确认
+    public var netMotionConfirmThreshold: Double
+
     // MARK: - 标签配置
 
     /// 目标标签（篮筐、球门等）
@@ -150,7 +162,11 @@ public struct VideoAnalysisConfig {
         rotate180: Bool = false,
         initialCalibratedBox: CGRect? = nil,
         enableLockedRimROI: Bool = false,
-        startingEventIndex: Int = 0
+        startingEventIndex: Int = 0,
+        emitAmbiguousGoals: Bool = false,
+        netMotionVerification: Bool = false,
+        netMotionThreshold: Double = 0.012,
+        netMotionConfirmThreshold: Double = 0.02
     ) {
         self.inferenceConfig = inferenceConfig
         self.frameSkip = frameSkip
@@ -178,6 +194,10 @@ public struct VideoAnalysisConfig {
         self.initialCalibratedBox = initialCalibratedBox
         self.enableLockedRimROI = enableLockedRimROI
         self.startingEventIndex = startingEventIndex
+        self.emitAmbiguousGoals = emitAmbiguousGoals
+        self.netMotionVerification = netMotionVerification
+        self.netMotionThreshold = netMotionThreshold
+        self.netMotionConfirmThreshold = netMotionConfirmThreshold
     }
     
     // MARK: - 预设配置

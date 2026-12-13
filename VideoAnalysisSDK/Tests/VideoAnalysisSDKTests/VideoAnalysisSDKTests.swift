@@ -615,4 +615,95 @@ final class VideoAnalysisSDKTests: XCTestCase {
         XCTAssertFalse(allLabels.isEmpty, "应该检测到一些物体")
     }
 
+    func testComputeLockedRimROIDistantTightensROI() {
+        // 4K 16:9 超远景小篮筐（宽 2.54%，高 1.81%）
+        let distantRim = CGRect(x: 0.3136, y: 0.2626, width: 0.0254, height: 0.0181)
+        let roi = VideoAnalysisService.computeLockedRimROI(for: distantRim, orientedAspect: 16.0 / 9.0)
+        XCTAssertLessThan(roi.width, 0.36, "远景小篮筐应自动收紧 ROI 宽度")
+        XCTAssertGreaterThanOrEqual(roi.width, 0.28, "ROI 宽度不应低于安全下限 0.28")
+        XCTAssertLessThan(roi.height, 0.60, "远景小篮筐应保持近似 1:1 像素宽高比")
+        XCTAssertTrue(roi.contains(distantRim), "ROI 必须完整包住篮筐")
+        XCTAssertGreaterThanOrEqual(roi.minX, 0)
+        XCTAssertGreaterThanOrEqual(roi.minY, 0)
+        XCTAssertLessThanOrEqual(roi.maxX, 1.0001)
+        XCTAssertLessThanOrEqual(roi.maxY, 1.0001)
+    }
+
+    func testComputeLockedRimROIMediumKeepsDefaultSpan() {
+        // 常规中景篮筐（宽 6.5%，高 4.5%）应保持原有 0.70 × 0.86 下限，避免破坏中景召回
+        let mediumRim = CGRect(x: 0.45, y: 0.25, width: 0.065, height: 0.045)
+        let roi = VideoAnalysisService.computeLockedRimROI(for: mediumRim, orientedAspect: 16.0 / 9.0)
+        XCTAssertEqual(roi.width, 0.70, accuracy: 0.001)
+        XCTAssertEqual(roi.height, 0.86, accuracy: 0.001)
+        XCTAssertTrue(roi.contains(mediumRim))
+        XCTAssertFalse(
+            VideoAnalysisService.shouldApplyLockedRimROI(for: mediumRim, orientedAspect: 16.0 / 9.0, configEnabled: false),
+            "中景篮筐在默认配置下应保持关闭 ROI，避免影响既有表现"
+        )
+        XCTAssertTrue(
+            VideoAnalysisService.shouldApplyLockedRimROI(
+                for: CGRect(x: 0.3136, y: 0.2626, width: 0.0254, height: 0.0181),
+                orientedAspect: 16.0 / 9.0,
+                configEnabled: false
+            ),
+            "超远景小篮筐即使未显式开启 enableLockedRimROI 也应自动启用局部高分 ROI"
+        )
+    }
+
+    func testDJIBenchmarkWhenEnvProvided() throws {
+        guard let videoPath = ProcessInfo.processInfo.environment["DJI_BENCHMARK_VIDEO"],
+              let modelPath = ProcessInfo.processInfo.environment["DJI_BENCHMARK_MODEL"] else {
+            throw XCTSkip("未设置 DJI_BENCHMARK_VIDEO / DJI_BENCHMARK_MODEL，跳过本地基准测试")
+        }
+        let model = try MLModel(contentsOf: URL(fileURLWithPath: modelPath))
+        let rim = CGRect(x: 0.320, y: 0.262, width: 0.026, height: 0.018)
+        let env = ProcessInfo.processInfo.environment
+        let startT = env["DJI_START"].flatMap(Double.init)
+        let endT = env["DJI_END"].flatMap(Double.init)
+        let debugOn = env["DJI_DEBUG"] == "1"
+        let conf = env["DJI_CONF"].flatMap(Float.init) ?? 0.25
+        let useROI = env["DJI_ROI"] != "0"
+        let config = VideoAnalysisConfig(
+            inferenceConfig: InferenceConfig(confidenceThreshold: conf, nmsThreshold: 0.45, maxDetections: 100, enableMemoryOptimization: true, debugMode: debugOn),
+            frameSkip: 1,
+            startTime: startT,
+            endTime: endT,
+            debugMode: debugOn,
+            sensitivity: .highRecall,
+            periodicRecalibrationInterval: nil,
+            initialCalibratedBox: rim,
+            enableLockedRimROI: useROI
+        )
+        let service = VideoAnalysisSDK.createVideoAnalysisService(model: model, config: config)
+        let exp = expectation(description: "DJI benchmark")
+        var events: [(TimeInterval, GoalVerdict, GoalEvidence?)] = []
+        service.startAnalysis(
+            videoURL: URL(fileURLWithPath: videoPath),
+            callbacks: VideoAnalysisCallbacks(
+                onLog: { msg in
+                    if debugOn { print("LOG: \(msg)") }
+                },
+                onEvent: { ev in
+                    if case .eventDetected(let ts, _, let verdict, let evidence) = ev {
+                        events.append((ts, verdict, evidence))
+                        print(String(format: "🎯 GOAL t=%.1fs verdict=%@ outcome=%@ belowFrames=%d drop=%.3f",
+                                     ts, verdict.rawValue, evidence?.stage2Outcome.rawValue ?? "nil",
+                                     evidence?.belowZoneFrames ?? -1, evidence?.dropDistance ?? 0))
+                    }
+                },
+                onCompletion: { res in
+                    let madeCount = events.filter { $0.1 == .made }.count
+                    let ambCount = events.filter { $0.1 == .ambiguous }.count
+                    print("📊 BENCHMARK DONE: total=\(events.count) (made=\(madeCount), ambiguous=\(ambCount)) fps=\(String(format: "%.1f", res.averageFPS))")
+                    exp.fulfill()
+                },
+                onError: { err in
+                    XCTFail("Benchmark error: \(err)")
+                    exp.fulfill()
+                }
+            )
+        )
+        wait(for: [exp], timeout: 300)
+    }
+
 }

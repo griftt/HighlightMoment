@@ -309,7 +309,9 @@ final class ResultsViewModel: ObservableObject {
         }
 
         let actionModelURL = resolveBundledModelURL(name: "shooting_action")
+        let dinoModelURL = resolveBundledModelURL(name: "dinov2_vits14")
         let geminiConfig = SettingsService.shared.makeGeminiShooterConfig()
+        let localStrategy = SettingsService.shared.activeLocalShooterStrategy
 
         isGroupingPlayers = true
         groupingTargetSession = session
@@ -323,7 +325,11 @@ final class ResultsViewModel: ObservableObject {
             ClipGroupingInput(
                 clipId: clip.videoURL.path,
                 videoURL: clip.videoURL,
-                goalTimestampInClip: clip.leadTime
+                goalTimestampInClip: clip.leadTime,
+                sourceVideoURL: clip.sourceVideoURL,
+                sourceGoalTimestamp: clip.goalTimestamp,
+                rotate180: clip.rotate180,
+                rimAnchor: clip.rimBox.map { CGPoint(x: $0.midX, y: $0.midY) }
             )
         }
 
@@ -336,11 +342,13 @@ final class ResultsViewModel: ObservableObject {
                     poseModelURL: poseURL,
                     reidModelURL: reidURL,
                     actionModelURL: actionModelURL,
+                    dinoModelURL: dinoModelURL,
                     config: ShooterGroupingConfig(
                         similarityThreshold: 0.78,
                         frameStride: 2,
                         overlapReviewThreshold: 0.15,
-                        geminiConfig: geminiConfig
+                        geminiConfig: geminiConfig,
+                        localStrategy: localStrategy
                     )
                 )
                 let result = await service.groupClips(inputs) { done, total in
