@@ -101,6 +101,33 @@ struct SettingsView: View {
                         Divider()
                             .background(Color.white.opacity(0.08))
 
+                        // 球跟踪器：影响轨迹连续性与穿框判定的稳定性
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 12) {
+                                Text(localization.t("settings_ball_tracker"))
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.85))
+
+                                Spacer()
+
+                                Picker("", selection: $settings.ballTracker) {
+                                    Text(localization.t("settings_ball_tracker_legacy")).tag("legacy")
+                                    Text("ByteTrack").tag("byteTrack")
+                                    Text("OC-SORT").tag("ocSort")
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .frame(maxWidth: 300)
+                            }
+
+                            Text(localization.t("settings_ball_tracker_desc"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+
+                        Divider()
+                            .background(Color.white.opacity(0.08))
+
                         // 进球判定冷却：连续进球间隔短时调低，避免后一球被吞
                         VStack(alignment: .leading, spacing: 5) {
                             sliderRow(

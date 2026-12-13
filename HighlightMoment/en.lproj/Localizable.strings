@@ -87,6 +87,9 @@
 "settings_mode_strict_desc" = "Only keep clean net passes; minimize false positives";
 "settings_mode_balanced_desc" = "Recommended balance of precision and recall";
 "settings_mode_loose_desc" = "Prefer keeping borderline or occluded shots so no highlight is missed";
+"settings_ball_tracker" = "Ball Tracker";
+"settings_ball_tracker_legacy" = "Local";
+"settings_ball_tracker_desc" = "ByteTrack recovers low-score detections; OC-SORT handles occlusion and speed changes better. Applies to new analyses.";
 "settings_conf_rim" = "Rim Confidence";
 "settings_conf_ball" = "Ball Confidence";
 "settings_conf_hint" = "Lower values detect more candidates; higher values reduce false positives";

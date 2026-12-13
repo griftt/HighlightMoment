@@ -190,6 +190,7 @@ class ProcessingViewModel: ObservableObject {
         taskConfig.maxConcurrentExports = settings.clipMaxConcurrent
         taskConfig.exportTimeout = settings.clipExportTimeout
         let sensitivity = DetectionSensitivity(rawValue: settings.detectionSensitivity) ?? .highRecall
+        let ballTrackerRaw = settings.ballTracker
         let groupBySession = settings.clipGroupBySession
         let includeTimestamp = settings.clipFilenameIncludeTimestamp
         let frozenConfig = taskConfig
@@ -200,6 +201,7 @@ class ProcessingViewModel: ObservableObject {
                 let sdkConfig = self.convertToSDKConfig(
                     frozenConfig,
                     sensitivity: sensitivity,
+                    ballTracker: ballTrackerRaw,
                     rotate180: item.rotate180,
                     initialCalibratedBox: effectiveRimBox,
                     isManualRim: manualRimBox != nil,
@@ -339,6 +341,7 @@ class ProcessingViewModel: ObservableObject {
     private func convertToSDKConfig(
         _ config: DetectorConfig,
         sensitivity: DetectionSensitivity,
+        ballTracker: String,
         rotate180: Bool,
         initialCalibratedBox: CGRect? = nil,
         isManualRim: Bool = false,
@@ -362,6 +365,7 @@ class ProcessingViewModel: ObservableObject {
             debugMode: config.debugMode,
             maxLogCount: config.maxLogCount,
             sensitivity: sensitivity,
+            ballTracker: BallTrackerKind(rawValue: ballTracker) ?? .ocSort,
             // 手动标注时关闭周期性重校准，避免斜角下误检把框挪走
             periodicRecalibrationInterval: isManualRim ? nil : 60.0,
             rotate180: rotate180,

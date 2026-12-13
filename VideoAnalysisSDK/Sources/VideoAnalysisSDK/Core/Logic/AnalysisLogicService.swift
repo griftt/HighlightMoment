@@ -45,6 +45,7 @@ public class AnalysisLogicService {
     }
     
     private let config: VideoAnalysisConfig
+    private let ballTracker: any BallTracker
     
     // 校准状态
     private(set) var isCalibrated = false
@@ -78,9 +79,7 @@ public class AnalysisLogicService {
     private var netPlungeStreak: Int = 0
     private var netPlungeStartY: CGFloat = 0
     
-    // 目标球连续轨迹追踪
-    private var lastBallPosition: CGPoint?
-    private var lastBallTimestamp: TimeInterval = -10.0
+    // 目标球连续轨迹追踪改为由 BallTracker 统一维护
 
     // 待判定进球（阶段1已通过、等待阶段2确认或超时兜底）
     private struct PendingGoal {
@@ -98,7 +97,7 @@ public class AnalysisLogicService {
     }
 
     private var pendingGoal: PendingGoal?
-    private let ambiguousBallLossGrace: TimeInterval = 0.25
+    private let ambiguousBallLossGrace: TimeInterval = 1.35
     private let strongEvidenceFrames = 3
     private let reboundDy: CGFloat = -0.008
     private let lateralExitHalfWidthFactor: CGFloat = 0.9
@@ -122,6 +121,7 @@ public class AnalysisLogicService {
         objectLabels: Set<String> = ["ball", "basketball"]
     ) {
         self.config = config
+        self.ballTracker = BallTrackerFactory.make(config.ballTracker)
         self.targetLabels = targetLabels
         self.objectLabels = objectLabels
 
@@ -299,7 +299,7 @@ public class AnalysisLogicService {
             return nil
         }
 
-        let maxPassThroughWindow = min(config.eventWindow, 0.90)
+        let maxPassThroughWindow = min(config.eventWindow, 1.10)
 
         // 超时兜底：即使本帧没有球检测，也要结算已经进入 pending 的进球
         if let pending = pendingGoal,
@@ -322,24 +322,26 @@ public class AnalysisLogicService {
         
         // 仅获取篮球对象（篮筐已在开头校准锁定）
         let detectedBalls = objects.filter { objectLabels.contains($0.label.lowercased()) }
-        guard !detectedBalls.isEmpty else {
-            return nil
-        }
-        
-        // 多球抗干扰：选择离篮筐中心最近（且置信度合理）的目标球
+
+        // 由跟踪器完成多球关联与轨迹连续性判定；预测帧不作为进球证据
         let rimCenter = CGPoint(x: rim.midX, y: rim.midY)
-        guard let primaryBall = selectPrimaryBall(from: detectedBalls, near: rimCenter) else {
+        guard let trackState = ballTracker.update(
+            detections: detectedBalls,
+            timestamp: timestamp,
+            rimCenter: rimCenter
+        ), !trackState.isPredicted else {
             return nil
         }
-        
-        let center = CGPoint(x: primaryBall.boundingBox.centerX, y: primaryBall.boundingBox.centerY)
+
+        let center = CGPoint(x: trackState.box.midX, y: trackState.box.midY)
         let distToRim = hypot(center.x - rimCenter.x, center.y - rimCenter.y)
-        
-        // 计算与上一帧的位移（增加跳变距离保护，避免远端误检球突然切回篮筐时产生虚假 dy）
-        let dt = timestamp - lastBallTimestamp
-        let jumpDist = lastBallPosition.map { hypot(center.x - $0.x, center.y - $0.y) } ?? 1.0
-        let isContinuous = lastBallPosition != nil && dt > 0 && dt < 0.5 && jumpDist < 0.18
-        let dy: CGFloat = isContinuous ? (center.y - lastBallPosition!.y) : 0
+
+        // 同一轨迹上一次真实观测；跨短暂漏检时用它做线段穿框判定
+        let previousCenter = trackState.previousObservedCenter
+        let isContinuous = trackState.isContinuous && previousCenter != nil
+        let dy: CGFloat = isContinuous
+            ? (center.y - (previousCenter?.y ?? center.y))
+            : 0
         let currentU = abs(center.x - rim.midX) / max(rim.width, 1e-4)
         
         // 触发自适应逐帧采样：球靠近篮筐，或球正在画面上半部向上飞行（投篮出框前）
@@ -351,15 +353,21 @@ public class AnalysisLogicService {
             let minutes = Int(timestamp) / 60
             let seconds = Int(timestamp) % 60
             log("\n📊 [时间 \(minutes):\(String(format: "%02d", seconds)) | \(String(format: "%.2f", timestamp))s] 篮球×\(detectedBalls.count)")
-            log("   • \(primaryBall.label) (置信度: \(String(format: "%.2f", primaryBall.confidence))) at (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y))) dy=\(String(format: "%+.4f", dy)) u=\(String(format: "%.2f", currentU))")
+            log("   • ball (track #\(trackState.trackId), 置信度: \(String(format: "%.2f", trackState.confidence))) at (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y))) dy=\(String(format: "%+.4f", dy)) u=\(String(format: "%.2f", currentU))")
         }
         
         let params = SensitivityParams.from(config.sensitivity)
         
         // === 阶段 1：检测球进入篮筐口核心区，或轨迹线段穿过篮筐口平面 ===
         let enteredRimZone = rimEntryZone.contains(center)
+        // 球被网/篮筐短暂遮挡后再次出现时，仍允许用上一次真实观测做线段穿框判定
+        let observationGap = trackState.previousObservedTimestamp.map { timestamp - $0 } ?? .infinity
+        let gapCrossAllowed = !isContinuous
+            && previousCenter != nil
+            && observationGap > 0
+            && observationGap <= 1.2
         let crossedRimPlane: Bool
-        if isContinuous, let prev = lastBallPosition {
+        if (isContinuous || gapCrossAllowed), let prev = previousCenter {
             crossedRimPlane = segmentCrossesRimPlane(
                 from: prev,
                 to: center,
@@ -372,7 +380,7 @@ public class AnalysisLogicService {
         }
         
         // 允许软挑篮/补篮攀升至篮筐平面之上，仅拒绝在篮筐中线下方自下向上擦碰框底
-        let risingIntoUnderside = isContinuous && (lastBallPosition!.y > rim.midY) && (center.y > rim.midY) && (dy < -0.008)
+        let risingIntoUnderside = isContinuous && (previousCenter!.y > rim.midY) && (center.y > rim.midY) && (dy < -0.008)
         
         if (enteredRimZone || crossedRimPlane) && !risingIntoUnderside {
             if timestamp - lastRimEntryTime > maxPassThroughWindow || pendingGoal == nil {
@@ -402,7 +410,7 @@ public class AnalysisLogicService {
                 log("   🏀 [阶段1] 命中篮筐口核心区 (entered=\(enteredRimZone), crossed=\(crossedRimPlane), minU=\(String(format: "%.2f", minRimEntryNormalizedOffset)))")
             }
         } else if (enteredRimZone || crossedRimPlane) && risingIntoUnderside && config.debugMode {
-            log("   ⚠️ 忽略自篮筐下方上弹擦框: lastY=\(String(format: "%.3f", lastBallPosition!.y)) dy=\(String(format: "%+.4f", dy))")
+            log("   ⚠️ 忽略自篮筐下方上弹擦框: lastY=\(String(format: "%.3f", previousCenter!.y)) dy=\(String(format: "%+.4f", dy))")
         }
         
         let inNetZone = netExitZone.contains(center)
@@ -505,7 +513,7 @@ public class AnalysisLogicService {
         if params.enableNetOnlyFallback && !goalTriggered {
             if currentU <= 0.26 && center.y >= rim.maxY && center.y <= rim.maxY + rim.height * 2.8 && isContinuous && dy >= 0.006 {
                 if netPlungeStreak == 0 {
-                    netPlungeStartY = lastBallPosition!.y
+                    netPlungeStartY = previousCenter!.y
                     netPlungeStreak = 1
                 } else {
                     netPlungeStreak += 1
@@ -521,10 +529,8 @@ public class AnalysisLogicService {
             }
         }
         
-        // 更新目标球轨迹记录
-        lastBallPosition = center
-        lastBallTimestamp = timestamp
-        
+        // 轨迹状态由 BallTracker 维护，这里不再单独记录上一帧球心
+
         if goalTriggered {
             lastEventTime = timestamp
             let evidence = GoalEvidence(
@@ -607,17 +613,7 @@ public class AnalysisLogicService {
     }
     
     // MARK: - 几何与追踪辅助
-    
-    /// 选择最靠近篮筐（或上一帧轨迹位置）的目标球，避免场上多球干扰
-    private func selectPrimaryBall(from balls: [DetectedObject], near rimCenter: CGPoint) -> DetectedObject? {
-        guard balls.count > 1 else { return balls.first }
-        return balls.min { a, b in
-            let distA = hypot(a.boundingBox.centerX - rimCenter.x, a.boundingBox.centerY - rimCenter.y)
-            let distB = hypot(b.boundingBox.centerX - rimCenter.x, b.boundingBox.centerY - rimCenter.y)
-            return distA < distB
-        }
-    }
-    
+
     /// 判断连续两帧的球心线段是否自上而下穿过篮筐口水平线段
     private func segmentCrossesRimPlane(
         from p1: CGPoint,

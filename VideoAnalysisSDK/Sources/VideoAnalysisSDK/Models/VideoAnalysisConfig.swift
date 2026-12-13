@@ -80,7 +80,10 @@ public struct VideoAnalysisConfig {
     
     /// 进球判定灵敏度模式（strict / balanced / highRecall）
     public var sensitivity: DetectionSensitivity
-    
+
+    /// 进球检测阶段使用的篮球跟踪器（本地基线 / ByteTrack / OC-SORT）
+    public var ballTracker: BallTrackerKind
+
     /// 低频静默篮筐重校准间隔（秒），nil 表示关闭
     public var periodicRecalibrationInterval: TimeInterval?
     
@@ -142,6 +145,7 @@ public struct VideoAnalysisConfig {
         debugMode: Bool = false,
         maxLogCount: Int = 1000,
         sensitivity: DetectionSensitivity = .balanced,
+        ballTracker: BallTrackerKind = .ocSort,
         periodicRecalibrationInterval: TimeInterval? = 60.0,
         rotate180: Bool = false,
         initialCalibratedBox: CGRect? = nil,
@@ -168,6 +172,7 @@ public struct VideoAnalysisConfig {
         self.debugMode = debugMode
         self.maxLogCount = maxLogCount
         self.sensitivity = sensitivity
+        self.ballTracker = ballTracker
         self.periodicRecalibrationInterval = periodicRecalibrationInterval
         self.rotate180 = rotate180
         self.initialCalibratedBox = initialCalibratedBox

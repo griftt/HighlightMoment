@@ -17,6 +17,9 @@ let package = Package(
         .executable(
             name: "CompleteTest",
             targets: ["CompleteTest"]),
+        .executable(
+            name: "BallTrackerBench",
+            targets: ["BallTrackerBench"]),
     ],
     targets: [
         .target(
@@ -27,6 +30,12 @@ let package = Package(
             dependencies: ["VideoAnalysisSDK"],
             path: "Examples",
             sources: ["RunCompleteTest.swift"]),
+        .executableTarget(
+            name: "BallTrackerBench",
+            dependencies: ["VideoAnalysisSDK"],
+            path: "Bench",
+            exclude: ["compare_labels.py", "compare_events.py", "compare_clip_labels.py"],
+            sources: ["BallTrackerBench.swift"]),
         .testTarget(
             name: "VideoAnalysisSDKTests",
             dependencies: ["VideoAnalysisSDK"]),
