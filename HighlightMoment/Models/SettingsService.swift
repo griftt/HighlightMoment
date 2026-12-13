@@ -14,7 +14,7 @@ class SettingsService: ObservableObject {
     // MARK: - Detection Settings
     @AppStorage("detection.sensitivity") var detectionSensitivity: String = "highRecall"
     /// 进球检测阶段的篮球跟踪器："legacy" | "byteTrack" | "ocSort"
-    @AppStorage("detection.ballTracker") var ballTracker: String = "ocSort"
+    @AppStorage("detection.ballTracker") var ballTracker: String = "legacy"
     @AppStorage("confRim") var confRim: Double = 0.15
     @AppStorage("confBall") var confBall: Double = 0.15
     /// 两次进球判定的最短间隔；连续快攻/集锦可调低，避免漏球
