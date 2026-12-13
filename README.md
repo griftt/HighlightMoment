@@ -136,7 +136,9 @@
 设置页（`⌘,`）里可调：
 
 - **判定模式**：严格 / 均衡 / 高召回（默认），影响漏检和误检的取舍
+- **球跟踪器**：本地基线 / ByteTrack / OC-SORT（默认）。影响球的轨迹连续性，进而影响穿框判定；OC-SORT 对遮挡、变速和多球更稳。切换后对新分析生效
 - **保留待确认进球片段**：开启后，没拿到「穿网实锤」的片段也切出来，进入「待确认」等待人工筛选（默认关闭）
+- **篮网像素复核（减少误检）**：进球确认后再观察篮筐正下方约 0.9 秒，真穿网会留下篮网摆动，球从篮下横穿则没有。默认关闭；开启后片段会晚约 0.9 秒生成。机位过远或篮网与背景颜色接近时建议保持关闭
 - **进球冷却时间**：两次进球判定的最短间隔，快攻/连续补篮可适当调低
 - **前导 / 尾随时间**：每个片段进球前、后各留几秒
 - **置信度阈值**：篮筐、篮球检测的置信度
@@ -155,6 +157,17 @@
 | 19 分钟 | 258.8 秒 | **4.4× 实时** | 86–134 FPS |
 
 按这个比例，**1 小时整场约 15 分钟**跑完（M 系列芯片，1280×720 推理）。
+
+2026-12-13 全片回归（mix 模型 + OC-SORT 球跟踪器，离线回归工具）：
+
+| 素材 | 分辨率 | 处理帧数 | 耗时 | 帧率 |
+|---|---|---|---|---|
+| 0207 全场（74 分钟） | 1080p | 87,339 | 793 秒 | 110 FPS |
+| 1208_2 子机位（26 分钟） | 1080p | 39,418 | 268 秒 | 147 FPS |
+| mine.MP4 篮底 | 4K | 7,168 | 270 秒 | 26.6 FPS |
+| 0167 用户视频 | 4K | 9,405 | 183 秒 | 51.4 FPS |
+
+4K 素材主要受解码限制，帧率明显低于 1080p。
 
 ## 从源码运行
 
@@ -177,6 +190,23 @@ xcodebuild build -project HighlightMoment.xcodeproj -scheme HighlightMoment -des
 # 第二部分 · 训练
 
 App 默认自带的模型已经在常规机位上调好。如果你换了场地、机位差异大，或者想提高自己球场的准确率，可以在 `ball-yolo/` 里重训一个模型，再导出 CoreML 换进 App。
+
+## 当前内置模型（2026-12-13）
+
+App 自带的 `HighlightMoment/Resources/best.mlpackage` 是 2026-12-13 重新训练的 **mix** 模型：
+
+- 基础模型：YOLO26s，输入 640，FP16，`nms=True` 直接输出最终框（`[1,300,6]`，约 18 MB）
+- 类别：`0 basketball` / `1 rim` / `2 person`
+- 训练数据：430 张训练 / 76 张验证
+  - 1208 与用户视频 0167 两个新机位的人工标注帧 198 张（Label Studio 标注，导出后重映射类别顺序）
+  - 篮底历史帧 308 张（球 / 筐人工标注，person 用旧模型自动补框）
+  - 验证集按来源分块切分，避免相邻帧泄漏
+- 验证集 mAP50：新机位 26 张 **0.885**，篮底 50 张 **0.978**，混合 76 张 **0.952**
+- 真实录像回归：mine.MP4 人工确认的 13 个进球全部找回；0167 有记录片段的 8 个进球命中 **7/8**
+- 权重与模型存档：`models/yolo26s_3cls_mix_20261213.pt`（训练权重）+ `models/yolo26s_3cls_mix_20261213.mlpackage`（CoreML）
+- 回退旧模型：用 `models/yolo26s_3cls_legacy_20260305.mlpackage` 覆盖 `HighlightMoment/Resources/best.mlpackage` 后重新构建
+
+命名与提交规范见 [models/README.md](models/README.md)。
 
 ## 环境准备
 
@@ -233,10 +263,11 @@ python data_handler/datacut.py
 
 ### 2. 标注
 
-标注两类目标，类别编号固定：
+标注两类目标，类别编号固定；多人场景建议一并标注 person（内置模型就是 3 类）：
 
 - `0 = basketball`
 - `1 = rim`
+- `2 = person`（可选，带上后进球人分组更稳）
 
 推荐工具：
 
@@ -264,7 +295,7 @@ DATASET_DIR/
 
 ### 4. 训练
 
-用 `ball-yolo/best_train_yolo26s.py`。先改脚本顶部的数据集路径：
+用 `ball-yolo/best_train_yolo26s.py`（2 类）或 `ball-yolo/best_train_yolo26s_person.py`（3 类，带 person）。先改脚本顶部的数据集路径：
 
 ```python
 DATASET_DIR = "/path/to/your/dataset/"
@@ -278,7 +309,8 @@ MODEL_NAME = "yolo26s.pt"     # 官方 Small 预训练权重，首次运行自�
 ```
 
 ```bash
-python best_train_yolo26s.py
+python best_train_yolo26s.py          # 2 类
+# python best_train_yolo26s_person.py # 3 类（basketball / rim / person）
 ```
 
 脚本会自动生成数据集 yaml、加载模型、训练 50 轮、用 Apple MPS 加速，并输出每轮 mAP50。
@@ -331,13 +363,21 @@ python exportml.py
 
 ### 6. 换进 App
 
-把导出的 `best.mlpackage` 覆盖到 App 的资源目录：
+先把训练权重和导出的 CoreML 模型按规范命名，成对放进 `models/`：
 
-```
-HighlightMoment/Resources/best.mlpackage
+```text
+models/yolo26s_<类别数>cls_<训练批次>_<日期>.pt
+models/yolo26s_<类别数>cls_<训练批次>_<日期>.mlpackage
 ```
 
-App 通过 `modelName: "best"` 从 Bundle 加载模型（见 `ProcessingViewModel.swift`），文件名保持 `best.mlpackage` 即可生效。重新构建运行，用同一段录像对比新旧模型效果。
+再同步到 App 资源目录（`ditto` 整体替换，避免残留旧文件）：
+
+```bash
+rm -rf HighlightMoment/Resources/best.mlpackage
+ditto models/yolo26s_3cls_mix_20261213.mlpackage HighlightMoment/Resources/best.mlpackage
+```
+
+App 通过 `modelName: "best"` 从 Bundle 加载模型（见 `ProcessingViewModel.swift`），文件名保持 `best.mlpackage` 即可生效。重新构建运行，用同一段录像对比新旧模型效果。完整命名、校验值和回退方式见 [models/README.md](models/README.md)。
 
 ## 训练常见问题
 
@@ -363,6 +403,7 @@ App 通过 `modelName: "best"` 从 Bundle 加载模型（见 `ProcessingViewMode
 HighlightMoment/            SwiftUI macOS 应用（当前主力）
 VideoAnalysisSDK/           视频分析、切片与进球人分组（本地 Swift Package）
   Benchmarks/               三套人工标注回归基线（进球人分组策略对比）
+models/                     历史与当前检测模型的 .pt / .mlpackage 存档（命名规范见其 README）
 ball-yolo/                  YOLO 训练 / CoreML 导出 / 检测实验
 highlight_moment_flutter/   Flutter 跨平台端（实验分支，非当前主力）
 design-demos/promo/         宣传图素材与 HTML 源文件
@@ -386,7 +427,7 @@ docs/                       设计与配置文档
 
 ## 当前状态
 
-- ✅ macOS 应用可正常构建、运行（当前版本 `v0.5.0`）
+- ✅ macOS 应用可正常构建、运行（当前版本 `v0.5.2`）
 - ✅ 检测链路完整：自动锁筐 / 手动多帧标框 → 双阶段判定 → 无损切片 → 场次化精彩库 → 审核导出
 - ✅ 进球人识别与分组：人体分割 / 掩码追踪 / 队服三种本地策略，另支持 Gemini 与 OpenAI 兼容视觉接口；审核台可人工确认、合并、重新识别
 - ✅ GitHub Actions 自动构建 + SDK 与 App 单元测试
