@@ -11,9 +11,10 @@
 //      --tracker legacy|byteTrack|ocSort \
 //      --out /path/result.json \
 //      [--start 0] [--end 600] [--frame-skip 2] [--conf 0.15]
-//      [--rim x,y,w,h] [--debug]
+//      [--rim x,y,w,h] [--debug] [--net-motion]
 //
 //  --rim 传入手动锁定的归一化篮筐框（App 里手动标框的场次必须传，否则自动校准可能失败）。
+//  --net-motion 开启篮网像素复核（与 App 设置默认一致），会过滤篮下横穿误检并延迟约 0.9s 出事件。
 //
 
 import Foundation
@@ -162,7 +163,9 @@ let analysisConfig = VideoAnalysisConfig(
     sensitivity: .highRecall,
     ballTracker: trackerKind,
     periodicRecalibrationInterval: initialRimBox == nil ? 60.0 : nil,
-    initialCalibratedBox: initialRimBox
+    initialCalibratedBox: initialRimBox,
+    emitAmbiguousGoals: true,
+    netMotionVerification: args["net-motion"] != nil
 )
 
 let service = VideoAnalysisService(

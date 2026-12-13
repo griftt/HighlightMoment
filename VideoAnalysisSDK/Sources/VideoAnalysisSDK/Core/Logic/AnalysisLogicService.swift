@@ -390,7 +390,12 @@ public class AnalysisLogicService {
             && observationGap <= 1.2
         // 邻近区只在「筐口左右范围内、筐口下方」之外生效，避免把筐下运球当成候选
         let underRimOpening = center.x >= rimEntryZone.minX && center.x <= rimEntryZone.maxX
-        let inProximityZone = nearRimZone.contains(center) && (center.y <= rim.maxY || !underRimOpening)
+        // 已经在追踪一次进筐候选后，球在筐口下方继续下落时不再算「新的进筐」：
+        // 否则会把穿网窗口的起点推到篮网下方，真正的穿网帧反而因 sinceEntry≈0 被跳过。
+        let belowRimDescending = center.y > rim.maxY && dy > 0
+        let inProximityZone = nearRimZone.contains(center)
+            && (center.y <= rim.maxY || !underRimOpening)
+            && !(pendingGoal != nil && belowRimDescending)
         let crossedRimPlane: Bool
         if (isContinuous || gapCrossAllowed), let prev = previousCenter {
             crossedRimPlane = segmentCrossesRimPlane(
@@ -525,8 +530,11 @@ public class AnalysisLogicService {
             let notMovingUp = !isContinuous || dy >= -0.003
             // 阶段 1 路径必须有 pending（lastRimEntryPos 与 pendingGoal 同生同灭）；
             // 只看到 1 帧篮下时先不确认，等下一帧仍满足几何条件再落成进球。
+            // 例外：单帧内已经下落超过约 1 个筐高（斜角机位下球穿网后横向漂出篮网区，
+            // 只来得及看到 1 帧），这种下落深度足以排除「筐下横穿」误检。
             let netFrames = pendingGoal?.belowZoneFrames ?? 0
-            let hasEnoughNetFrames = netFrames >= minConfirmedBelowZoneFrames
+            let strongSingleFrameDrop = netDropY >= max(minRequiredDrop * 2, rim.height * 0.75)
+            let hasEnoughNetFrames = netFrames >= minConfirmedBelowZoneFrames || strongSingleFrameDrop
 
             if validDrop && validDrift && validDriftRatio && passedThroughCore && notMovingUp && hasEnoughNetFrames {
                 goalTriggered = true
