@@ -13,6 +13,20 @@ final class AnalysisLogicServiceVerdictTests: XCTestCase {
         )
     }
 
+    func testDistantBallPassingBesideNetIsNotConfirmed() {
+        let service = AnalysisLogicService(config: config())
+        // 远景球与篮筐重合时框宽正常（0.10），进入网区后检测框回落到真实投影（0.04）：
+        // 几何上从筐口落到网区，但投影尺寸骤降说明不同深度，不能判成穿网。
+        XCTAssertNil(service.processFrame(objects: [ball(x: 0.50, y: 0.125, width: 0.10)], timestamp: 0.00))
+        XCTAssertNil(service.processFrame(objects: [ball(x: 0.50, y: 0.17, width: 0.04)], timestamp: 0.08))
+        XCTAssertNil(service.processFrame(objects: [ball(x: 0.50, y: 0.20, width: 0.04)], timestamp: 0.12))
+        // 窗口到期后只落成待确认，不会判成 made。
+        guard case .eventDetected(_, _, let verdict, _)? = service.processFrame(objects: [], timestamp: 1.20) else {
+            return XCTFail("expected ambiguous event")
+        }
+        XCTAssertEqual(verdict, .ambiguous)
+    }
+
     func testDroppedWithoutEventWhenEmitAmbiguousDisabled() {
         let service = AnalysisLogicService(config: config(emitAmbiguousGoals: false))
         _ = service.processFrame(objects: [ball(x: 0.50, y: 0.125)], timestamp: 0.00)
@@ -23,11 +37,13 @@ final class AnalysisLogicServiceVerdictTests: XCTestCase {
         XCTAssertEqual(service.lastMissedEvidence?.stage2Outcome, .insufficientFrames)
     }
 
-    private func ball(x: CGFloat, y: CGFloat) -> DetectedObject {
+    private func ball(x: CGFloat, y: CGFloat, width: CGFloat = 0.10) -> DetectedObject {
+        // 球宽默认 0.10（篮筐宽 0.20 的一半），与真实「球径/筐径 ≈ 0.53」的比例一致，
+        // 避免穿网确认的投影尺寸校验把合成样本当成远景球。
         DetectedObject(
             label: "ball",
             confidence: 0.95,
-            boundingBox: BoundingBox(x: x - 0.01, y: y - 0.01, width: 0.02, height: 0.02)
+            boundingBox: BoundingBox(x: x - width / 2, y: y - width / 2, width: width, height: width)
         )
     }
 
@@ -188,8 +204,8 @@ final class AnalysisLogicServiceVerdictTests: XCTestCase {
             return XCTFail("expected window-expiry ambiguous event")
         }
         XCTAssertEqual(verdict, .ambiguous)
-        // 球一直可见但没穿网，事件时间落在最后一次筐口/篮网区观测时刻
-        XCTAssertEqual(timestamp, 1.08, accuracy: 1e-9)
+        // 球一直可见但没穿网，窗口在 1.10s 后由下一帧观测触发结算，事件时间取触发帧时刻
+        XCTAssertEqual(timestamp, 1.12, accuracy: 1e-9)
         XCTAssertEqual(evidence?.stage2Outcome, .insufficientFrames)
     }
 }
