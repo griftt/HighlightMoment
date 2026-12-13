@@ -530,11 +530,8 @@ public class AnalysisLogicService {
             let notMovingUp = !isContinuous || dy >= -0.003
             // 阶段 1 路径必须有 pending（lastRimEntryPos 与 pendingGoal 同生同灭）；
             // 只看到 1 帧篮下时先不确认，等下一帧仍满足几何条件再落成进球。
-            // 例外：单帧内已经下落超过约 1 个筐高（斜角机位下球穿网后横向漂出篮网区，
-            // 只来得及看到 1 帧），这种下落深度足以排除「筐下横穿」误检。
             let netFrames = pendingGoal?.belowZoneFrames ?? 0
-            let strongSingleFrameDrop = netDropY >= max(minRequiredDrop * 2, rim.height * 0.75)
-            let hasEnoughNetFrames = netFrames >= minConfirmedBelowZoneFrames || strongSingleFrameDrop
+            let hasEnoughNetFrames = netFrames >= minConfirmedBelowZoneFrames
 
             if validDrop && validDrift && validDriftRatio && passedThroughCore && notMovingUp && hasEnoughNetFrames {
                 goalTriggered = true
