@@ -58,6 +58,17 @@ class SettingsService: ObservableObject {
     @AppStorage("ai.openai.baseURL") var openAIBaseURL: String = "https://api.openai.com/v1"
     
     private init() {
+        // 一次性迁移：从 0.5.1/0.5.3 升级上来的本地 UserDefaults 可能残留 netMotionVerification = true，
+        // 导致 0.5.4+ 仍持续把待确认打铁升级成进球；仅迁移一次，后续用户手动开启仍保留。
+        let migrationKey = "detection.migratedNetMotionDefaultOff_v055"
+        if !UserDefaults.standard.bool(forKey: migrationKey) {
+            netMotionVerification = false
+            UserDefaults.standard.set(true, forKey: migrationKey)
+        }
+        // 已下线的「严格」判定档一次性迁移为「均衡」，避免设置页选择器出现空白项
+        if detectionSensitivity == "strict" {
+            detectionSensitivity = "balanced"
+        }
         // 兼容旧开关：如果之前开启了 geminiEnabled 且未写入 shooterEngine，则自动迁移到 gemini
         if geminiEnabled && shooterEngine == "builtIn" {
             shooterEngine = "gemini"

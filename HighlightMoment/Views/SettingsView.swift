@@ -84,83 +84,15 @@ struct SettingsView: View {
                                 Spacer()
                                 
                                 Picker("", selection: $settings.detectionSensitivity) {
-                                    Text(localization.t("settings_mode_strict")).tag("strict")
-                                    Text(localization.t("settings_mode_balanced")).tag("balanced")
-                                    Text(localization.t("settings_mode_loose")).tag("highRecall")
+                                    Text(localization.t("settings_mode_strict")).tag("balanced")
+                                    Text(localization.t("settings_mode_balanced")).tag("highRecall")
                                 }
                                 .pickerStyle(.segmented)
                                 .labelsHidden()
-                                .frame(maxWidth: 300)
+                                .frame(maxWidth: 220)
                             }
                             
                             Text(modeDescription)
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-
-                        Divider()
-                            .background(Color.white.opacity(0.08))
-
-                        // 球跟踪器：影响轨迹连续性与穿框判定的稳定性
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 12) {
-                                Text(localization.t("settings_ball_tracker"))
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(.white.opacity(0.85))
-
-                                Spacer()
-
-                                Picker("", selection: $settings.ballTracker) {
-                                    Text(localization.t("settings_ball_tracker_legacy")).tag("legacy")
-                                    Text("ByteTrack").tag("byteTrack")
-                                    Text("OC-SORT").tag("ocSort")
-                                }
-                                .pickerStyle(.segmented)
-                                .labelsHidden()
-                                .frame(maxWidth: 300)
-                            }
-
-                            Text(localization.t("settings_ball_tracker_desc"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-
-                        Divider()
-                            .background(Color.white.opacity(0.08))
-
-                        // 是否保留阶段 2 证据不足的「待确认」片段（默认关闭，只出确认进球）
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack(spacing: 12) {
-                                Text("保留待确认进球片段")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(.white.opacity(0.85))
-                                Spacer()
-                                Toggle("", isOn: $settings.emitAmbiguousGoals)
-                                    .toggleStyle(.switch)
-                                    .tint(.brandOrange)
-                                    .labelsHidden()
-                            }
-                            Text("默认关闭，只导出穿网确认的进球；开启后若球进筐后被遮挡丢球，也会生成待确认片段供人工筛选。")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-
-                        Divider()
-                            .background(Color.white.opacity(0.08))
-
-                        // 篮网正下方像素复核：用于把待确认事件升级为进球，不再过滤已确认进球
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack(spacing: 12) {
-                                Text("篮网像素复核（升级待确认进球）")
-                                    .font(.system(size: 13, weight: .medium))
-                                    .foregroundColor(.white.opacity(0.85))
-                                Spacer()
-                                Toggle("", isOn: $settings.netMotionVerification)
-                                    .toggleStyle(.switch)
-                                    .tint(.brandOrange)
-                                    .labelsHidden()
-                            }
-                            Text("进球确认后再观察篮筐正下方 0.9 秒：过筐丢球但篮网明显摆动的待确认项会自动升级为确认进球。默认关闭，每个进球晚约 0.9 秒生成片段；机位过远或篮网与背景颜色接近时建议保持关闭。开启后也不会丢弃已确认的进球。")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -375,6 +307,73 @@ struct SettingsView: View {
 
             if showAdvancedOptions {
                 VStack(alignment: .leading, spacing: 14) {
+                    Divider()
+                        .background(Color.white.opacity(0.08))
+
+                    // 球跟踪器：影响轨迹连续性与穿框判定的稳定性
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 12) {
+                            Text(localization.t("settings_ball_tracker"))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.white.opacity(0.85))
+
+                            Spacer()
+
+                            Picker("", selection: $settings.ballTracker) {
+                                Text(localization.t("settings_ball_tracker_legacy")).tag("legacy")
+                                Text("ByteTrack").tag("byteTrack")
+                                Text("OC-SORT").tag("ocSort")
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(maxWidth: 300)
+                        }
+
+                        ballTrackerDescription
+                            .font(.caption)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Divider()
+                        .background(Color.white.opacity(0.08))
+
+                    // 是否保留阶段 2 证据不足的「待确认」片段（默认关闭，只出确认进球）
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 12) {
+                            Text("保留待确认进球片段")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.white.opacity(0.85))
+                            Spacer()
+                            Toggle("", isOn: $settings.emitAmbiguousGoals)
+                                .toggleStyle(.switch)
+                                .tint(.brandOrange)
+                                .labelsHidden()
+                        }
+                        Text("默认关闭，只导出穿网确认的进球；开启后若球进筐后被遮挡丢球，也会生成待确认片段供人工筛选。")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Divider()
+                        .background(Color.white.opacity(0.08))
+
+                    // 篮网正下方像素复核：用于把待确认事件升级为进球，不再过滤已确认进球
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 12) {
+                            Text("篮网像素复核（升级待确认进球）")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.white.opacity(0.85))
+                            Spacer()
+                            Toggle("", isOn: $settings.netMotionVerification)
+                                .toggleStyle(.switch)
+                                .tint(.brandOrange)
+                                .labelsHidden()
+                        }
+                        Text("进球确认后再观察篮筐正下方 0.9 秒：过筐丢球但篮网明显摆动的待确认项会自动升级为确认进球。默认关闭，每个进球晚约 0.9 秒生成片段；机位过远或篮网与背景颜色接近时建议保持关闭。开启后也不会丢弃已确认的进球。")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+
                     Divider()
                         .background(Color.white.opacity(0.08))
 
@@ -797,10 +796,36 @@ struct SettingsView: View {
     
     private var modeDescription: String {
         switch settings.detectionSensitivity {
-        case "strict": return localization.t("settings_mode_strict_desc")
-        case "highRecall": return localization.t("settings_mode_loose_desc")
-        default: return localization.t("settings_mode_balanced_desc")
+        case "highRecall": return localization.t("settings_mode_balanced_desc")
+        default: return localization.t("settings_mode_strict_desc")
         }
+    }
+
+    private var ballTrackerDescription: Text {
+        let prefixKey: String
+        let keywordKey: String
+        let suffixKey: String
+        switch settings.ballTracker {
+        case "byteTrack":
+            prefixKey = "settings_ball_tracker_bytetrack_prefix"
+            keywordKey = "settings_ball_tracker_bytetrack_keyword"
+            suffixKey = "settings_ball_tracker_bytetrack_suffix"
+        case "ocSort":
+            prefixKey = "settings_ball_tracker_ocsort_prefix"
+            keywordKey = "settings_ball_tracker_ocsort_keyword"
+            suffixKey = "settings_ball_tracker_ocsort_suffix"
+        default:
+            prefixKey = "settings_ball_tracker_legacy_prefix"
+            keywordKey = "settings_ball_tracker_legacy_keyword"
+            suffixKey = "settings_ball_tracker_legacy_suffix"
+        }
+        return Text(localization.t(prefixKey))
+            .foregroundColor(.secondary)
+            + Text(localization.t(keywordKey))
+            .foregroundColor(.brandOrange)
+            .fontWeight(.medium)
+            + Text(localization.t(suffixKey))
+            .foregroundColor(.secondary)
     }
     
     @ViewBuilder

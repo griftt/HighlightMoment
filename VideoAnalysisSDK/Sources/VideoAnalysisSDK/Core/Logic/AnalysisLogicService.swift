@@ -102,6 +102,10 @@ public class AnalysisLogicService {
         var driftStreak: Int = 0
         var maxDrop: CGFloat = 0
         var maxDrift: CGFloat = 0
+        /// 筐口/筐面上方观测到的最大球宽（球与篮筐重合时检测框会被撑大）。
+        var maxRimBallWidthRatio: CGFloat = 0
+        /// 篮网区内观测到的最大球宽。
+        var maxNetBallWidthRatio: CGFloat = 0
     }
 
     private var pendingGoal: PendingGoal?
@@ -110,6 +114,11 @@ public class AnalysisLogicService {
     /// 阶段 1 路径确认进球前，球至少要在篮网下方区被连续观测到的帧数。
     /// 离线审核显示「进网第一帧就确认」的片段误检率高达 77%，因此推迟确认。
     private let minConfirmedBelowZoneFrames = 2
+    /// 穿网确认要求「篮网区内球宽」不小于「筐口球宽」的 50%。
+    /// 真穿网的球与篮筐同深度，进入篮网后检测框只是从与篮筐重合的膨胀尺寸回落，
+    /// 实测比值 0.54–1.04；远处球横穿篮筐旁侧时比值只有 0.38–0.44。
+    /// 篮筐贴在画面上边缘、球只在网下可见时没有筐口样本，此时跳过该校验。
+    private let minNetToRimBallWidthRatio: CGFloat = 0.5
     private let reboundDy: CGFloat = -0.008
     private let lateralExitHalfWidthFactor: CGFloat = 0.9
     private let driftExitHalfWidthFactor: CGFloat = 1.5
@@ -329,14 +338,6 @@ public class AnalysisLogicService {
             return finishPending(pending, outcome: .ballLost, now: timestamp)
         }
 
-        if let pending = pendingGoal,
-           timestamp - pending.entryTime > maxPassThroughWindow {
-            let outcome: GoalStage2Outcome = pending.belowZoneFrames < strongEvidenceFrames
-                ? .insufficientFrames
-                : .insufficientDrop
-            return finishPending(pending, outcome: outcome, now: timestamp)
-        }
-
         // 冷却期内只重置状态，不触发新事件
         if timestamp - lastEventTime < config.eventCooldown {
             return nil
@@ -352,10 +353,19 @@ public class AnalysisLogicService {
             timestamp: timestamp,
             rimCenter: rimCenter
         ), !trackState.isPredicted else {
+            // 没有有效观测时仍要按时间窗结算 pending（球在篮网下被遮挡也不会无限挂起）
+            if let pending = pendingGoal,
+               timestamp - pending.entryTime > maxPassThroughWindow {
+                let outcome: GoalStage2Outcome = pending.belowZoneFrames < strongEvidenceFrames
+                    ? .insufficientFrames
+                    : .insufficientDrop
+                return finishPending(pending, outcome: outcome, now: timestamp)
+            }
             return nil
         }
 
         let center = CGPoint(x: trackState.box.midX, y: trackState.box.midY)
+        let inNetZone = netExitZone.contains(center)
         let distToRim = hypot(center.x - rimCenter.x, center.y - rimCenter.y)
 
         // 同一轨迹上一次真实观测；跨短暂漏检时用它做线段穿框判定
@@ -375,7 +385,7 @@ public class AnalysisLogicService {
             let minutes = Int(timestamp) / 60
             let seconds = Int(timestamp) % 60
             log("\n📊 [时间 \(minutes):\(String(format: "%02d", seconds)) | \(String(format: "%.2f", timestamp))s] 篮球×\(detectedBalls.count)")
-            log("   • ball (track #\(trackState.trackId), 置信度: \(String(format: "%.2f", trackState.confidence))) at (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y))) dy=\(String(format: "%+.4f", dy)) u=\(String(format: "%.2f", currentU))")
+            log("   • ball (track #\(trackState.trackId), 置信度: \(String(format: "%.2f", trackState.confidence))) at (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y))) dy=\(String(format: "%+.4f", dy)) u=\(String(format: "%.2f", currentU)) bw=\(String(format: "%.2f", trackState.box.width / max(rim.width, 1e-4)))")
         }
         
         let params = SensitivityParams.from(config.sensitivity)
@@ -396,9 +406,12 @@ public class AnalysisLogicService {
         let inProximityZone = nearRimZone.contains(center)
             && (center.y <= rim.maxY || !underRimOpening)
             && !(pendingGoal != nil && belowRimDescending)
-        let crossedRimPlane: Bool
-        if (isContinuous || gapCrossAllowed), let prev = previousCenter {
-            crossedRimPlane = segmentCrossesRimPlane(
+        // 跨帧线段穿框：终点必须落在篮网区底边之内，避免球丢检后跳到篮下很远处（如地面/球员手里）误连线判穿框。
+        let rimCrossX: CGFloat?
+        if (isContinuous || gapCrossAllowed),
+           let prev = previousCenter,
+           center.y <= netExitZone.maxY {
+            rimCrossX = rimPlaneCrossingX(
                 from: prev,
                 to: center,
                 rimY: rim.midY,
@@ -406,29 +419,39 @@ public class AnalysisLogicService {
                 maxX: rimEntryZone.maxX
             )
         } else {
-            crossedRimPlane = false
+            rimCrossX = nil
         }
+        let crossedRimPlane = rimCrossX != nil
         
         // 允许软挑篮/补篮攀升至篮筐平面之上；只拒绝在筐口左右范围内自下向上擦碰框底
         let risingIntoUnderside = isContinuous && underRimOpening && (previousCenter!.y > rim.midY) && (center.y > rim.midY) && (dy < -0.008)
 
         if (enteredRimZone || crossedRimPlane || inProximityZone) && !risingIntoUnderside {
-            if timestamp - lastRimEntryTime > maxPassThroughWindow || pendingGoal == nil {
-                minRimEntryNormalizedOffset = currentU
+            let stage1U: CGFloat
+            if enteredRimZone {
+                stage1U = currentU
+            } else if let crossX = rimCrossX {
+                stage1U = abs(crossX - rim.midX) / max(rim.width, 1e-4)
+            } else {
+                stage1U = currentU
+            }
+            let isNewPending = timestamp - lastRimEntryTime > maxPassThroughWindow || pendingGoal == nil
+            if isNewPending {
+                minRimEntryNormalizedOffset = stage1U
                 highestRimEntryY = center.y
                 pendingGoal = PendingGoal(
                     entryTime: timestamp,
                     entryPosition: center,
                     highestY: center.y,
-                    minCoreU: currentU,
+                    minCoreU: stage1U,
                     lastBallTime: timestamp,
                     lastAboveRimTime: timestamp
                 )
             } else {
-                minRimEntryNormalizedOffset = min(minRimEntryNormalizedOffset, currentU)
+                minRimEntryNormalizedOffset = min(minRimEntryNormalizedOffset, stage1U)
                 highestRimEntryY = min(highestRimEntryY ?? center.y, center.y)
                 if var pending = pendingGoal {
-                    pending.minCoreU = min(pending.minCoreU, currentU)
+                    pending.minCoreU = min(pending.minCoreU, stage1U)
                     pending.highestY = min(pending.highestY, center.y)
                     pending.lastBallTime = timestamp
                     if center.y <= rim.maxY + rim.height * 0.5 {
@@ -437,8 +460,11 @@ public class AnalysisLogicService {
                     pendingGoal = pending
                 }
             }
-            lastRimEntryTime = timestamp
-            lastRimEntryPos = center
+            // 已存在 pending 且球已落到筐底下方较深位置（例如跨帧连线穿框）时，不覆盖筐口入筐时刻与位置
+            if isNewPending || center.y <= rim.maxY + rim.height * 0.5 {
+                lastRimEntryTime = timestamp
+                lastRimEntryPos = center
+            }
             denseSamplingUntil = max(denseSamplingUntil, timestamp + 1.2)
             if config.debugMode {
                 log("   🏀 [阶段1] 命中筐口候选 (entered=\(enteredRimZone), crossed=\(crossedRimPlane), near=\(inProximityZone), minU=\(String(format: "%.2f", minRimEntryNormalizedOffset)))")
@@ -446,8 +472,17 @@ public class AnalysisLogicService {
         } else if (enteredRimZone || crossedRimPlane || inProximityZone) && risingIntoUnderside && config.debugMode {
             log("   ⚠️ 忽略自篮筐下方上弹擦框: lastY=\(String(format: "%.3f", previousCenter!.y)) dy=\(String(format: "%+.4f", dy))")
         }
-        
-        let inNetZone = netExitZone.contains(center)
+
+        // 穿网窗口到期：球仍可见但已离开篮网区，结算为证据不足；
+        // 球正在篮网区内（含遮挡后重新出现）时先不结算，留给阶段 2 用这一帧做确认。
+        if let pending = pendingGoal,
+           !inNetZone,
+           timestamp - pending.entryTime > maxPassThroughWindow {
+            let outcome: GoalStage2Outcome = pending.belowZoneFrames < strongEvidenceFrames
+                ? .insufficientFrames
+                : .insufficientDrop
+            return finishPending(pending, outcome: outcome, now: timestamp)
+        }
 
         // 更新 pending 证据链，并在出现强反证时判定为未进（不生成片段）
         if var pending = pendingGoal {
@@ -456,8 +491,20 @@ public class AnalysisLogicService {
             if nearRimArea, center.y <= rim.maxY + rim.height * 0.5 {
                 pending.lastAboveRimTime = timestamp
             }
-            if inNetZone {
+            let movedUpFromPrevious = previousCenter.map {
+                observationGap > 0 && observationGap < 0.5 && (center.y - $0.y) < -0.003
+            } ?? false
+            let notMovingUpInNet = (!isContinuous || dy >= -0.003) && !movedUpFromPrevious
+            if inNetZone && notMovingUpInNet {
                 pending.belowZoneFrames += 1
+            }
+            let ballWidthRatio = trackState.box.width / max(rim.width, 1e-4)
+            if center.y <= rim.maxY {
+                // 筐口/筐面上方：检测框常与篮筐重合而偏大，作为球宽的深度基准
+                pending.maxRimBallWidthRatio = max(pending.maxRimBallWidthRatio, ballWidthRatio)
+            }
+            if inNetZone {
+                pending.maxNetBallWidthRatio = max(pending.maxNetBallWidthRatio, ballWidthRatio)
             }
 
             if isContinuous && dy < reboundDy && abs(center.x - rim.midX) <= rim.width * 1.5 {
@@ -521,7 +568,7 @@ public class AnalysisLogicService {
             let driftRatio = horizontalDrift / stepDropY
             let minRequiredDrop = max(rim.height * params.minDropFactor, params.minDropFloor)
             let maxAllowedDrift = rim.width * params.maxDriftFactor
-            let minCoreU = min(minRimEntryNormalizedOffset, currentU)
+            let minCoreU = minRimEntryNormalizedOffset
             
             let validDrop = netDropY >= minRequiredDrop
             let validDrift = horizontalDrift <= maxAllowedDrift
@@ -532,8 +579,16 @@ public class AnalysisLogicService {
             // 只看到 1 帧篮下时先不确认，等下一帧仍满足几何条件再落成进球。
             let netFrames = pendingGoal?.belowZoneFrames ?? 0
             let hasEnoughNetFrames = netFrames >= minConfirmedBelowZoneFrames
+            // 球在篮网区内的投影尺寸不能比筐口时明显缩小：镜头远处/近处的球擦着篮筐旁侧
+            // 穿过时，投影宽度会从「与篮筐重合的膨胀框」骤降，不能判为穿网。
+            let rimBallWidthRatio = pendingGoal?.maxRimBallWidthRatio ?? 0
+            let netBallWidthRatio = pendingGoal?.maxNetBallWidthRatio ?? 0
+            let hasRimScaleBall = rimBallWidthRatio <= 0
+                || netBallWidthRatio >= rimBallWidthRatio * minNetToRimBallWidthRatio
+            // 确认帧球心必须落在筐口半径内：偏出 0.5 倍筐宽时球是从筐沿外侧擦过。
+            let centeredInOpening = abs(center.x - rim.midX) <= rim.width * 0.5
 
-            if validDrop && validDrift && validDriftRatio && passedThroughCore && notMovingUp && hasEnoughNetFrames {
+            if validDrop && validDrift && validDriftRatio && passedThroughCore && notMovingUp && hasEnoughNetFrames && hasRimScaleBall && centeredInOpening {
                 goalTriggered = true
                 if config.debugMode {
                     log("   ✨ [阶段2] 穿网确认！Δt=\(String(format: "%.2f", sinceEntry))s, Δy=\(String(format: "%.3f", netDropY)), |Δx|=\(String(format: "%.3f", horizontalDrift)), ratio=\(String(format: "%.2f", driftRatio)), coreU=\(String(format: "%.2f", minCoreU))")
@@ -546,6 +601,8 @@ public class AnalysisLogicService {
                 if !passedThroughCore { reasons.append("coreU=\(String(format: "%.2f", minCoreU))>\(String(format: "%.2f", params.maxCoreU))") }
                 if !notMovingUp { reasons.append("movingUp(dy=\(String(format: "%+.4f", dy)))") }
                 if !hasEnoughNetFrames { reasons.append("篮下帧数=\(netFrames)<\(minConfirmedBelowZoneFrames)") }
+                if !hasRimScaleBall { reasons.append("球宽骤降(net=\(String(format: "%.2f", netBallWidthRatio))<rim=\(String(format: "%.2f", rimBallWidthRatio))*\(minNetToRimBallWidthRatio))") }
+                if !centeredInOpening { reasons.append("确认帧偏出筐口(u=\(String(format: "%.2f", currentU))>0.50)") }
                 log("   ⚠️ 过滤疑似打铁/弹框: \(reasons.joined(separator: ", "))")
             }
         } else if inNetZone && config.debugMode {
@@ -662,19 +719,20 @@ public class AnalysisLogicService {
     
     // MARK: - 几何与追踪辅助
 
-    /// 判断连续两帧的球心线段是否自上而下穿过篮筐口水平线段
-    private func segmentCrossesRimPlane(
+    /// 判断连续两帧的球心线段是否自上而下穿过篮筐口水平线段，穿过时返回交点 x 坐标
+    private func rimPlaneCrossingX(
         from p1: CGPoint,
         to p2: CGPoint,
         rimY: CGFloat,
         minX: CGFloat,
         maxX: CGFloat
-    ) -> Bool {
-        guard p1.y <= rimY && p2.y > rimY else { return false }
+    ) -> CGFloat? {
+        guard p1.y <= rimY && p2.y > rimY else { return nil }
         let dy = p2.y - p1.y
-        guard dy > 1e-5 else { return false }
+        guard dy > 1e-5 else { return nil }
         let ratio = (rimY - p1.y) / dy
         let crossX = p1.x + (p2.x - p1.x) * ratio
-        return crossX >= minX && crossX <= maxX
+        guard crossX >= minX && crossX <= maxX else { return nil }
+        return crossX
     }
 }

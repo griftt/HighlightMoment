@@ -46,8 +46,9 @@ struct DashboardContent: View {
                     onConfirm: { items in
                         showImportDialog = false
                         selectedVideoURLs = []
-                        viewModel.startBatchAnalysis(items: items)
-                        onStartProcessing()
+                        if viewModel.startBatchAnalysis(items: items) {
+                            onStartProcessing()
+                        }
                     },
                     onCancel: {
                         showImportDialog = false

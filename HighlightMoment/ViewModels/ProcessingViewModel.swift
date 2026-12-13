@@ -111,8 +111,10 @@ class ProcessingViewModel: ObservableObject {
         startBatchAnalysis(items: [item])
     }
     
-    func startBatchAnalysis(items: [VideoTaskItem]) {
-        guard !items.isEmpty else { return }
+    @discardableResult
+    func startBatchAnalysis(items: [VideoTaskItem]) -> Bool {
+        guard !isProcessing else { return false }
+        guard !items.isEmpty else { return false }
         
         self.taskQueue = items
         self.currentTaskIndex = 0
@@ -136,6 +138,7 @@ class ProcessingViewModel: ObservableObject {
         
         requestNotificationPermissionIfNeeded()
         runTask(at: 0)
+        return true
     }
     
     func clearSummary() {

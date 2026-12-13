@@ -293,13 +293,17 @@ struct ImportStepRimMarkView: View {
                     .fill(Color.white.opacity(0.001))
                     .frame(width: container.width, height: container.height)
 
+                let scale = max(zoomScale, 1)
+                let strokeWidth: CGFloat = 0.75 / scale
+                let dashPattern: [CGFloat] = [4.0 / scale, 3.0 / scale]
+
                 if let time = currentFrameTime,
                    let box = session.rimMarks.box(at: time),
                    pendingBox == nil {
                     let r = box.viewRect(in: imageFrame)
                     Rectangle()
-                        .fill(Color.neonGreen.opacity(0.12))
-                        .overlay(Rectangle().stroke(Color.neonGreen, lineWidth: 2))
+                        .fill(Color.neonGreen.opacity(0.08))
+                        .overlay(Rectangle().stroke(Color.neonGreen, lineWidth: strokeWidth))
                         .frame(width: r.width, height: r.height)
                         .offset(x: r.minX, y: r.minY)
                         .allowsHitTesting(false)
@@ -308,7 +312,13 @@ struct ImportStepRimMarkView: View {
                 if let start = dragStart, let current = dragCurrent {
                     let r = dragRect(start, current)
                     Rectangle()
-                        .stroke(Color.brandOrange, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .fill(Color.brandOrange.opacity(0.16))
+                        .overlay(
+                            Rectangle().stroke(
+                                Color.brandOrange,
+                                style: StrokeStyle(lineWidth: strokeWidth, dash: dashPattern)
+                            )
+                        )
                         .frame(width: r.width, height: r.height)
                         .offset(x: r.minX, y: r.minY)
                         .allowsHitTesting(false)
@@ -317,11 +327,11 @@ struct ImportStepRimMarkView: View {
                 if let pending = pendingBox, dragStart == nil {
                     let r = pending.viewRect(in: imageFrame)
                     Rectangle()
-                        .fill(Color.brandOrange.opacity(0.12))
+                        .fill(Color.brandOrange.opacity(0.24))
                         .overlay(
                             Rectangle().stroke(
                                 Color.brandOrange,
-                                style: StrokeStyle(lineWidth: 2, dash: [6, 4])
+                                style: StrokeStyle(lineWidth: strokeWidth, dash: dashPattern)
                             )
                         )
                         .frame(width: r.width, height: r.height)

@@ -14,6 +14,7 @@ import AppKit
 struct ModernAutoEditorView: View {
     @State private var selectedTab: String = "dashboard"
     @State private var isProcessing = false
+    @State private var showBusyAlert = false
     @State private var progress: Double = 0.0
     
     // 记录处理开始时间
@@ -137,11 +138,16 @@ struct ModernAutoEditorView: View {
                             )
                         }
                         pendingManualRimReanalysis = nil
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            selectedTab = "dashboard"
+                        guard !viewModel.isProcessing else {
+                            showBusyAlert = true
+                            return
                         }
-                        startSyncTimer()
-                        viewModel.startBatchAnalysis(items: boundItems)
+                        if viewModel.startBatchAnalysis(items: boundItems) {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                selectedTab = "dashboard"
+                            }
+                            startSyncTimer()
+                        }
                     },
                     onCancel: {
                         pendingManualRimReanalysis = nil
@@ -194,6 +200,16 @@ struct ModernAutoEditorView: View {
                     selectedTab = tab
                 }
             }
+        }
+        .alert("正在检测视频", isPresented: $showBusyAlert) {
+            Button("查看当前进度") {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    selectedTab = "dashboard"
+                }
+            }
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("当前有检测任务正在运行，请等待完成或先停止当前任务后再新建检测。")
         }
         .onChange(of: viewModel.isProcessing) { newValue in
             // 当处理状态变化时，同步到本地状态
@@ -279,6 +295,10 @@ struct ModernAutoEditorView: View {
     }
 
     private func handleReanalyzeSession(_ request: SessionReanalysisRequest) {
+        guard !viewModel.isProcessing else {
+            showBusyAlert = true
+            return
+        }
         let source = request.source
         switch request.mode {
         case .reselectManualRim:
@@ -300,11 +320,12 @@ struct ModernAutoEditorView: View {
                 )
             }
             guard !items.isEmpty else { return }
-            withAnimation(.easeInOut(duration: 0.2)) {
-                selectedTab = "dashboard"
+            if viewModel.startBatchAnalysis(items: items) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    selectedTab = "dashboard"
+                }
+                startSyncTimer()
             }
-            startSyncTimer()
-            viewModel.startBatchAnalysis(items: items)
         }
     }
 }
