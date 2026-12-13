@@ -476,6 +476,14 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             && ballDescends
 
         guard activity.mean >= config.netMotionThreshold || transientAccepted else {
+            // 阶段 2 已确认的进球不能因为「篮网看起来没动」被丢掉：
+            // 远景/顶机位下篮网 ROI 可能全程读不到运动（mine 实测 7 个事件运动 0.000，
+            // 其中 6 个是真进球），这里只用结论做证据补充，不做硬过滤。
+            if Self.isConfirmed(pending.event) {
+                notifyLog("⚠️ 篮网运动偏弱，保留已确认进球 \(stamp)（运动 \(String(format: "%.3f", activity.mean))，峰值 \(String(format: "%.3f", transientPeak ?? 0))）")
+                handleEvent(withNetMotionScore(pending.event, score: activity.mean), videoURL: videoURL)
+                return
+            }
             notifyLog("🚫 篮网像素复核未通过，丢弃 \(stamp) 的事件（运动 \(String(format: "%.3f", activity.mean))，峰值 \(String(format: "%.3f", transientPeak ?? 0))）")
             return
         }

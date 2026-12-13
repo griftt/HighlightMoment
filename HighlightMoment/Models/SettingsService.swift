@@ -21,8 +21,9 @@ class SettingsService: ObservableObject {
     @AppStorage("detection.goalCooldownSeconds") var goalCooldown: Double = 2.5
     /// 阶段 2 未拿到穿网实锤时是否仍生成「待确认」片段（默认关闭，仅保留确认进球）
     @AppStorage("detection.emitAmbiguousGoals") var emitAmbiguousGoals: Bool = false
-    /// 进球后 0.3–0.9s 复核篮网正下方的像素残余运动，过滤球从篮下横穿但没碰网的误检
-    @AppStorage("detection.netMotionVerification") var netMotionVerification: Bool = true
+    /// 进球后 0.3–0.9s 复核篮网正下方的像素残余运动，用于把待确认事件升级为进球；
+    /// 默认关闭：远景/顶机位下篮网读不到运动，实测会误杀真进球（mine 6 个）
+    @AppStorage("detection.netMotionVerification") var netMotionVerification: Bool = false
     @AppStorage("debugMode") var debugMode: Bool = false
     
     // MARK: - Clipping Settings
@@ -118,7 +119,7 @@ class SettingsService: ObservableObject {
         confRim = 0.15
         confBall = 0.15
         goalCooldown = 2.5
-        netMotionVerification = true
+        netMotionVerification = false
         debugMode = false
         clipLeadSeconds = 4.0
         clipTrailSeconds = 2.0

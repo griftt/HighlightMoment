@@ -148,10 +148,10 @@ struct SettingsView: View {
                         Divider()
                             .background(Color.white.opacity(0.08))
 
-                        // 篮网正下方像素复核：过滤球从篮下横穿但没碰网的误检
+                        // 篮网正下方像素复核：用于把待确认事件升级为进球，不再过滤已确认进球
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 12) {
-                                Text("篮网像素复核（减少误检）")
+                                Text("篮网像素复核（升级待确认进球）")
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundColor(.white.opacity(0.85))
                                 Spacer()
@@ -160,7 +160,7 @@ struct SettingsView: View {
                                     .tint(.brandOrange)
                                     .labelsHidden()
                             }
-                            Text("进球确认后再观察篮筐正下方 0.9 秒：真穿网会留下篮网摆动，球从篮下横穿则不会。默认开启，每个进球晚约 0.9 秒生成片段；过筐丢球而篮网明显摆动的待确认项会自动升级为确认进球。机位过远或篮网与背景颜色接近时可关闭。")
+                            Text("进球确认后再观察篮筐正下方 0.9 秒：过筐丢球但篮网明显摆动的待确认项会自动升级为确认进球。默认关闭，每个进球晚约 0.9 秒生成片段；机位过远或篮网与背景颜色接近时建议保持关闭。开启后也不会丢弃已确认的进球。")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
