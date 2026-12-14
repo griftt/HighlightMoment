@@ -53,6 +53,7 @@ struct ClipMetadataEntry: Codable, Equatable {
     var playerAssignmentSource: PlayerAssignmentSource = .auto
     var sessionNameOverride: String?
     var duration: TimeInterval?
+    var tags: [String] = []
 
     var rimBox: CGRect? {
         guard let x = rimX, let y = rimY, let w = rimW, let h = rimH, w > 0.005, h > 0.005 else {
@@ -79,7 +80,8 @@ struct ClipMetadataEntry: Codable, Equatable {
         evidence: GoalEvidence? = nil,
         playerAssignmentSource: PlayerAssignmentSource = .auto,
         sessionNameOverride: String? = nil,
-        duration: TimeInterval? = nil
+        duration: TimeInterval? = nil,
+        tags: [String] = []
     ) {
         self.sourceVideoPath = sourceVideoPath
         self.goalTimestamp = goalTimestamp
@@ -104,6 +106,7 @@ struct ClipMetadataEntry: Codable, Equatable {
         self.playerAssignmentSource = playerAssignmentSource
         self.sessionNameOverride = sessionNameOverride
         self.duration = duration
+        self.tags = tags
     }
 
     init(from decoder: Decoder) throws {
@@ -129,6 +132,7 @@ struct ClipMetadataEntry: Codable, Equatable {
         playerAssignmentSource = try c.decodeIfPresent(PlayerAssignmentSource.self, forKey: .playerAssignmentSource) ?? .auto
         sessionNameOverride = try c.decodeIfPresent(String.self, forKey: .sessionNameOverride)
         duration = try c.decodeIfPresent(TimeInterval.self, forKey: .duration)
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
     }
 }
 
@@ -158,6 +162,7 @@ struct HighlightClip: Identifiable, Equatable {
     let selectionStatusBeforeExclusion: ClipSelectionStatus?
     let evidence: GoalEvidence?
     let playerAssignmentSource: PlayerAssignmentSource
+    let tags: [String]
 
     var displayPlayerName: String? {
         if let custom = playerGroupName?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
@@ -194,6 +199,7 @@ struct HighlightClip: Identifiable, Equatable {
                lhs.selectionStatusBeforeExclusion == rhs.selectionStatusBeforeExclusion &&
                lhs.evidence == rhs.evidence &&
                lhs.playerAssignmentSource == rhs.playerAssignmentSource &&
+               lhs.tags == rhs.tags &&
                (lhs.thumbnail === rhs.thumbnail)
     }
 
@@ -221,7 +227,8 @@ struct HighlightClip: Identifiable, Equatable {
         selectionStatus: ClipSelectionStatus = .keep,
         selectionStatusBeforeExclusion: ClipSelectionStatus? = nil,
         evidence: GoalEvidence? = nil,
-        playerAssignmentSource: PlayerAssignmentSource = .auto
+        playerAssignmentSource: PlayerAssignmentSource = .auto,
+        tags: [String] = []
     ) {
         self.id = id
         self.title = title
@@ -247,6 +254,7 @@ struct HighlightClip: Identifiable, Equatable {
         self.selectionStatusBeforeExclusion = selectionStatusBeforeExclusion
         self.evidence = evidence
         self.playerAssignmentSource = playerAssignmentSource
+        self.tags = tags
     }
 
     func withThumbnail(_ newThumbnail: PlatformImage?) -> HighlightClip {
@@ -274,7 +282,8 @@ struct HighlightClip: Identifiable, Equatable {
             selectionStatus: selectionStatus,
             selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
             evidence: evidence,
-            playerAssignmentSource: playerAssignmentSource
+            playerAssignmentSource: playerAssignmentSource,
+            tags: tags
         )
     }
 
@@ -309,7 +318,8 @@ struct HighlightClip: Identifiable, Equatable {
             selectionStatus: selectionStatus,
             selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
             evidence: evidence,
-            playerAssignmentSource: source
+            playerAssignmentSource: source,
+            tags: tags
         )
     }
 
@@ -324,7 +334,8 @@ struct HighlightClip: Identifiable, Equatable {
             playerAvatarPath: playerAvatarPath, clipNumber: value, verdict: verdict,
             selectionStatus: selectionStatus,
             selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
-            evidence: evidence, playerAssignmentSource: playerAssignmentSource
+            evidence: evidence, playerAssignmentSource: playerAssignmentSource,
+            tags: tags
         )
     }
 
@@ -338,7 +349,8 @@ struct HighlightClip: Identifiable, Equatable {
             playerGroupName: playerGroupName, playerNeedsReview: playerNeedsReview,
             playerAvatarPath: playerAvatarPath, clipNumber: clipNumber, verdict: verdict,
             selectionStatus: value, selectionStatusBeforeExclusion: before,
-            evidence: evidence, playerAssignmentSource: playerAssignmentSource
+            evidence: evidence, playerAssignmentSource: playerAssignmentSource,
+            tags: tags
         )
     }
 
@@ -353,7 +365,8 @@ struct HighlightClip: Identifiable, Equatable {
             playerAvatarPath: playerAvatarPath, clipNumber: clipNumber, verdict: verdict,
             selectionStatus: selectionStatus,
             selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
-            evidence: evidence, playerAssignmentSource: playerAssignmentSource
+            evidence: evidence, playerAssignmentSource: playerAssignmentSource,
+            tags: tags
         )
     }
 
@@ -368,7 +381,24 @@ struct HighlightClip: Identifiable, Equatable {
             playerAvatarPath: playerAvatarPath, clipNumber: clipNumber, verdict: verdict,
             selectionStatus: selectionStatus,
             selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
-            evidence: evidence, playerAssignmentSource: playerAssignmentSource
+            evidence: evidence, playerAssignmentSource: playerAssignmentSource,
+            tags: tags
+        )
+    }
+
+    func withTags(_ value: [String]) -> HighlightClip {
+        HighlightClip(
+            id: id, title: title, videoURL: videoURL, thumbnail: thumbnail,
+            duration: duration, timestamp: timestamp, goalsCount: goalsCount,
+            sessionName: sessionName, sourceVideoURL: sourceVideoURL,
+            goalTimestamp: goalTimestamp, leadTime: leadTime, trailTime: trailTime,
+            rimBox: rimBox, rotate180: rotate180, playerGroupId: playerGroupId,
+            playerGroupName: playerGroupName, playerNeedsReview: playerNeedsReview,
+            playerAvatarPath: playerAvatarPath, clipNumber: clipNumber, verdict: verdict,
+            selectionStatus: selectionStatus,
+            selectionStatusBeforeExclusion: selectionStatusBeforeExclusion,
+            evidence: evidence, playerAssignmentSource: playerAssignmentSource,
+            tags: value
         )
     }
 }
@@ -1555,7 +1585,8 @@ class ClipManager: ObservableObject {
                     selectionStatus: meta?.selectionStatus ?? .keep,
                     selectionStatusBeforeExclusion: meta?.selectionStatusBeforeExclusion,
                     evidence: meta?.evidence,
-                    playerAssignmentSource: meta?.playerAssignmentSource ?? .auto
+                    playerAssignmentSource: meta?.playerAssignmentSource ?? .auto,
+                    tags: meta?.tags ?? []
                 ))
             }
 
@@ -2023,6 +2054,70 @@ class ClipManager: ObservableObject {
         }
         saveMetadataEntries(updates)
         if changed { clips = updated }
+    }
+
+    /// 为指定片段批量切换某个全局标签（全部已打则统一移除，否则统一添加）
+    @MainActor
+    func toggleTag(_ rawTag: String, for targetClips: [HighlightClip]) {
+        let tag = rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tag.isEmpty, !targetClips.isEmpty else { return }
+        let targetURLs = Set(targetClips.map(\.videoURL))
+        let matched = clips.filter { targetURLs.contains($0.videoURL) }
+        guard !matched.isEmpty else { return }
+        let shouldRemove = matched.allSatisfy { $0.tags.contains(tag) }
+        applyTagMutation(for: targetURLs) { currentTags in
+            var next = currentTags
+            if shouldRemove {
+                next.removeAll { $0 == tag }
+            } else if !next.contains(tag) {
+                next.append(tag)
+            }
+            return next
+        }
+    }
+
+    /// 为指定片段批量添加某个全局标签
+    @MainActor
+    func addTag(_ rawTag: String, for targetClips: [HighlightClip]) {
+        let tag = rawTag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tag.isEmpty, !targetClips.isEmpty else { return }
+        let targetURLs = Set(targetClips.map(\.videoURL))
+        applyTagMutation(for: targetURLs) { currentTags in
+            var next = currentTags
+            if !next.contains(tag) { next.append(tag) }
+            return next
+        }
+    }
+
+    @MainActor
+    private func applyTagMutation(for targetURLs: Set<URL>, transform: ([String]) -> [String]) {
+        var updated = clips
+        var changed = false
+        var updates: [(url: URL, entry: ClipMetadataEntry)] = []
+        for idx in updated.indices {
+            let current = updated[idx]
+            guard targetURLs.contains(current.videoURL) else { continue }
+            let nextTags = transform(current.tags)
+            guard nextTags != current.tags else { continue }
+            updated[idx] = current.withTags(nextTags)
+            var entry = getMetadataEntry(for: current.videoURL) ?? ClipMetadataEntry(
+                sourceVideoPath: current.sourceVideoURL?.path,
+                goalTimestamp: current.goalTimestamp,
+                leadTime: current.leadTime,
+                trailTime: current.trailTime,
+                rimBox: current.rimBox,
+                rotate180: current.rotate180
+            )
+            entry.tags = nextTags
+            updates.append((current.videoURL, entry))
+            changed = true
+        }
+        if !updates.isEmpty {
+            saveMetadataEntries(updates)
+        }
+        if changed {
+            clips = updated
+        }
     }
 
     /// 重新识别前清空指定场次的人工指派（手动球员组本身保留）

@@ -7,18 +7,26 @@
 
 import SwiftUI
 
-// MARK: - 颜色扩展
+// MARK: - 颜色扩展（中性校色炭黑灰阶 + 单一篮球橙主色 + 系统级语义色）
 extension Color {
-    static let brandOrange = Color(red: 0.99, green: 0.55, blue: 0.12)
-    static let brandRed = Color(red: 0.95, green: 0.24, blue: 0.2)
-    static let neonBlue = Color(red: 0.2, green: 0.72, blue: 1.0)
-    static let neonPurple = Color(red: 0.62, green: 0.42, blue: 1.0)
-    static let neonGreen = Color(red: 0.32, green: 0.95, blue: 0.7)
-    static let darkBg = Color(red: 0.03, green: 0.04, blue: 0.06)
-    static let panelBg = Color(red: 0.08, green: 0.09, blue: 0.12)
-    static let panelGlow = Color.white.opacity(0.05)
-    static let uiFog = Color(red: 0.72, green: 0.76, blue: 0.82).opacity(0.2)
-    static let uiStroke = Color.white.opacity(0.1)
+    /// 品牌主色：温润高辨识度篮球橙
+    static let brandOrange = Color(red: 0.98, green: 0.55, blue: 0.09)
+    static let brandOrangeLight = Color(red: 1.00, green: 0.65, blue: 0.22)
+    static let brandOrangeDeep = Color(red: 0.88, green: 0.45, blue: 0.04)
+
+    /// 语义状态色（Apple 系统级柔和度，避免刺眼荧光）
+    static let brandRed = Color(red: 1.00, green: 0.27, blue: 0.23)
+    static let neonGreen = Color(red: 0.19, green: 0.82, blue: 0.35)
+    static let neonBlue = Color(red: 0.22, green: 0.61, blue: 1.00)
+    static let neonPurple = Color(red: 0.55, green: 0.42, blue: 0.98)
+
+    /// 三级中性炭黑表面（去蓝偏中性，凸显视频画面与按钮层次）
+    static let darkBg = Color(red: 0.047, green: 0.051, blue: 0.063)       // #0C0D10
+    static let panelBg = Color(red: 0.078, green: 0.086, blue: 0.102)      // #14161A
+    static let elevatedBg = Color(red: 0.114, green: 0.122, blue: 0.145)   // #1D1F25
+    static let panelGlow = Color.white.opacity(0.04)
+    static let uiFog = Color(red: 0.72, green: 0.75, blue: 0.80).opacity(0.18)
+    static let uiStroke = Color.white.opacity(0.09)
 }
 
 // MARK: - UI 修饰符
@@ -26,25 +34,25 @@ struct GlassCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(
-                RoundedRectangle(cornerRadius: 16)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [Color.panelBg.opacity(0.95), Color.panelBg.opacity(0.7)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                            colors: [Color.elevatedBg.opacity(0.92), Color.panelBg.opacity(0.88)],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
                     )
             )
             .background(.ultraThinMaterial)
-            .cornerRadius(16)
-            .shadow(color: .black.opacity(0.35), radius: 24, x: 0, y: 12)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: .black.opacity(0.42), radius: 22, x: 0, y: 10)
             .overlay(
-                RoundedRectangle(cornerRadius: 16)
-                    .stroke(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.3), Color.white.opacity(0.06)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                            colors: [Color.white.opacity(0.18), Color.white.opacity(0.05)],
+                            startPoint: .top,
+                            endPoint: .bottom
                         ),
                         lineWidth: 1
                     )

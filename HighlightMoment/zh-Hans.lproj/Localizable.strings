@@ -401,9 +401,9 @@
 "library_confirm_delete_group" = "确认删除分组";
 "library_delete_group_message" = "删除分组「%@」后，原有的 %d 个进球视频不会被删除，将全部移入「待确认」列表以便重新分配。";
 "library_export_session" = "导出本场";
-"library_export_single" = "每段单独导出";
-"library_export_merged" = "整场合并";
-"library_export_per_player" = "按球员导出";
+"library_export_single" = "逐球导出";
+"library_export_merged" = "整场集锦";
+"library_export_per_player" = "按人集锦";
 "library_export_confirm_title" = "导出本场";
 "library_export_confirm_message" = "将导出 %d 个文件；待确认 %d 段、已排除 %d 段不导出；缺失源视频 %d 段。";
 "library_export_choose_dir" = "选择目录并导出";
@@ -460,3 +460,17 @@
 "library_poster_score_subtitle" = "进球 · %d 人";
 "library_filter_verdict_pending" = "判定待确认 (%d)";
 "library_filter_excluded" = "已排除";
+
+// MARK: - 聚光灯气泡引导
+"coach_btn_skip" = "跳过";
+"coach_btn_next" = "下一步";
+"coach_btn_done" = "我知道了";
+"coach_dashboard_import_title" = "导入比赛视频";
+"coach_dashboard_import_desc" = "直接把多段比赛视频拖到这里，或点击选择文件，AI 会自动离线识别并剪出精彩进球。";
+"coach_dashboard_guide_title" = "随时查阅机位指南";
+"coach_dashboard_guide_desc" = "不确定怎么架手机？随时点这里查看推荐机位与识别原理。";
+"coach_sidebar_library_title" = "精彩库与审核台";
+"coach_sidebar_library_desc" = "识别完成的进球会按场次汇总在这里，支持快速复核、按进球人分组和一键合并导出。";
+"coach_sidebar_settings_title" = "参数与偏好设置";
+"coach_sidebar_settings_desc" = "可调整识别灵敏度、前后保留时长与输出目录，也可以随时在这里重看功能引导。";
+"settings_replay_tour" = "功能引导";

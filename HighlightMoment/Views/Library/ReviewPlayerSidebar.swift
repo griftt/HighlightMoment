@@ -38,8 +38,8 @@ struct ReviewPlayerSidebar: View {
                 emptyHint
             }
 
-            ForEach(stats) { stat in
-                playerRow(stat)
+            ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
+                playerRow(stat, displayNumber: stat.slot ?? (index + 1))
             }
         }
         .onChange(of: selectedGroupId) { _, _ in
@@ -102,20 +102,17 @@ struct ReviewPlayerSidebar: View {
 
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(spacing: 4) {
-                    ForEach(targets) { target in
+                    ForEach(Array(targets.enumerated()), id: \.element.id) { index, target in
                         Button {
                             showMergePopover = false
                             onMerge(source, target)
                         } label: {
                             HStack(spacing: 8) {
-                                if let slot = target.slot {
-                                    InlineKeyCap(text: "\(slot)", tone: .accent)
-                                } else {
-                                    Text("·")
-                                        .font(.system(size: 10, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 16)
-                                }
+                                BilliardBallBadge(
+                                    number: target.slot ?? (index + 1),
+                                    isSelected: false,
+                                    diameter: 18
+                                )
                                 PlayerAvatarView(path: target.avatarPath, fallback: target.displayName, side: 24)
                                 Text(target.displayName)
                                     .font(.system(size: 12, weight: .medium))
@@ -180,11 +177,11 @@ struct ReviewPlayerSidebar: View {
     }
 
     @ViewBuilder
-    private func playerRow(_ stat: ResultsViewModel.PlayerStat) -> some View {
+    private func playerRow(_ stat: ResultsViewModel.PlayerStat, displayNumber: Int) -> some View {
         let isSelected = stat.groupId == selectedGroupId
         let isRowHovered = hoveredRowGroupId == stat.groupId
         HStack(spacing: 8) {
-            slotLabel(stat: stat, isSelected: isSelected)
+            slotLabel(number: displayNumber, isSelected: isSelected)
             avatar(stat: stat, isSelected: isSelected)
             nameLabel(stat: stat, isSelected: isSelected)
             if stat.needsReviewCount > 0 {
@@ -219,13 +216,11 @@ struct ReviewPlayerSidebar: View {
         }
         .onTapGesture { onSelect(isSelected ? nil : stat.groupId) }
         .help(stat.slot.map { "library_player_row_help".localized($0, stat.displayName) } ?? "")
-        .contextMenu { contextMenu(for: stat) }
+        .nativeContextMenu { playerContextMenuEntries(for: stat) }
     }
 
-    private func slotLabel(stat: ResultsViewModel.PlayerStat, isSelected: Bool) -> some View {
-        Text(stat.slot.map { String($0) } ?? "·")
-            .font(.system(.caption, design: .monospaced))
-            .foregroundStyle(isSelected ? Color.brandOrange : .secondary)
+    private func slotLabel(number: Int, isSelected: Bool) -> some View {
+        BilliardBallBadge(number: number, isSelected: isSelected, diameter: 21)
     }
 
     private func avatar(stat: ResultsViewModel.PlayerStat, isSelected: Bool) -> some View {
@@ -319,25 +314,45 @@ struct ReviewPlayerSidebar: View {
         }
     }
 
-    @ViewBuilder
-    private func contextMenu(for stat: ResultsViewModel.PlayerStat) -> some View {
-        Button("library_assign_to_player".localized) { onAssign(stat.groupId) }
-        Menu("library_merge_player_into".localized) {
-            ForEach(stats.filter { $0.groupId != stat.groupId }) { target in
-                Button(mergeTargetLabel(target)) { onMerge(stat, target) }
+    private func playerContextMenuEntries(for stat: ResultsViewModel.PlayerStat) -> [ClipContextMenuEntry] {
+        let accentNS = NSColor(Color.brandOrange)
+        let mergeTargets: [ClipContextMenuEntry] = stats.enumerated().compactMap { index, target in
+            guard target.groupId != stat.groupId else { return nil }
+            let num = target.slot ?? (index + 1)
+            return .item(
+                target.displayName,
+                subtitle: "\(target.count) 球",
+                icon: .billiardBall(num)
+            ) {
+                onMerge(stat, target)
             }
         }
-        .disabled(stats.count < 2)
-        Button("library_rename".localized) { onRename(stat) }
-        Button("library_change_avatar".localized) { onChangeAvatar(stat) }
-            .disabled(!stat.isManual)
-        Divider()
-        Button("library_player_delete_empty".localized) { onDelete(stat) }
-    }
-
-    private func mergeTargetLabel(_ target: ResultsViewModel.PlayerStat) -> String {
-        guard let slot = target.slot else { return target.displayName }
-        return "\(slot)  \(target.displayName)"
+        return [
+            .header(stat.displayName),
+            .item(
+                "library_assign_to_player".localized,
+                icon: .symbol("checkmark.circle.fill", color: accentNS)
+            ) {
+                onAssign(stat.groupId)
+            },
+            .submenu(
+                "library_merge_player_into".localized,
+                icon: .symbol("arrow.triangle.merge", color: accentNS),
+                enabled: stats.count >= 2,
+                children: mergeTargets
+            ),
+            .separator,
+            .item("library_rename".localized, icon: .symbol("pencil")) {
+                onRename(stat)
+            },
+            .item("library_change_avatar".localized, icon: .symbol("person.crop.circle"), enabled: stat.isManual) {
+                onChangeAvatar(stat)
+            },
+            .separator,
+            .item("library_player_delete_empty".localized, icon: .symbol("trash"), destructive: true) {
+                onDelete(stat)
+            }
+        ]
     }
 }
 

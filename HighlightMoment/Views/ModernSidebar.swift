@@ -34,7 +34,9 @@ struct ModernSidebar: View {
             VStack(spacing: 8) {
                 SidebarBtn(title: localization.t("nav_studio"), icon: "bolt.fill", tag: "dashboard", selection: $selectedTab)
                 SidebarBtn(title: localization.t("nav_library"), icon: "play.rectangle.on.rectangle.fill", tag: "results", selection: $selectedTab)
+                    .coachMarkTarget(.sidebarLibrary, cornerRadius: 10, padding: 4)
                 SidebarBtn(title: localization.t("nav_settings"), icon: "slider.horizontal.3", tag: "settings", selection: $selectedTab)
+                    .coachMarkTarget(.sidebarSettings, cornerRadius: 10, padding: 4)
             }
             .padding(.horizontal, 12)
             
