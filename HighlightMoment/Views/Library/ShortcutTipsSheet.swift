@@ -55,9 +55,9 @@ struct ShortcutTipsSheet: View {
                 }
 
                 shortcutCard(icon: "person.2", title: "library_tips_players".localized) {
-                    shortcutRow(label: "library_tips_assign".localized, keys: ["1–9"])
-                    shortcutRow(label: "library_tips_clear".localized, keys: ["0"])
-                    shortcutRow(label: "library_tips_merge_short".localized, keys: ["M", "1–9"], sequential: true)
+                    shortcutRow(label: "library_tips_assign".localized, keys: ["0–9"])
+                    shortcutRow(label: "library_tips_clear".localized, keys: ["-"])
+                    shortcutRow(label: "library_tips_merge_short".localized, keys: ["M", "0–9"], sequential: true)
                     shortcutRow(label: "library_tips_add".localized, keys: ["N"])
                 }
 

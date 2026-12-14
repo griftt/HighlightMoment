@@ -81,7 +81,7 @@ struct AddPlayerSheet: View {
             if warning == .duplicateName {
                 Text("library_player_duplicate_warning".localized)
                     .font(.system(size: 11))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.brandOrange)
             }
             HStack {
                 Spacer()

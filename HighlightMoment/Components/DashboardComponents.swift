@@ -30,6 +30,7 @@ struct SidebarBtn: View {
     let icon: String
     let tag: String
     @Binding var selection: String
+    @ObservedObject private var theme = ThemeManager.shared
     @State private var isHovering = false
     
     var isSelected: Bool { selection == tag }

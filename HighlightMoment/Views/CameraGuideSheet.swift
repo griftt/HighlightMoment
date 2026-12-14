@@ -9,6 +9,7 @@ import SwiftUI
 
 struct CameraGuideSheet: View {
     @EnvironmentObject var localization: LocalizationManager
+    @ObservedObject private var theme = ThemeManager.shared
     let onDismiss: () -> Void
 
     @State private var selectedPage: Int = 0

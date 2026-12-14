@@ -10,6 +10,7 @@ import VideoAnalysisSDK
 
 struct SettingsView: View {
     @ObservedObject var settings = SettingsService.shared
+    @ObservedObject private var theme = ThemeManager.shared
     @EnvironmentObject var localization: LocalizationManager
     @State private var showAdvancedOptions = false
     @State private var revealGeminiKey = false
@@ -32,34 +33,75 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // 1. 通用设置（语言切换）
+                // 1. 通用设置（语言切换 + 4 套深色主题 + 背景动效）
                 settingsCard(
-                    icon: "globe",
-                    iconColor: .neonBlue,
+                    icon: "paintbrush.pointed.fill",
+                    iconColor: .brandOrange,
                     title: localization.t("settings_section_general")
                 ) {
-                    HStack(spacing: 16) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(localization.t("settings_language"))
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundColor(.white)
-                            Text(localization.t("settings_language_desc"))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(spacing: 16) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(localization.t("settings_language"))
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.white)
+                                Text(localization.t("settings_language_desc"))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            
+                            Spacer()
+                            
+                            Picker("", selection: Binding(
+                                get: { localization.currentLanguage },
+                                set: { localization.switchLanguage(to: $0) }
+                            )) {
+                                Text("简体中文").tag("zh-Hans")
+                                Text("English").tag("en")
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .frame(width: 180)
                         }
-                        
-                        Spacer()
-                        
-                        Picker("", selection: Binding(
-                            get: { localization.currentLanguage },
-                            set: { localization.switchLanguage(to: $0) }
-                        )) {
-                            Text("简体中文").tag("zh-Hans")
-                            Text("English").tag("en")
+
+                        Divider().background(Color.white.opacity(0.08))
+
+                        // 4 套深色主题色卡选择器
+                        VStack(alignment: .leading, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(localization.t("settings_theme_title"))
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.white)
+                                Text(localization.t("settings_theme_desc"))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+
+                            HStack(spacing: 10) {
+                                ForEach(AppTheme.allCases) { item in
+                                    themeSwatchCard(for: item)
+                                }
+                            }
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(width: 180)
+
+                        Divider().background(Color.white.opacity(0.08))
+
+                        // 首页字符矩阵背景开关
+                        HStack(spacing: 16) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(localization.t("settings_matrix_bg_title"))
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(.white)
+                                Text(localization.t("settings_matrix_bg_desc"))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Toggle("", isOn: $theme.enableMatrixBackground)
+                                .toggleStyle(.switch)
+                                .labelsHidden()
+                                .tint(.brandOrange)
+                        }
                     }
                 }
                 
@@ -831,6 +873,79 @@ struct SettingsView: View {
     }
     
     @ViewBuilder
+    private func themeSwatchCard(for item: AppTheme) -> some View {
+        let p = item.palette
+        let isSelected = theme.currentTheme == item
+        Button(action: { theme.select(item) }) {
+            VStack(alignment: .leading, spacing: 8) {
+                // 迷你界面色板预览
+                ZStack(alignment: .bottomLeading) {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [p.darkBg, p.panelBg],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .overlay(
+                            RadialGradient(
+                                colors: [p.ambientGlow.opacity(0.32), .clear],
+                                center: .bottomTrailing,
+                                startRadius: 2,
+                                endRadius: 56
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        )
+                        .frame(height: 36)
+
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(p.accent)
+                            .frame(width: 9, height: 9)
+                        Capsule()
+                            .fill(p.accentLight.opacity(0.85))
+                            .frame(width: 24, height: 4)
+                        Spacer()
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(p.accent)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 7)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(localization.t(item.titleKey))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(isSelected ? 0.98 : 0.85))
+                        .lineLimit(1)
+                    Text(localization.t(item.subtitleKey))
+                        .font(.system(size: 10))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isSelected ? p.accent.opacity(0.12) : Color.white.opacity(0.03))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? p.accent.opacity(0.8) : Color.white.opacity(0.09),
+                        lineWidth: isSelected ? 1.4 : 1
+                    )
+            )
+        }
+        .buttonStyle(.desktopHover)
+        .focusEffectDisabled()
+    }
+
     private func settingsCard<Content: View>(
         icon: String,
         iconColor: Color,

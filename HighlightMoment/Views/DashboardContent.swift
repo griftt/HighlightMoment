@@ -19,6 +19,7 @@ struct DashboardContent: View {
     @ObservedObject var viewModel: ProcessingViewModel
     @ObservedObject private var settings = SettingsService.shared
     @ObservedObject private var resultsViewModel = ResultsViewModel.shared
+    @ObservedObject private var theme = ThemeManager.shared
     @Binding var startTime: Date
     let onStartProcessing: () -> Void
     let onOpenLibrary: () -> Void
@@ -79,11 +80,18 @@ struct DashboardContent: View {
 
     private var idleImportView: some View {
         ZStack {
-            AmbientMatrixRippleBackground(
-                ripples: matrixRipples,
-                isDropTargeted: isDropTargeted
-            )
-            .allowsHitTesting(false)
+            if theme.enableMatrixBackground {
+                AmbientMatrixRippleBackground(
+                    ripples: matrixRipples,
+                    isDropTargeted: isDropTargeted,
+                    showLegendSilhouettes: true
+                )
+                .allowsHitTesting(false)
+            } else {
+                theme.palette.darkBg
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
 
             VStack(spacing: 18) {
                 if let err = viewModel.errorMessage {
@@ -135,21 +143,8 @@ struct DashboardContent: View {
 
                     // 中央哑光炭黑圆角主面板
                     VStack(alignment: .leading, spacing: 14) {
-                        // 面板顶栏：本地引擎状态 + 机位指南入口
+                        // 面板顶栏：机位指南入口
                         HStack(spacing: 10) {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(Color.brandOrange)
-                                    .frame(width: 6, height: 6)
-                                Text(localization.isChinese ? "本地离线工作台" : "Offline Studio")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(.white.opacity(0.88))
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.white.opacity(0.07))
-                            .clipShape(Capsule())
-
                             Spacer()
 
                             Button(action: onShowCameraGuide) {
@@ -279,35 +274,8 @@ struct DashboardContent: View {
                             handleDrop(providers: providers)
                         }
 
-                        // 轻盈单行状态条（无进度条、无厚重卡片、统一主题橙）
+                        // 底部精简参数条
                         HStack(spacing: 8) {
-                            Button(action: onOpenLibrary) {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "play.rectangle.on.rectangle.fill")
-                                        .font(.system(size: 10.5))
-                                        .foregroundColor(.brandOrange)
-                                    Text(localization.isChinese
-                                         ? "精彩库 \(resultsViewModel.sessionAggregates.count) 场 · \(resultsViewModel.clips.count) 球"
-                                         : "Library \(resultsViewModel.sessionAggregates.count) · \(resultsViewModel.clips.count) goals")
-                                        .font(.system(size: 11.5, weight: .medium))
-                                        .monospacedDigit()
-                                        .foregroundColor(.white.opacity(0.82))
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundColor(.brandOrange.opacity(0.8))
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Color.brandOrange.opacity(0.10))
-                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .strokeBorder(Color.brandOrange.opacity(0.26), lineWidth: 1)
-                                )
-                            }
-                            .buttonStyle(.desktopHover)
-                            .focusEffectDisabled()
-
                             Spacer(minLength: 4)
 
                             HStack(spacing: 12) {
@@ -340,23 +308,11 @@ struct DashboardContent: View {
                                     .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
                             )
                         }
-
-                        // 底部隐私条
-                        HStack(spacing: 8) {
-                            Image(systemName: "lock.shield.fill")
-                                .foregroundColor(.brandOrange.opacity(0.85))
-                                .font(.system(size: 11.5))
-                            Text(localization.t("dashboard_local_privacy"))
-                                .font(.system(size: 11.5))
-                                .foregroundColor(.white.opacity(0.52))
-                            Spacer()
-                        }
-                        .padding(.horizontal, 4)
                     }
                     .padding(18)
                     .background(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(Color(red: 0.085, green: 0.082, blue: 0.084).opacity(0.92))
+                            .fill(theme.palette.panelBg.opacity(0.92))
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -411,237 +367,369 @@ struct DashboardContent: View {
         matrixRipples.append(MatrixRipple(origin: location, createdAt: now))
     }
     
-    // MARK: - 2. 分析进行中 HUD（进度环 + 篮筐锁定预览 + 实时进球流 + 可折叠日志）
+    // MARK: - 2. 分析进行中 HUD（与首页同源的字符矩阵 + 点击波纹 + 哑光主卡片 + 像素投篮双萌宠）
     
     private var processingHUD: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                // 识别进球伴随像素小宠物（迈步拍球 + 每次进新球欢呼起跳 +1 + 暂停打盹）
+        ZStack {
+            if theme.enableMatrixBackground {
+                AmbientMatrixRippleBackground(
+                    ripples: matrixRipples,
+                    isDropTargeted: false
+                )
+                .allowsHitTesting(false)
+            } else {
+                theme.palette.darkBg
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
+
+            ScrollView {
                 VStack(spacing: 0) {
+                    // 顶部迷你像素球场：双萌宠运球 → 起跳投篮 → 空心入网 → 击掌欢呼
                     PixelCourtPets(
                         mode: viewModel.isPaused ? .paused : .analyzing,
                         goalsCount: viewModel.generatedClips.count,
-                        trackWidth: 320
+                        trackWidth: 380
                     )
-                    Rectangle()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.clear,
-                                    Color.brandOrange.opacity(0.55),
-                                    Color.brandOrange.opacity(0.25),
-                                    Color.clear
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
+                    .padding(.bottom, -2)
+                    .zIndex(2)
+
+                    // 主哑光炭黑圆角玻璃工作台面板（与首页主面板同源质感）
+                    VStack(spacing: 18) {
+                        processingTopBar
+
+                        HStack(spacing: 20) {
+                            processingProgressCard
+                            processingVisionMonitor
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+
+                        processingStatsAndControls
+                        processingLiveLogsDrawer
+                    }
+                    .padding(20)
+                    .background(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(theme.palette.panelBg.opacity(0.90))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color.brandOrange.opacity(0.28),
+                                        Color.white.opacity(0.10),
+                                        Color.white.opacity(0.04)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1
                             )
-                        )
-                        .frame(width: 360, height: 1.5)
+                    )
+                    .shadow(color: .black.opacity(0.55), radius: 30, y: 14)
                 }
-
-                // 批量队列提示
-                if viewModel.taskQueue.count > 1 {
-                    HStack(spacing: 8) {
-                        Image(systemName: "square.stack.3d.up.fill")
-                            .foregroundColor(.neonBlue)
-                        Text(localization.t("dashboard_batch_progress", viewModel.currentTaskIndex + 1, viewModel.taskQueue.count))
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.white)
-                        if viewModel.currentTaskIndex < viewModel.taskQueue.count {
-                            Text("· \(viewModel.taskQueue[viewModel.currentTaskIndex].fileName)")
-                                .font(.system(size: 12))
-                                .foregroundColor(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.06))
-                    .clipShape(Capsule())
-                }
-                
-                // 上半区：左进度环 + 右 AI 视野（锁定篮筐预览）
-                HStack(spacing: 28) {
-                    ZStack {
-                        Circle()
-                            .stroke(Color.white.opacity(0.06), lineWidth: 8)
-                            .frame(width: 196, height: 196)
-                        
-                        Circle()
-                            .trim(from: 0, to: progress)
-                            .stroke(
-                                AngularGradient(colors: [.brandOrange, .brandRed], center: .center),
-                                style: StrokeStyle(lineWidth: 8, lineCap: .round)
-                            )
-                            .rotationEffect(.degrees(-90))
-                            .frame(width: 196, height: 196)
-                            .shadow(color: .brandOrange.opacity(0.3), radius: 16)
-                        
-                        VStack(spacing: 4) {
-                            Text("\(Int(progress * 100))")
-                                .font(.system(size: 54, weight: .thin, design: .rounded))
-                                .contentTransition(.numericText())
-                            Text(localization.t("dashboard_percent"))
-                                .font(.system(size: 10, weight: .bold))
-                                .tracking(1.5)
-                                .foregroundColor(.secondary)
-                        }
-                    }
-                    
-                    // AI 视野与篮筐锁定预览框
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(viewModel.calibratedRimBox != nil ? Color.neonGreen : Color.brandOrange)
-                                .frame(width: 8, height: 8)
-                            Text(viewModel.calibratedRimBox != nil
-                                 ? localization.t("dashboard_rim_locked")
-                                 : localization.t("dashboard_rim_calibrating"))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(.white.opacity(0.9))
-                        }
-                        
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 14)
-                                .fill(Color.black.opacity(0.5))
-
-                            if let preview = viewModel.currentVideoPreview {
-                                GeometryReader { geo in
-                                    ZStack(alignment: .topLeading) {
-                                        Image(nsImage: preview)
-                                            .resizable()
-                                            .aspectRatio(contentMode: .fill)
-                                            .frame(width: geo.size.width, height: geo.size.height)
-                                            .clipped()
-
-                                        if let rim = viewModel.calibratedRimBox {
-                                            RoundedRectangle(cornerRadius: 4)
-                                                .stroke(Color.neonGreen, lineWidth: 2.5)
-                                                .background(Color.neonGreen.opacity(0.15))
-                                                .frame(
-                                                    width: max(18, rim.width * geo.size.width),
-                                                    height: max(14, rim.height * geo.size.height)
-                                                )
-                                                .offset(
-                                                    x: rim.origin.x * geo.size.width,
-                                                    y: rim.origin.y * geo.size.height
-                                                )
-                                        }
-                                    }
-                                }
-                            } else {
-                                VStack(spacing: 10) {
-                                    ProgressView()
-                                    Text(localization.isChinese ? "正在加载预览帧…" : "Loading preview…")
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                        }
-                        .aspectRatio(16/9, contentMode: .fit)
-                        .frame(maxWidth: 780)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14)
-                                .stroke(viewModel.calibratedRimBox != nil ? Color.neonGreen.opacity(0.5) : Color.white.opacity(0.1), lineWidth: 1)
-                        )
-
-                        HStack(spacing: 6) {
-                            Image(systemName: "viewfinder")
-                                .font(.system(size: 10, weight: .semibold))
-                            Text(localization.isChinese
-                                 ? "绿框为 AI 锁定的篮筐区域，后续仅追踪篮球穿框轨迹"
-                                 : "Green box is the locked rim; only ball-through-hoop motion is tracked")
-                                .font(.caption)
-                        }
-                        .foregroundColor(.secondary)
-                    }
-                    // 预览和说明文字同宽，整组（进度环 + 视频）在内容区居中
-                    .frame(maxWidth: 780)
-                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 20)
+                .frame(maxWidth: 1120)
                 .frame(maxWidth: .infinity)
-                
-                // 控制按钮 + 真实统计指标
-                HStack(spacing: 14) {
-                    HudStatBox(label: localization.t("dashboard_stat_goals"), value: "\(viewModel.generatedClips.count)", icon: "basketball.fill", color: .brandOrange)
-                        .frame(maxWidth: .infinity)
-                    HudStatBox(label: localization.t("dashboard_stat_fps"), value: "\(Int(viewModel.currentFPS.rounded()))", icon: "bolt.horizontal.fill", color: .neonBlue)
-                        .frame(maxWidth: .infinity)
-                    HudStatBox(label: localization.t("dashboard_stat_status"), value: localization.t(viewModel.currentStageKey), icon: "info.circle", color: stageColor)
-                        .frame(maxWidth: .infinity)
+            }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            SpatialTapGesture()
+                .onEnded { value in
+                    triggerMatrixRipple(at: value.location)
+                }
+        )
+    }
 
-                    HStack(spacing: 10) {
-                        Button(action: {
-                            if viewModel.isPaused { viewModel.resume() } else { viewModel.pause() }
-                        }) {
-                            VStack(spacing: 8) {
-                                Image(systemName: viewModel.isPaused ? "play.fill" : "pause.fill")
-                                    .font(.system(size: 15, weight: .semibold))
-                                Text(viewModel.isPaused ? localization.t("dashboard_resume") : localization.t("dashboard_pause"))
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                            .frame(width: 112, height: 80)
-                            .background(Color.orange.opacity(0.16))
-                            .foregroundColor(.orange)
-                            .cornerRadius(12)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.38), lineWidth: 1))
-                        }
-                        .buttonStyle(.desktopHover)
+    private var processingTopBar: some View {
+        let rimLocked = viewModel.calibratedRimBox != nil
+        let statusColor: Color = rimLocked ? .neonGreen : .brandOrange
+        return HStack(spacing: 10) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 7, height: 7)
+                    .shadow(color: statusColor.opacity(0.8), radius: 5)
+                Text(rimLocked
+                     ? localization.t("dashboard_rim_locked")
+                     : localization.t("dashboard_rim_calibrating"))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.92))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .background(Color.white.opacity(0.06))
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(statusColor.opacity(0.28), lineWidth: 1))
 
-                        Button(action: {
-                            viewModel.stop()
-                            withAnimation { isProcessing = false }
-                        }) {
-                            VStack(spacing: 8) {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 15, weight: .semibold))
-                                Text(localization.t("dashboard_terminate"))
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                            .frame(width: 112, height: 80)
-                            .background(Color.red.opacity(0.16))
-                            .foregroundColor(.red)
-                            .cornerRadius(12)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.red.opacity(0.38), lineWidth: 1))
-                        }
-                        .buttonStyle(.desktopHover)
+            if viewModel.taskQueue.count > 1 {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.stack.3d.up.fill")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(.brandOrange)
+                    Text(localization.t("dashboard_batch_progress", viewModel.currentTaskIndex + 1, viewModel.taskQueue.count))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.88))
+                    if viewModel.currentTaskIndex < viewModel.taskQueue.count {
+                        Text("· \(viewModel.taskQueue[viewModel.currentTaskIndex].fileName)")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
                     }
                 }
-                
-                // 可折叠调试日志
-                DisclosureGroup(isExpanded: $showDebugLogs) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(Array(logs.suffix(maxLogs))) { log in
-                                Text(log.message)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundColor(log.isHighlight ? .brandOrange : .gray)
-                                    .lineLimit(logLineLimit)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.05))
+                .clipShape(Capsule())
+            }
+
+            Spacer()
+
+            HStack(spacing: 5) {
+                Text(trackerBadgeText)
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundColor(.brandOrange)
+                Text("·")
+                    .foregroundColor(.white.opacity(0.3))
+                Text(viewModel.isPaused ? (localization.isChinese ? "已暂停" : "PAUSED") : "LIVE")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundColor(viewModel.isPaused ? .secondary : .neonGreen)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(Color.black.opacity(0.28))
+            .clipShape(Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        }
+    }
+
+    private var processingProgressCard: some View {
+        ZStack {
+            RadialGradient(
+                colors: [
+                    Color.brandOrange.opacity(viewModel.isPaused ? 0.05 : 0.14),
+                    Color.clear
+                ],
+                center: .center,
+                startRadius: 12,
+                endRadius: 120
+            )
+
+            Circle()
+                .stroke(
+                    Color.white.opacity(0.08),
+                    style: StrokeStyle(lineWidth: 1, dash: [3, 6])
+                )
+                .frame(width: 212, height: 212)
+
+            Circle()
+                .stroke(Color.white.opacity(0.07), lineWidth: 9)
+                .frame(width: 184, height: 184)
+
+            Circle()
+                .trim(from: 0, to: max(0.01, progress))
+                .stroke(
+                    AngularGradient(
+                        colors: [.brandOrangeLight, .brandOrange, .brandRed, .brandOrangeLight],
+                        center: .center
+                    ),
+                    style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .frame(width: 184, height: 184)
+                .shadow(color: .brandOrange.opacity(0.45), radius: 14)
+
+            VStack(spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("\(Int(progress * 100))")
+                        .font(.system(size: 50, weight: .light, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundColor(.white)
+                        .contentTransition(.numericText())
+                    Text("%")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundColor(.brandOrange.opacity(0.9))
+                }
+                Text(localization.t("dashboard_percent"))
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .tracking(1.4)
+                    .foregroundColor(.white.opacity(0.5))
+            }
+        }
+        .frame(width: 248)
+        .frame(maxHeight: .infinity)
+        .padding(.vertical, 16)
+        .background(Color.black.opacity(0.28))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    private var processingVisionMonitor: some View {
+        let rimLocked = viewModel.calibratedRimBox != nil
+        let borderColors: [Color] = rimLocked
+            ? [Color.neonGreen.opacity(0.55), Color.brandOrange.opacity(0.25)]
+            : [Color.brandOrange.opacity(0.45), Color.white.opacity(0.08)]
+        return VStack(alignment: .leading, spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.black.opacity(0.55))
+
+                if let preview = viewModel.currentVideoPreview {
+                    GeometryReader { geo in
+                        ZStack(alignment: .topLeading) {
+                            Image(nsImage: preview)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+
+                            if let rim = viewModel.calibratedRimBox {
+                                RoundedRectangle(cornerRadius: 4)
+                                    .stroke(Color.neonGreen, lineWidth: 2.5)
+                                    .background(Color.neonGreen.opacity(0.16))
+                                    .shadow(color: Color.neonGreen.opacity(0.65), radius: 8)
+                                    .frame(
+                                        width: max(18, rim.width * geo.size.width),
+                                        height: max(14, rim.height * geo.size.height)
+                                    )
+                                    .offset(
+                                        x: rim.origin.x * geo.size.width,
+                                        y: rim.origin.y * geo.size.height
+                                    )
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(height: 120)
-                    .padding(.top, 8)
-                } label: {
-                    HStack(spacing: 6) {
-                        Circle().fill(Color.green).frame(width: 6, height: 6)
-                        Text(localization.t("dashboard_live_logs"))
+                } else {
+                    VStack(spacing: 10) {
+                        ProgressView()
+                            .tint(.brandOrange)
+                        Text(localization.isChinese ? "正在加载预览帧…" : "Loading preview…")
                             .font(.caption)
-                            .fontWeight(.bold)
                             .foregroundColor(.secondary)
                     }
                 }
-                .padding(14)
-                .background(Color.black.opacity(0.22))
-                .cornerRadius(16)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.07), lineWidth: 1))
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 22)
-            .frame(maxWidth: 1180)
-            .frame(maxWidth: .infinity)
+            .aspectRatio(16/9, contentMode: .fit)
+            .frame(maxWidth: 780)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(colors: borderColors, startPoint: .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: 1.2
+                    )
+            )
+            .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+
+            HStack(spacing: 6) {
+                Image(systemName: "viewfinder")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(.brandOrange.opacity(0.85))
+                Text(localization.isChinese
+                     ? "绿框为 AI 锁定的篮筐区域，后续仅追踪篮球穿框轨迹"
+                     : "Green box is the locked rim; only ball-through-hoop motion is tracked")
+                    .font(.system(size: 11.5))
+                    .foregroundColor(.white.opacity(0.52))
+            }
+            .padding(.leading, 2)
         }
+        .frame(maxWidth: 780)
+    }
+
+    private var processingStatsAndControls: some View {
+        HStack(spacing: 12) {
+            HudStatBox(label: localization.t("dashboard_stat_goals"), value: "\(viewModel.generatedClips.count)", icon: "basketball.fill", color: .brandOrange)
+                .frame(maxWidth: .infinity)
+            HudStatBox(label: localization.t("dashboard_stat_fps"), value: "\(Int(viewModel.currentFPS.rounded()))", icon: "bolt.horizontal.fill", color: .neonBlue)
+                .frame(maxWidth: .infinity)
+            HudStatBox(label: localization.t("dashboard_stat_status"), value: localization.t(viewModel.currentStageKey), icon: "info.circle", color: stageColor)
+                .frame(maxWidth: .infinity)
+
+            HStack(spacing: 10) {
+                Button(action: {
+                    if viewModel.isPaused { viewModel.resume() } else { viewModel.pause() }
+                }) {
+                    VStack(spacing: 7) {
+                        Image(systemName: viewModel.isPaused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(viewModel.isPaused ? localization.t("dashboard_resume") : localization.t("dashboard_pause"))
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .frame(width: 104, height: 78)
+                    .background(Color.brandOrange.opacity(0.15))
+                    .foregroundColor(.brandOrange)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.brandOrange.opacity(0.40), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.desktopHover)
+                .focusEffectDisabled()
+
+                Button(action: {
+                    viewModel.stop()
+                    withAnimation { isProcessing = false }
+                }) {
+                    VStack(spacing: 7) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(localization.t("dashboard_terminate"))
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .frame(width: 104, height: 78)
+                    .background(Color.brandRed.opacity(0.15))
+                    .foregroundColor(.brandRed)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.brandRed.opacity(0.38), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.desktopHover)
+                .focusEffectDisabled()
+            }
+        }
+    }
+
+    private var processingLiveLogsDrawer: some View {
+        DisclosureGroup(isExpanded: $showDebugLogs) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(logs.suffix(maxLogs))) { log in
+                        Text(log.message)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(log.isHighlight ? .brandOrange : .gray)
+                            .lineLimit(logLineLimit)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 120)
+            .padding(.top, 8)
+        } label: {
+            HStack(spacing: 6) {
+                Circle().fill(Color.neonGreen).frame(width: 6, height: 6)
+                Text(localization.t("dashboard_live_logs"))
+                    .font(.caption)
+                    .fontWeight(.bold)
+                    .foregroundColor(.white.opacity(0.65))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(Color.black.opacity(0.34))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+        )
     }
     
     // MARK: - 3. 分析完成战报结算页

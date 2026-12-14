@@ -83,6 +83,7 @@ struct AppButtonStyle: ButtonStyle {
 
 private struct AppButtonBody: View {
     @Environment(\.isEnabled) private var isEnabled
+    @ObservedObject private var theme = ThemeManager.shared
     @State private var isHovering = false
 
     let configuration: ButtonStyle.Configuration

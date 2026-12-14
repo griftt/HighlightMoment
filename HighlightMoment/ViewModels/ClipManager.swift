@@ -1811,7 +1811,7 @@ class ClipManager: ObservableObject {
         var meta = groupingMeta(for: sessionName)
         meta.lastGroupedAt = nil
         meta.slots = [:]
-        meta.nextSlot = 1
+        meta.nextSlot = 0
         meta.manualGroups = []
         saveGroupingMeta(meta, for: sessionName)
     }
@@ -1949,7 +1949,7 @@ class ClipManager: ObservableObject {
             clips = updated
         }
 
-        // 彻底重置旧分组槽位，按本轮新分组重新顺序分配 1...N 槽位
+        // 彻底重置旧分组槽位，按本轮新分组重新顺序分配 0...9 槽位
         for session in sessions {
             var meta = groupingMeta(for: session)
             let sessionGroupIds = Set(
@@ -1960,7 +1960,7 @@ class ClipManager: ObservableObject {
             )
             if replaceManual {
                 meta.slots = [:]
-                meta.nextSlot = 1
+                meta.nextSlot = 0
                 meta.manualGroups = []
             } else {
                 let preserved = Set(
@@ -1974,7 +1974,7 @@ class ClipManager: ObservableObject {
                 )
                 let kept = preserved.union(meta.manualGroups.map(\.groupId))
                 meta.pruneSlots(keeping: kept)
-                meta.nextSlot = (meta.slots.values.max() ?? 0) + 1
+                meta.nextSlot = max(0, (meta.slots.values.max() ?? -1) + 1)
             }
 
             for gid in sessionGroupIds.sorted() {
@@ -2476,11 +2476,11 @@ class ClipManager: ObservableObject {
         if let existing = meta.slots[group.groupId] {
             restored.slot = existing
         } else if let requested = group.slot {
-            if (1...9).contains(requested), !meta.slots.values.contains(requested) {
+            if (0...9).contains(requested), !meta.slots.values.contains(requested) {
                 meta.slots[group.groupId] = requested
                 meta.nextSlot = max(meta.nextSlot, requested + 1)
                 restored.slot = requested
-            } else if (1...9).contains(requested) {
+            } else if (0...9).contains(requested) {
                 // 请求的槽位已被占用时改分配最低空闲槽位
                 if let allocated = meta.allocateSlot(for: group.groupId) {
                     restored.slot = allocated
@@ -2551,7 +2551,7 @@ class ClipManager: ObservableObject {
     ) {
         var meta = groupingMeta(for: session)
         meta.slots = previousSlots
-        meta.nextSlot = max(meta.nextSlot, (previousSlots.values.max() ?? 0) + 1)
+        meta.nextSlot = max(meta.nextSlot, (previousSlots.values.max() ?? -1) + 1)
         for group in removedManualGroups
         where !meta.manualGroups.contains(where: { $0.groupId == group.groupId }) {
             meta.manualGroups.append(group)

@@ -95,6 +95,7 @@ struct ModernResultsView: View {
     @State private var showAddPlayer = false
     @State private var showShortcutTips = false
     @ObservedObject private var tagStore = GlobalTagStore.shared
+    @ObservedObject private var theme = ThemeManager.shared
     @State private var showNewTagSheet = false
     @State private var newTagDraft = ""
     @State private var tagTargetClips: [HighlightClip] = []
@@ -397,15 +398,17 @@ struct ModernResultsView: View {
         }
         .onKeyPress(characters: CharacterSet(charactersIn: "0123456789")) { press in
             guard let ch = press.characters.first, let n = ch.wholeNumberValue else { return .ignored }
+            // 0–9 直接一一对应 0–9 号球员（覆盖场上最多 10 人）
             return handleKey {
-                if n == 0 {
-                    clearAssignment()
-                } else if mergeSourceGroupId != nil {
+                if mergeSourceGroupId != nil {
                     mergeIntoTargetSlot(n)
                 } else {
                     assignToSlot(n)
                 }
             }
+        }
+        .onKeyPress(characters: CharacterSet(charactersIn: "-")) { _ in
+            return handleKey { clearAssignment() }
         }
         .onKeyPress(characters: CharacterSet(charactersIn: "mM")) { _ in
             guard let selected = viewModel.selectedPlayerGroupId else { return .ignored }
@@ -463,7 +466,7 @@ struct ModernResultsView: View {
                 }
                 .buttonStyle(.desktopHover)
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.brandOrange)
                 Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -638,7 +641,7 @@ struct ModernResultsView: View {
             Button("library_pending_count".localized(pendingCount)) { clipFilter = .pending }
                 .buttonStyle(.desktopHover)
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(pendingCount > 0 ? Color.orange : Color.secondary)
+                .foregroundStyle(pendingCount > 0 ? Color.brandOrange : Color.secondary)
 
             Spacer()
 
@@ -648,7 +651,7 @@ struct ModernResultsView: View {
                         .font(.system(size: 11, weight: .medium))
                     Text("library_tips_title".localized)
                         .font(.system(size: 11, weight: .medium))
-                    InlineKeyCap(text: "1–9", tone: .accent)
+                    InlineKeyCap(text: "0–9", tone: .accent)
                     InlineKeyCap(text: "?")
                 }
                 .foregroundStyle(.secondary)
@@ -1506,7 +1509,7 @@ struct ModernResultsView: View {
                 Text("library_source_missing".localized)
                     .font(.system(size: 10))
             }
-            .foregroundStyle(.orange)
+            .foregroundStyle(Color.brandOrange)
         }
     }
 
@@ -1728,7 +1731,7 @@ struct ModernResultsView: View {
                     Button("library_empty_filter".localized) { clipFilter = .all }
                         .buttonStyle(.desktopHover)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.brandOrange)
                         .frame(maxWidth: .infinity, minHeight: 72)
                 } else {
                     LazyVGrid(
@@ -2216,7 +2219,7 @@ struct ModernResultsView: View {
         } else {
             for (index, stat) in viewModel.playerStats.enumerated() {
                 let isAllAssigned = targets.allSatisfy { $0.playerGroupId == stat.groupId }
-                let displayNum = stat.slot ?? (index + 1)
+                let displayNum = stat.slot ?? index
                 playerItems.append(.item(
                     stat.displayName,
                     subtitle: "\(stat.count) 球",
@@ -2400,7 +2403,7 @@ struct ModernResultsView: View {
     }
 
     private func assignToSlot(_ number: Int) {
-        guard number > 0,
+        guard (0...9).contains(number),
               let stat = viewModel.playerStats.first(where: { $0.slot == number }) else { return }
         assign(to: stat.groupId)
     }
@@ -2419,7 +2422,7 @@ struct ModernResultsView: View {
     }
 
     private func clearAssignment() {
-        // 识别中禁用 0 键，避免压入与识别结果冲突的撤销快照
+        // 识别中禁用清除键（-），避免压入与识别结果冲突的撤销快照
         guard !viewModel.isGroupingCurrentScope, let clip = activeClip else { return }
         clearAssignment(for: clip)
     }
@@ -3003,8 +3006,8 @@ struct HighlightClipCard: View {
                             .font(.system(size: 10, weight: .semibold))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
-                            .background(Color.orange.opacity(0.18))
-                            .foregroundStyle(.orange)
+                            .background(Color.brandOrange.opacity(0.18))
+                            .foregroundStyle(Color.brandOrange)
                             .clipShape(Capsule())
                             .padding(5)
                     } else if clip.selectionStatus == .excluded {

@@ -14,14 +14,110 @@ struct MatrixRipple: Identifiable {
 }
 
 struct AmbientMatrixRippleBackground: View {
+    @ObservedObject private var theme = ThemeManager.shared
     let ripples: [MatrixRipple]
     var isDropTargeted: Bool = false
+    /// 首页开启：在左右两侧字符矩阵中隐约浮现乔丹（#23 飞人扣篮）与科比（#24 后仰跳投）字符剪影
+    var showLegendSilhouettes: Bool = false
 
     private static let alphabet: [Character] = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
     private static let cellWidth: CGFloat = 9.5
     private static let cellHeight: CGFloat = 13.0
     static let rippleDuration: TimeInterval = 1.65
     private static let rippleMaxRadius: CGFloat = 520
+
+    /// 左侧：乔丹经典 Jumpman 飞人扣篮剪影（按字符宽高比精确采样，@ 高亮 / # 核心 / + 柔边）+ 底部 23（34 × 36）
+    private static let jordanMask: [[Double]] = parseMask([
+        "..................................",
+        "..................................",
+        "..................................",
+        "...................+@@+...........",
+        "...................@@@#...........",
+        "...................+@#............",
+        "...................+#.............",
+        "...................@#.............",
+        "..................+@+.............",
+        "...............+..#@..............",
+        "..............@@@+@+..............",
+        "..............@@@@@+..............",
+        ".............+@@@@@...............",
+        "............#@@@@@@...............",
+        "...........+@#@@@@@#..............",
+        "..........+@#.+@@@@#..............",
+        ".........+@+..+@@@@+..............",
+        ".......+#@+..+@@@@@@..............",
+        "........+++.#@@@@@@@#+............",
+        "...........@@@@@@@@@@@@+..........",
+        "........+#@@@@+...+#@@@@#+........",
+        "......+@@@@+.........+#@@@#.......",
+        ".....@@@#+..............+@@@+.....",
+        "...#@@#...................+@@#+..+",
+        "#@@@+.......................+@@@@+",
+        "+#++.........................+@+..",
+        "..................................",
+        "..................................",
+        "..................................",
+        "..................................",
+        "..................................",
+        "............@@@@..@@@@............",
+        "...............@.....@............",
+        "............@@@@..@@@@............",
+        "............@........@............",
+        "............@@@@..@@@@............"
+    ])
+
+    /// 右侧：科比经典后仰跳投剪影（按参考图精确采样，保留球衣/护腕/球鞋明暗层次）+ 底部 24（34 × 36）
+    private static let kobeMask: [[Double]] = parseMask([
+        "..................+###............",
+        "..................####+...........",
+        "..................+###+...........",
+        ".................+#+..#...........",
+        "................##....##..........",
+        "...............##....+#@+.........",
+        "...............###..+####.........",
+        "................####+####+........",
+        ".................++@@#@###........",
+        ".................+######+#........",
+        ".................+#@@@@@#+........",
+        ".................+@@@@@@++........",
+        ".................+@@@@@@+.........",
+        ".................#@@@@@#..........",
+        ".................#@@@@@+..........",
+        "................#@@@@@@...........",
+        "...............#@@@@@@@+..........",
+        ".............+#@@@@@@@@+..........",
+        "..............#@@#+@@@@...........",
+        "............+###@#+@@@#...........",
+        "...........+##+.+.+@@@+...........",
+        "...........##+.....+##............",
+        "..........##.......+#+............",
+        ".........#@........##+............",
+        "........#@+........+#.............",
+        ".......#@#.........#+.............",
+        "........+.........+@+.............",
+        ".................+@@+.............",
+        "..................@#..............",
+        "..................++..............",
+        "..................................",
+        "............@@@@..@..@............",
+        "...............@..@..@............",
+        "............@@@@..@@@@............",
+        "............@........@............",
+        "............@@@@.....@............"
+    ])
+
+    private static func parseMask(_ rows: [String]) -> [[Double]] {
+        rows.map { line in
+            line.map { ch in
+                switch ch {
+                case "@": return 1.0
+                case "#": return 0.72
+                case "+": return 0.38
+                default: return 0.0
+                }
+            }
+        }
+    }
 
     private struct ActiveRipple {
         let origin: CGPoint
@@ -40,17 +136,19 @@ struct AmbientMatrixRippleBackground: View {
     }
 
     private func drawMatrix(in context: GraphicsContext, size: CGSize, now: TimeInterval) {
-        let brandColor: Color = isDropTargeted ? .neonBlue : .brandOrange
+        let palette = theme.palette
+        let brandColor: Color = isDropTargeted ? .neonBlue : palette.accent
+        let glowColor: Color = isDropTargeted ? .neonBlue : palette.ambientGlow
 
-        // 1. 深炭黑底 + 底部宽广主题篮球橙环境辉光
+        // 1. 深炭黑底 + 底部宽广主题环境辉光
         let fullRect = Path(CGRect(origin: .zero, size: size))
-        context.fill(fullRect, with: .color(Color(red: 0.043, green: 0.044, blue: 0.048)))
+        context.fill(fullRect, with: .color(palette.matrixBg))
         context.fill(
             fullRect,
             with: .radialGradient(
                 Gradient(colors: [
-                    brandColor.opacity(isDropTargeted ? 0.20 : 0.16),
-                    brandColor.opacity(0.06),
+                    glowColor.opacity(isDropTargeted ? 0.20 : 0.16),
+                    glowColor.opacity(0.06),
                     Color.clear
                 ]),
                 center: CGPoint(x: size.width * 0.50, y: size.height * 0.96),
@@ -60,7 +158,7 @@ struct AmbientMatrixRippleBackground: View {
         )
 
         let activeRipples = buildActiveRipples(now: now)
-        let resolvedTiers = buildResolvedTiers(in: context, brandColor: brandColor)
+        let resolvedTiers = buildResolvedTiers(in: context, brandColor: brandColor, palette: palette)
 
         let cols = Int(ceil(size.width / Self.cellWidth))
         let rows = Int(ceil(size.height / Self.cellHeight))
@@ -68,9 +166,22 @@ struct AmbientMatrixRippleBackground: View {
         let slowBucket = Int(now * 1.2)
         let safeHeight = max(size.height, 1)
 
+        // 左右两侧球星字符剪影定位（仅在两侧留白充足时展示，避免与中央卡片重叠）
+        let maskRows = Self.jordanMask.count
+        let maskCols = Self.jordanMask.first?.count ?? 0
+        let sideMarginPx = (size.width - 660) * 0.5
+        let showSilhouettes = showLegendSilhouettes && sideMarginPx >= 120 && rows >= maskRows + 2
+        let silhouetteVisibility = showSilhouettes ? min(1.0, Double((sideMarginPx - 110) / 100.0)) : 0.0
+        let silhouetteTopRow = max(2, (rows - maskRows) / 2 - 1)
+        let leftMaskStartCol = max(1, Int((sideMarginPx * 0.5) / Self.cellWidth) - maskCols / 2)
+        let rightMaskStartCol = min(cols - maskCols - 1, cols - leftMaskStartCol - maskCols)
+        let silhouettePulse = 0.90 + 0.10 * sin(now * 1.35)
+
         for row in 0..<rows {
             let baseY = CGFloat(row) * Self.cellHeight + Self.cellHeight * 0.5
             let bottomGlow = pow(max(0.0, Double(baseY / safeHeight)), 2.1)
+            let localMaskRow = row - silhouetteTopRow
+            let inMaskVerticalRange = showSilhouettes && localMaskRow >= 0 && localMaskRow < maskRows
 
             for col in 0..<cols {
                 let baseX = CGFloat(col) * Self.cellWidth + Self.cellWidth * 0.5
@@ -79,6 +190,29 @@ struct AmbientMatrixRippleBackground: View {
                 let breathe = 0.5 + 0.5 * sin(now * 1.05 + phase)
 
                 var energy = bottomGlow * 0.34 + breathe * 0.05
+
+                // 左右两侧乔丹 & 科比字符剪影叠加
+                var silhouetteEnergy = 0.0
+                if inMaskVerticalRange {
+                    let leftCol = col - leftMaskStartCol
+                    if leftCol >= 0 && leftCol < maskCols {
+                        let m = Self.jordanMask[localMaskRow][leftCol]
+                        if m > 0 {
+                            let isNumberRow = localMaskRow >= 31
+                            silhouetteEnergy = m * (isNumberRow ? 0.44 : 0.46) * silhouetteVisibility * silhouettePulse
+                        }
+                    } else {
+                        let rightCol = col - rightMaskStartCol
+                        if rightCol >= 0 && rightCol < maskCols {
+                            let m = Self.kobeMask[localMaskRow][rightCol]
+                            if m > 0 {
+                                let isNumberRow = localMaskRow >= 31
+                                silhouetteEnergy = m * (isNumberRow ? 0.44 : 0.46) * silhouetteVisibility * silhouettePulse
+                            }
+                        }
+                    }
+                }
+                energy += silhouetteEnergy
 
                 // 点击页面产生的纯字符水波涟漪（原地亮起跳字，字符不晃动）
                 var rippleEnergy = 0.0
@@ -95,7 +229,7 @@ struct AmbientMatrixRippleBackground: View {
                     }
                 }
 
-                energy += rippleEnergy * 1.05
+                energy += rippleEnergy * (silhouetteEnergy > 0 ? 1.30 : 1.05)
 
                 let tier = tierIndex(for: energy)
                 let shift = rippleEnergy > 0.18 ? (fastBucket &* 5) : (slowBucket / 3)
@@ -123,7 +257,8 @@ struct AmbientMatrixRippleBackground: View {
 
     private func buildResolvedTiers(
         in context: GraphicsContext,
-        brandColor: Color
+        brandColor: Color,
+        palette: ThemePalette
     ) -> [[GraphicsContext.ResolvedText]] {
         let font = Font.system(size: 10.5, weight: .medium, design: .monospaced)
         let tierColors: [Color] = [
@@ -131,8 +266,8 @@ struct AmbientMatrixRippleBackground: View {
             brandColor.opacity(0.14),
             brandColor.opacity(0.28),
             brandColor.opacity(0.50),
-            Color.brandOrangeLight.opacity(0.78),
-            Color(red: 1.0, green: 0.90, blue: 0.72).opacity(0.96)
+            palette.accentLight.opacity(0.78),
+            palette.accentPeak.opacity(0.96)
         ]
         return tierColors.map { color in
             Self.alphabet.map { ch in

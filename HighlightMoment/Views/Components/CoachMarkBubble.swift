@@ -9,6 +9,7 @@ import SwiftUI
 
 struct CoachMarkBubble: View {
     @EnvironmentObject var localization: LocalizationManager
+    @ObservedObject private var theme = ThemeManager.shared
 
     let step: CoachMarkStep
     let progressText: String

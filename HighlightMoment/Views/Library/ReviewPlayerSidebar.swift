@@ -10,6 +10,7 @@ import SwiftUI
 import AppKit
 
 struct ReviewPlayerSidebar: View {
+    @ObservedObject private var theme = ThemeManager.shared
     let stats: [ResultsViewModel.PlayerStat]
     let selectedGroupId: String?
     let canAdd: Bool
@@ -39,7 +40,7 @@ struct ReviewPlayerSidebar: View {
             }
 
             ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
-                playerRow(stat, displayNumber: stat.slot ?? (index + 1))
+                playerRow(stat, displayNumber: stat.slot ?? index)
             }
         }
         .onChange(of: selectedGroupId) { _, _ in
@@ -109,7 +110,7 @@ struct ReviewPlayerSidebar: View {
                         } label: {
                             HStack(spacing: 8) {
                                 BilliardBallBadge(
-                                    number: target.slot ?? (index + 1),
+                                    number: target.slot ?? index,
                                     isSelected: false,
                                     diameter: 18
                                 )
@@ -165,7 +166,7 @@ struct ReviewPlayerSidebar: View {
                 Image(systemName: "keyboard")
                 Text("library_tips_title".localized)
                 Spacer()
-                InlineKeyCap(text: "1–9", tone: .accent)
+                InlineKeyCap(text: "0–9", tone: .accent)
                 InlineKeyCap(text: "?")
             }
             .font(.system(size: 11))
@@ -274,8 +275,8 @@ struct ReviewPlayerSidebar: View {
             .font(.system(size: 10, weight: .medium))
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
-            .background(Color.orange.opacity(0.18))
-            .foregroundStyle(.orange)
+            .background(Color.brandOrange.opacity(0.18))
+            .foregroundStyle(Color.brandOrange)
             .clipShape(Capsule())
     }
 
@@ -318,7 +319,7 @@ struct ReviewPlayerSidebar: View {
         let accentNS = NSColor(Color.brandOrange)
         let mergeTargets: [ClipContextMenuEntry] = stats.enumerated().compactMap { index, target in
             guard target.groupId != stat.groupId else { return nil }
-            let num = target.slot ?? (index + 1)
+            let num = target.slot ?? index
             return .item(
                 target.displayName,
                 subtitle: "\(target.count) 球",

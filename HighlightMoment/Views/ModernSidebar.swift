@@ -12,6 +12,7 @@ import AppKit
 struct ModernSidebar: View {
     @Binding var selectedTab: String
     @EnvironmentObject var localization: LocalizationManager
+    @ObservedObject private var theme = ThemeManager.shared
     
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {

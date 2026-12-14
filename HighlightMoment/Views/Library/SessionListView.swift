@@ -9,10 +9,13 @@ import SwiftUI
 
 struct SessionListView: View {
     @ObservedObject var viewModel: ResultsViewModel
+    @ObservedObject private var theme = ThemeManager.shared
     let onOpen: (String) -> Void
     let onReanalyzeGoals: (SessionReanalysisRequest) -> Void
     @State private var renamingSession: String?
     @State private var renameDraft = ""
+    @State private var renameError: String?
+    @FocusState private var isRenameFieldFocused: Bool
     @State private var regroupingSession: SessionAggregate?
     @State private var reanalyzingSource: SessionAnalysisSource?
     @State private var missingSourceAlertMessage: String?
@@ -59,7 +62,7 @@ struct SessionListView: View {
                         }
                         .buttonStyle(.desktopHover)
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.brandOrange)
                     }
                     .frame(maxWidth: .infinity, minHeight: 220)
                 }
@@ -67,7 +70,11 @@ struct SessionListView: View {
                     SessionHeroCard(
                         session: hero,
                         onOpen: { onOpen(hero.name) },
-                        onRename: { name in renamingSession = name; renameDraft = name },
+                        onRename: { name in
+                            renameDraft = name
+                            renameError = nil
+                            renamingSession = name
+                        },
                         onRegroup: { handleRegroupRequest($0) },
                         onReanalyzeGoals: { handleReanalyzeGoalsRequest($0) }
                     )
@@ -84,7 +91,7 @@ struct SessionListView: View {
                             }
                             .buttonStyle(.desktopHover)
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.brandOrange)
                         }
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
@@ -92,7 +99,11 @@ struct SessionListView: View {
                             SessionPosterCard(
                                 session: item,
                                 onOpen: { onOpen(item.name) },
-                                onRename: { name in renamingSession = name; renameDraft = name },
+                                onRename: { name in
+                            renameDraft = name
+                            renameError = nil
+                            renamingSession = name
+                        },
                                 onRegroup: { handleRegroupRequest($0) },
                                 onReanalyzeGoals: { handleReanalyzeGoalsRequest($0) }
                             )
@@ -103,19 +114,11 @@ struct SessionListView: View {
             .padding(22)
         }
         .background(Color.darkBg)
-        .alert("library_rename_session".localized, isPresented: Binding(
+        .sheet(isPresented: Binding(
             get: { renamingSession != nil },
-            set: { if !$0 { renamingSession = nil } }
+            set: { if !$0 { renamingSession = nil; renameError = nil } }
         )) {
-            TextField("library_session_name_placeholder".localized, text: $renameDraft)
-            Button("cancel".localized, role: .cancel) { renamingSession = nil }
-            Button("library_save".localized) {
-                let trimmed = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                if let old = renamingSession, !trimmed.isEmpty {
-                    ClipManager.shared.renameSession(from: old, to: trimmed)
-                }
-                renamingSession = nil
-            }
+            renameSessionSheet
         }
         .alert("results_regroup_confirm_title".localized, isPresented: Binding(
             get: { regroupingSession != nil },
@@ -161,6 +164,76 @@ struct SessionListView: View {
         } message: {
             Text(missingSourceAlertMessage ?? "")
         }
+    }
+
+    private var renameSessionSheet: some View {
+        let oldName = renamingSession ?? ""
+        let trimmed = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("library_rename_session".localized, systemImage: "pencil")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                Spacer()
+            }
+
+            TextField("library_session_name_placeholder".localized, text: $renameDraft)
+                .textFieldStyle(.roundedBorder)
+                .focused($isRenameFieldFocused)
+                .onChange(of: renameDraft) { _, _ in
+                    renameError = nil
+                }
+                .onSubmit {
+                    commitSessionRename(from: oldName)
+                }
+
+            if let renameError {
+                Text(renameError)
+                    .font(.system(size: 11.5))
+                    .foregroundColor(.brandRed)
+            }
+
+            HStack {
+                Spacer()
+                Button("cancel".localized) {
+                    renamingSession = nil
+                    renameError = nil
+                }
+                .buttonStyle(.app(.secondary, size: .compact))
+
+                Button("library_save".localized) {
+                    commitSessionRename(from: oldName)
+                }
+                .buttonStyle(.app(.primary, size: .compact))
+                .disabled(trimmed.isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 360)
+        .background(Color.panelBg)
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                isRenameFieldFocused = true
+            }
+        }
+    }
+
+    private func commitSessionRename(from oldName: String) {
+        let trimmed = renameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !oldName.isEmpty, !trimmed.isEmpty else { return }
+        if trimmed == oldName {
+            renamingSession = nil
+            renameError = nil
+            return
+        }
+        let existsInClips = ClipManager.shared.clips.contains { $0.sessionName == trimmed }
+        if existsInClips {
+            renameError = "已存在同名场次，请换一个名称"
+            return
+        }
+        ClipManager.shared.renameSession(from: oldName, to: trimmed)
+        renamingSession = nil
+        renameError = nil
     }
 
     private func handleRegroupRequest(_ session: SessionAggregate) {
@@ -309,7 +382,7 @@ struct SessionHeroCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .overlay(
             RoundedRectangle(cornerRadius: 16)
-                .stroke(Color.orange.opacity(0.28), lineWidth: 1)
+                .stroke(Color.brandOrange.opacity(0.28), lineWidth: 1)
         )
         .overlay(alignment: .bottomTrailing) { heroActions.padding(28) }
         .contentShape(RoundedRectangle(cornerRadius: 16))
@@ -506,7 +579,7 @@ struct SessionPosterCard: View {
                         if session.pendingCount > 0 {
                             Text("library_pending_count".localized(session.pendingCount))
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Color.brandOrange)
                         }
                     }
                     Spacer(minLength: 0)

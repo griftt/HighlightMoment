@@ -30,7 +30,7 @@ struct SessionGroupingMetaTests {
         #expect(meta.nextSlot == 2)
     }
 
-    @Test("pruneSlots 清空槽位后 nextSlot 重置为 1")
+    @Test("pruneSlots 清空槽位后 nextSlot 重置为 0")
     func pruneSlotsResetsEmptySlots() {
         var meta = SessionGroupingMeta()
         meta.slots = ["auto-stale": 4]
@@ -39,6 +39,6 @@ struct SessionGroupingMetaTests {
         meta.pruneSlots(keeping: [])
 
         #expect(meta.slots.isEmpty)
-        #expect(meta.nextSlot == 1)
+        #expect(meta.nextSlot == 0)
     }
 }

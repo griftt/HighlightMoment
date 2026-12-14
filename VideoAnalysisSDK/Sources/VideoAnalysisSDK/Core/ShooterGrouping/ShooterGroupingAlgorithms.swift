@@ -1487,20 +1487,23 @@ public enum ShooterClusterer {
     /// 兼容旧接口：纯 OSNet 向量聚类
     public static func cluster(
         embeddings: [(clipId: String, vector: [Float])],
-        threshold: Float
+        threshold: Float,
+        maxClusters: Int = 10
     ) -> (assignments: [String: String], groupCount: Int) {
         let items = embeddings.map { ClusterInput(clipId: $0.clipId, vector: $0.vector, bodyProfile: nil) }
-        return cluster(items: items, threshold: threshold)
+        return cluster(items: items, threshold: threshold, maxClusters: maxClusters)
     }
 
     /// 输入 (clipId, normalizedEmbedding, bodyProfile?)，返回 clipId -> "Player_A" / "Player_B" ...
+    /// 篮球比赛场上最多 10 人，默认限制最终自动聚类数不超过 `maxClusters`（10 组）
     public static func cluster(
         items: [ClusterInput],
         threshold: Float,
         heightTolerance: Float = 0.06,
         heightPenaltyWeight: Float = 0.85,
         buildTolerance: Float = 0.12,
-        buildPenaltyWeight: Float = 0.35
+        buildPenaltyWeight: Float = 0.35,
+        maxClusters: Int = 10
     ) -> (assignments: [String: String], groupCount: Int) {
         let n = items.count
         guard n > 0 else { return ([:], 0) }
@@ -1601,6 +1604,33 @@ public enum ShooterClusterer {
                     }
                 }
             }
+        }
+
+        // 硬上限约束：场上最多 maxClusters（默认 10）人，超出时按组间平均相似度从高到低继续归并
+        let effectiveMax = max(1, maxClusters)
+        while clusters.count > effectiveMax {
+            var bestPair: (Int, Int)?
+            var bestSim: Float = -Float.greatestFiniteMagnitude
+            for a in 0..<clusters.count {
+                for b in (a + 1)..<clusters.count {
+                    var sum: Float = 0
+                    var cnt = 0
+                    for i in clusters[a] {
+                        for j in clusters[b] {
+                            sum += sim[i][j]
+                            cnt += 1
+                        }
+                    }
+                    let avg = cnt > 0 ? (sum / Float(cnt)) : -Float.greatestFiniteMagnitude
+                    if avg > bestSim {
+                        bestSim = avg
+                        bestPair = (a, b)
+                    }
+                }
+            }
+            guard let (a, b) = bestPair else { break }
+            clusters[a].append(contentsOf: clusters[b])
+            clusters.remove(at: b)
         }
 
         // 按组大小降序排，其次按出现顺序

@@ -39,6 +39,7 @@ struct ModernAutoEditorView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var pendingManualRimReanalysis: SessionAnalysisSource?
     @ObservedObject private var settings = SettingsService.shared
+    @ObservedObject private var theme = ThemeManager.shared
 
     /// 是否已经看过首次启动的拍摄指南（独立 key，避免被旧标记影响）
     private static let onboardingKey = "ui.cameraGuideSeen.v1"
@@ -47,7 +48,7 @@ struct ModernAutoEditorView: View {
         ZStack {
             // 轻量静态背景层（避免每帧重算 3 个全屏 RadialGradient + GeometryReader）
             LinearGradient(
-                colors: [Color.darkBg, Color(red: 0.05, green: 0.06, blue: 0.09)],
+                colors: [theme.palette.darkBg, theme.palette.panelBg.opacity(0.65)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -69,7 +70,7 @@ struct ModernAutoEditorView: View {
                 ZStack(alignment: .topTrailing) {
                     // 与主画布统一延伸至窗口顶部，消除顶部色差
                     LinearGradient(
-                        colors: [Color.darkBg, Color(red: 0.05, green: 0.06, blue: 0.09)],
+                        colors: [theme.palette.darkBg, theme.palette.panelBg.opacity(0.65)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )

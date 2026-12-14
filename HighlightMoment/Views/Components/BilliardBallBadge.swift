@@ -3,7 +3,7 @@
 //  HighlightMoment
 //
 //  经典美式桌球全员序号徽章：
-//  1–8 实色球（黄/蓝/红/紫/橙/绿/酒红/黑八），9–15+ 经典彩条花球（白底 + 居中彩条）
+//  0 实色青蓝球，1–8 实色球（黄/蓝/红/紫/橙/绿/酒红/黑八），9+ 经典彩条花球（白底 + 居中彩条）
 //
 
 import SwiftUI
@@ -14,7 +14,7 @@ struct BilliardBallBadge: View {
     var diameter: CGFloat = 21
 
     var body: some View {
-        if let number, number >= 1 {
+        if let number, number >= 0 {
             let isStriped = number >= 9
             let baseColor = Self.ballColor(for: number)
             let isTwoDigits = number >= 10
@@ -92,8 +92,11 @@ struct BilliardBallBadge: View {
         }
     }
 
-    /// 美式台球 1–15 标准配色（1–8 实色，9–15 及以上按 1–7 色序循环条纹花球）
+    /// 美式台球 0–15 配色（0 实色青蓝，1–8 实色，9–15 及以上按 1–7 色序循环条纹花球）
     static func ballColor(for number: Int) -> Color {
+        if number == 0 {
+            return Color(red: 0.06, green: 0.72, blue: 0.84) // 0 青蓝
+        }
         let index: Int
         if number == 8 {
             index = 8

@@ -371,7 +371,7 @@
 "library_players_hint" = "球员 · 按数字键分配";
 "library_player_row_help" = "按 %d 分配给 %@";
 "library_tips_title" = "剪辑技巧";
-"library_tips_intro" = "数字键 1–9 对应球员栏左侧的序号；在输入框中打字时快捷键自动暂停。";
+"library_tips_intro" = "数字键 0–9 对应球员栏左侧的序号，按 - 清除归属；在输入框中打字时快捷键自动暂停。";
 "library_tips_playback" = "播放与切换";
 "library_tips_play" = "播放 / 暂停";
 "library_tips_navigate" = "上一 / 下一片段";
@@ -380,7 +380,7 @@
 "library_tips_exclude" = "排除 / 恢复片段";
 "library_tips_confirm" = "确认并下一球";
 "library_tips_players" = "球员分组";
-"library_tips_assign" = "分配给 1–9 号球员";
+"library_tips_assign" = "分配给 0–9 号球员";
 "library_tips_clear" = "清除球员归属";
 "library_tips_merge" = "合并球员（先按 M，再按数字）";
 "library_tips_merge_short" = "合并选中球员";
@@ -474,3 +474,17 @@
 "coach_sidebar_settings_title" = "参数与偏好设置";
 "coach_sidebar_settings_desc" = "可调整识别灵敏度、前后保留时长与输出目录，也可以随时在这里重看功能引导。";
 "settings_replay_tour" = "功能引导";
+
+// MARK: - 多套深色主题
+"settings_theme_title" = "外观主题";
+"settings_theme_desc" = "切换全站深色配色与首页波纹光效，实时生效";
+"settings_matrix_bg_title" = "首页动态字符矩阵";
+"settings_matrix_bg_desc" = "开启首页暗纹字符底景与点击水波涟漪，关闭则显示静谧纯底";
+"theme_court_orange" = "球馆炽橙";
+"theme_court_orange_desc" = "深炭黑 · 篮球橙";
+"theme_obsidian_cyan" = "夜场电青";
+"theme_obsidian_cyan_desc" = "深曜石 · 电光青";
+"theme_royal_gold" = "紫金王朝";
+"theme_royal_gold_desc" = "暗紫夜 · 荣耀金";
+"theme_pro_mono" = "静谧黑棚";
+"theme_pro_mono_desc" = "校色灰 · 香槟金";

@@ -12,6 +12,7 @@ import AppKit
 
 struct CoachMarkOverlay: View {
     @ObservedObject var manager: CoachMarkManager
+    @ObservedObject private var theme = ThemeManager.shared
 
     @State private var measuredBubbleSize: CGSize = CGSize(
         width: CoachMarkBubble.defaultWidth,

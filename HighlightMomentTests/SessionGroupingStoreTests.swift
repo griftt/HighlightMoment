@@ -6,40 +6,40 @@ struct SessionGroupingStoreTests {
     @Test("槽位稳定且合并保留目标槽位")
     func slotsAreStable() {
         var meta = SessionGroupingMeta()
-        #expect(meta.allocateSlot(for: "A") == 1)
-        #expect(meta.allocateSlot(for: "B") == 2)
-        #expect(meta.allocateSlot(for: "A") == 1)
+        #expect(meta.allocateSlot(for: "A") == 0)
+        #expect(meta.allocateSlot(for: "B") == 1)
+        #expect(meta.allocateSlot(for: "A") == 0)
         meta.releaseSlot(for: "A")
-        #expect(meta.allocateSlot(for: "C") == 3)
+        #expect(meta.allocateSlot(for: "C") == 2)
     }
 
     @Test("释放槽位后复用空出的槽位")
     func releasedSlotIsReused() {
         var meta = SessionGroupingMeta()
-        #expect(meta.allocateSlot(for: "A") == 1)
-        #expect(meta.allocateSlot(for: "B") == 2)
+        #expect(meta.allocateSlot(for: "A") == 0)
+        #expect(meta.allocateSlot(for: "B") == 1)
         meta.releaseSlot(for: "B")
-        #expect(meta.allocateSlot(for: "C") == 2)
+        #expect(meta.allocateSlot(for: "C") == 1)
     }
 
     @Test("释放中间槽位后可复用空位")
     func middleHoleIsReused() {
         var meta = SessionGroupingMeta()
-        for index in 1...9 {
+        for index in 0...9 {
             #expect(meta.allocateSlot(for: "g\(index)") == index)
         }
         meta.releaseSlot(for: "g5")
         #expect(meta.allocateSlot(for: "g10") == 5)
     }
 
-    @Test("槽位最多到 9，第 10 个组返回 nil")
+    @Test("槽位最多 10 个（0–9），第 11 个组返回 nil")
     func slotAllocationStopsAtNine() {
         var meta = SessionGroupingMeta()
-        for index in 1...9 {
+        for index in 0...9 {
             #expect(meta.allocateSlot(for: "g\(index)") == index)
         }
         #expect(meta.allocateSlot(for: "g10") == nil)
-        #expect(meta.slots.count == 9)
+        #expect(meta.slots.count == 10)
     }
 
     @Test("手动组可以零片段存在并持久化")

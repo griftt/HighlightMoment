@@ -45,7 +45,7 @@ struct SessionReanalysisRequest: Identifiable, Equatable {
 struct SessionGroupingMeta: Codable, Sendable, Equatable {
     var lastGroupedAt: Date? = nil
     var slots: [String: Int] = [:]
-    var nextSlot: Int = 1
+    var nextSlot: Int = 0
     var manualGroups: [ManualPlayerGroup] = []
     var sourceVideoPaths: [String] = []
     var savedRimX: Double? = nil
@@ -82,7 +82,7 @@ struct SessionGroupingMeta: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         lastGroupedAt = try c.decodeIfPresent(Date.self, forKey: .lastGroupedAt)
         slots = try c.decodeIfPresent([String: Int].self, forKey: .slots) ?? [:]
-        nextSlot = try c.decodeIfPresent(Int.self, forKey: .nextSlot) ?? 1
+        nextSlot = try c.decodeIfPresent(Int.self, forKey: .nextSlot) ?? 0
         manualGroups = try c.decodeIfPresent([ManualPlayerGroup].self, forKey: .manualGroups) ?? []
         sourceVideoPaths = try c.decodeIfPresent([String].self, forKey: .sourceVideoPaths) ?? []
         savedRimX = try c.decodeIfPresent(Double.self, forKey: .savedRimX)
@@ -97,10 +97,10 @@ struct SessionGroupingMeta: Codable, Sendable, Equatable {
         if let existing = slots[groupId] { return existing }
         let used = Set(slots.values)
         var candidate = nextSlot
-        if candidate < 1 || candidate > 9 || used.contains(candidate) {
-            candidate = (1...9).first { !used.contains($0) } ?? 0
+        if candidate < 0 || candidate > 9 || used.contains(candidate) {
+            candidate = (0...9).first { !used.contains($0) } ?? -1
         }
-        guard candidate >= 1 else { return nil }
+        guard candidate >= 0 else { return nil }
         slots[groupId] = candidate
         nextSlot = max(nextSlot, candidate + 1)
         return candidate
@@ -108,8 +108,8 @@ struct SessionGroupingMeta: Codable, Sendable, Equatable {
 
     mutating func releaseSlot(for groupId: String) {
         slots.removeValue(forKey: groupId)
-        // 释放后回收到最小可用槽位，避免删除球员后 1...9 被永久耗尽
-        nextSlot = max(1, (slots.values.max() ?? 0) + 1)
+        // 释放后回收到最小可用槽位，避免删除球员后 0...9 被永久耗尽
+        nextSlot = max(0, (slots.values.max() ?? -1) + 1)
     }
 
     mutating func removeManualGroup(_ groupId: String) {
@@ -121,6 +121,6 @@ struct SessionGroupingMeta: Codable, Sendable, Equatable {
     mutating func pruneSlots(keeping active: Set<String>) {
         let stale = slots.keys.filter { !active.contains($0) }
         for gid in stale { slots.removeValue(forKey: gid) }
-        nextSlot = max(1, (slots.values.max() ?? 0) + 1)
+        nextSlot = max(0, (slots.values.max() ?? -1) + 1)
     }
 }

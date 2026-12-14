@@ -371,7 +371,7 @@
 "library_players_hint" = "Players · Press a Number to Assign";
 "library_player_row_help" = "Press %d to assign to %@";
 "library_tips_title" = "Editing Tips";
-"library_tips_intro" = "Number keys 1–9 match the slots on the left of the player list. Shortcuts pause while typing in a text field.";
+"library_tips_intro" = "Number keys 0–9 match the slots on the left of the player list, and - clears assignment. Shortcuts pause while typing in a text field.";
 "library_tips_playback" = "Playback";
 "library_tips_play" = "Play / Pause";
 "library_tips_navigate" = "Previous / Next clip";
@@ -380,7 +380,7 @@
 "library_tips_exclude" = "Exclude / Restore";
 "library_tips_confirm" = "Confirm & Next";
 "library_tips_players" = "Player Groups";
-"library_tips_assign" = "Assign to Slot 1–9";
+"library_tips_assign" = "Assign to Slot 0–9";
 "library_tips_clear" = "Clear Player";
 "library_tips_merge" = "Merge players (press M, then a number)";
 "library_tips_merge_short" = "Merge Selected Player";
@@ -474,3 +474,17 @@
 "coach_sidebar_settings_title" = "Preferences & Settings";
 "coach_sidebar_settings_desc" = "Tune detection sensitivity, clip buffers, and output folder—or replay this feature tour anytime.";
 "settings_replay_tour" = "Feature Tour";
+
+// MARK: - Dark Themes
+"settings_theme_title" = "Appearance Theme";
+"settings_theme_desc" = "Switch dark palette and home ripple glow in real time";
+"settings_matrix_bg_title" = "Home Matrix Background";
+"settings_matrix_bg_desc" = "Enable ambient character matrix and click ripples on the home canvas";
+"theme_court_orange" = "Court Orange";
+"theme_court_orange_desc" = "Charcoal · Amber";
+"theme_obsidian_cyan" = "Obsidian Cyan";
+"theme_obsidian_cyan_desc" = "Deep Ink · Cyan";
+"theme_royal_gold" = "Royal Gold";
+"theme_royal_gold_desc" = "Violet · Gold";
+"theme_pro_mono" = "Pro Studio";
+"theme_pro_mono_desc" = "Neutral · Champagne";

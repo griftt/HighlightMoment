@@ -10,6 +10,7 @@ import SwiftUI
 
 struct ImportWizardView: View {
     @EnvironmentObject var localization: LocalizationManager
+    @ObservedObject private var theme = ThemeManager.shared
     @StateObject private var session: ImportSession
 
     let onConfirm: ([VideoTaskItem]) -> Void
@@ -268,7 +269,7 @@ struct ImportWizardView: View {
         }
         .padding(.horizontal, 26)
         .padding(.vertical, 14)
-        .background(Color(red: 0.04, green: 0.05, blue: 0.07))
+        .background(theme.palette.darkBg)
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(Color.white.opacity(0.08))
