@@ -295,19 +295,7 @@ class ProcessingViewModel: ObservableObject {
                 wasStoppedEarly: self.wasStoppedByUser
             )
             if !self.wasStoppedByUser {
-                // 分析完成后自动为受影响场次排队人物识别（spec §6.1）；用户手动停止则不触发
-                let generated = Set(self.generatedClips)
-                let sessions = Set(
-                    self.clipManager.clips
-                        .filter { generated.contains($0.videoURL) }
-                        .map(\.sessionName)
-                        .filter { !$0.isEmpty }
-                )
-                MainActor.assumeIsolated {
-                    for session in sessions.sorted() {
-                        ResultsViewModel.shared.enqueueGrouping(for: session)
-                    }
-                }
+                // 进球人分组改为用户手动在审核台点击触发，不再在分析完成后自动执行
                 self.sendCompletionNotification(goalsCount: self.generatedClips.count, videoCount: self.taskQueue.count)
             }
         }

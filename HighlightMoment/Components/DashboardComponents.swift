@@ -63,31 +63,37 @@ struct SidebarBtn: View {
             .background(
                 Group {
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(
                                 LinearGradient(
-                                    colors: [Color.brandOrange.opacity(0.24), Color.brandRed.opacity(0.12)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
+                                    colors: [Color.white.opacity(0.11), Color.white.opacity(0.06)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
                                 )
                             )
                     } else if isHovering {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.white.opacity(0.06))
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.white.opacity(0.05))
                     } else {
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(Color.clear)
                     }
                 }
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(
-                        isSelected ? Color.brandOrange.opacity(0.55) : (isHovering ? Color.white.opacity(0.08) : Color.clear),
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: isSelected
+                                ? [Color.white.opacity(0.20), Color.white.opacity(0.06)]
+                                : (isHovering ? [Color.white.opacity(0.10), Color.white.opacity(0.03)] : [.clear, .clear]),
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
                         lineWidth: 1
                     )
             )
-            .contentShape(RoundedRectangle(cornerRadius: 10))
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()

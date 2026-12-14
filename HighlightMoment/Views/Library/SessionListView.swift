@@ -401,33 +401,13 @@ struct SessionHeroCard: View {
                         .font(.system(size: 12, weight: .semibold))
                     Text("重新识别进球")
                 }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .frame(height: 42)
-                .background(Color.black.opacity(0.48))
-                .clipShape(RoundedRectangle(cornerRadius: 9))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9)
-                        .stroke(Color.white.opacity(0.18), lineWidth: 1)
-                )
             }
-            .buttonStyle(.desktopHover)
+            .buttonStyle(.app(.secondary, size: .large))
 
             Button(action: { onRename(session.name) }) {
                 Text("library_rename".localized)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .frame(height: 42)
-                    .background(Color.black.opacity(0.48))
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9)
-                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
-                    )
             }
-            .buttonStyle(.desktopHover)
+            .buttonStyle(.app(.secondary, size: .large))
 
             Button(action: onOpen) {
                 HStack(spacing: 7) {
@@ -435,20 +415,8 @@ struct SessionHeroCard: View {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .bold))
                 }
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 18)
-                .frame(height: 42)
-                .background(
-                    LinearGradient(colors: [.brandOrange, .brandRed], startPoint: .top, endPoint: .bottom)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 9))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9)
-                        .stroke(Color.orange.opacity(0.45), lineWidth: 1)
-                )
             }
-            .buttonStyle(.desktopHover)
+            .buttonStyle(.app(.primary, size: .large))
         }
     }
 

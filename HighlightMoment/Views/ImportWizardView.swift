@@ -235,14 +235,8 @@ struct ImportWizardView: View {
                     goPrevious()
                 } label: {
                     Text(localization.t("import_prev"))
-                        .font(.system(size: 13, weight: .semibold))
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 10)
-                        .background(Color.white.opacity(0.07))
-                        .foregroundColor(.white.opacity(0.9))
-                        .cornerRadius(10)
                 }
-                .buttonStyle(PressablePlainButtonStyle())
+                .buttonStyle(.app(.secondary, size: .large))
             }
 
             Spacer()
@@ -256,14 +250,8 @@ struct ImportWizardView: View {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 11, weight: .bold))
                     }
-                    .font(.system(size: 13, weight: .bold))
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 10)
-                    .background(canGoNext ? Color.brandOrange : Color.white.opacity(0.1))
-                    .foregroundColor(canGoNext ? .white : .white.opacity(0.4))
-                    .cornerRadius(10)
                 }
-                .buttonStyle(PressablePlainButtonStyle())
+                .buttonStyle(.app(.primary, size: .large))
                 .disabled(!canGoNext)
             } else {
                 Button {
@@ -273,15 +261,8 @@ struct ImportWizardView: View {
                         Image(systemName: "sparkles")
                         Text(localization.t("import_start"))
                     }
-                    .font(.system(size: 13, weight: .bold))
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 10)
-                    .background(LinearGradient(colors: [.brandOrange, .neonBlue], startPoint: .leading, endPoint: .trailing))
-                    .foregroundColor(.white)
-                    .cornerRadius(10)
-                    .shadow(color: .brandOrange.opacity(0.35), radius: 10)
                 }
-                .buttonStyle(PressablePlainButtonStyle())
+                .buttonStyle(.app(.primary, size: .large))
                 .disabled(session.videoURLs.isEmpty)
             }
         }

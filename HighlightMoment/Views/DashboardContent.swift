@@ -195,8 +195,10 @@ struct DashboardContent: View {
                 }
             }
             .buttonStyle(.desktopHover)
+            .focusEffectDisabled()
             .frame(maxWidth: .infinity)
             .frame(height: 360)
+            .coachMarkTarget(.dashboardImportZone, cornerRadius: 22, padding: 8)
             .padding(.horizontal, 60)
             .onHover { hovering in isHovering = hovering }
             .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
@@ -224,20 +226,10 @@ struct DashboardContent: View {
                             .foregroundColor(.brandOrange)
                             .font(.system(size: 12, weight: .semibold))
                         Text(localization.t("guide_open_btn"))
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundColor(.white.opacity(0.9))
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color.brandOrange.opacity(0.14))
-                    .cornerRadius(8)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.brandOrange.opacity(0.35), lineWidth: 1)
-                    )
                 }
-                .buttonStyle(.desktopHover)
+                .buttonStyle(.app(.tinted, size: .compact))
+                .coachMarkTarget(.dashboardCameraGuide, cornerRadius: 8, padding: 6)
             }
         }
         .padding(.vertical, 24)

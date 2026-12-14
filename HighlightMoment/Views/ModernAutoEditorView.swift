@@ -28,6 +28,9 @@ struct ModernAutoEditorView: View {
 
     // App 退到后台时的分析灵动岛
     @StateObject private var islandPresenter = ProcessingIslandPresenter()
+
+    // 聚光灯气泡引导调度器
+    @StateObject private var coachMarkManager = CoachMarkManager()
     
     // 定时器引用，用于在父视图中管理日志同步
     @State private var syncTimer: Timer?
@@ -168,6 +171,12 @@ struct ModernAutoEditorView: View {
                     .transition(.scale(scale: 0.96).combined(with: .opacity))
             }
 
+            if coachMarkManager.isPresenting && canPresentCoachMark {
+                CoachMarkOverlay(manager: coachMarkManager)
+                    .zIndex(9)
+                    .transition(.opacity)
+            }
+
             // 启动开屏页（短暂停留后淡出）
             if showSplash {
                 SplashView()
@@ -175,6 +184,7 @@ struct ModernAutoEditorView: View {
                     .zIndex(10)
             }
         }
+        .environmentObject(coachMarkManager)
         .preferredColorScheme(.dark) // 强制深色模式
         .frame(minWidth: 960, minHeight: 640)
         .onAppear {
@@ -186,13 +196,34 @@ struct ModernAutoEditorView: View {
                 withAnimation(.easeOut(duration: 0.35)) {
                     showSplash = false
                 }
-                guard !hasSeenGuide else { return }
+                guard !hasSeenGuide else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        tryStartDashboardCoachMark()
+                    }
+                    return
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     withAnimation(.easeInOut(duration: 0.25)) {
                         showCameraGuide = true
                     }
                 }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .replayDashboardTour)) { _ in
+            replayDashboardCoachMark()
+        }
+        .onChange(of: selectedTab) { _, newTab in
+            if newTab != "dashboard", coachMarkManager.isPresenting {
+                coachMarkManager.dismissWithoutCompleting()
+            }
+        }
+        .onChange(of: isProcessing) { _, processing in
+            if processing, coachMarkManager.isPresenting {
+                coachMarkManager.dismissWithoutCompleting()
+            }
+        }
+        .onChange(of: coachMarkManager.currentStep) { _, step in
+            ensureSidebarVisibleIfNeeded(for: step)
         }
         .onReceive(NotificationCenter.default.publisher(for: .switchAppTab)) { note in
             if let tab = note.object as? String {
@@ -285,12 +316,58 @@ struct ModernAutoEditorView: View {
         syncTimer = nil
     }
     
+    private var canPresentCoachMark: Bool {
+        !showSplash && !showCameraGuide && pendingManualRimReanalysis == nil
+    }
+
+    private func ensureSidebarVisibleIfNeeded(for step: CoachMarkStep?) {
+        guard let step, step.targetID.requiresSidebarVisible else { return }
+        if columnVisibility != .all {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                columnVisibility = .all
+            }
+        }
+    }
+
+    private func tryStartDashboardCoachMark() {
+        guard selectedTab == "dashboard",
+              !isProcessing,
+              canPresentCoachMark else {
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.25)) {
+            if coachMarkManager.startIfNeeded(.dashboardOnboarding) {
+                ensureSidebarVisibleIfNeeded(for: coachMarkManager.currentStep)
+            }
+        }
+    }
+
+    private func replayDashboardCoachMark() {
+        guard !isProcessing else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            viewModel.lastSummary = nil
+            selectedTab = "dashboard"
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            guard selectedTab == "dashboard", !isProcessing, canPresentCoachMark else { return }
+            withAnimation(.easeInOut(duration: 0.25)) {
+                if coachMarkManager.start(.dashboardOnboarding, force: true) {
+                    ensureSidebarVisibleIfNeeded(for: coachMarkManager.currentStep)
+                }
+            }
+        }
+    }
+
     private func dismissCameraGuide() {
         // 只要用户看过（点「知道了」或点背景关闭），以后都不再自动弹出
         UserDefaults.standard.set(true, forKey: Self.onboardingKey)
         settings.hasSeenOnboarding = true
         withAnimation(.easeInOut(duration: 0.2)) {
             showCameraGuide = false
+        }
+        // 关闭拍摄指南后，紧接启动工作台气泡引导（仅首次未完成时触发）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            tryStartDashboardCoachMark()
         }
     }
 

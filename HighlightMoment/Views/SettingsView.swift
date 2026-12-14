@@ -236,6 +236,18 @@ struct SettingsView: View {
                     Spacer()
                     
                     Button(action: {
+                        NotificationCenter.default.post(name: .replayDashboardTour, object: nil)
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.brandOrange)
+                            Text(localization.t("settings_replay_tour"))
+                        }
+                    }
+                    .buttonStyle(.app(.tinted, size: .regular))
+                    
+                    Button(action: {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             settings.resetToDefaults()
                         }
@@ -244,19 +256,9 @@ struct SettingsView: View {
                             Image(systemName: "arrow.counterclockwise")
                                 .font(.system(size: 12, weight: .semibold))
                             Text(localization.t("settings_reset"))
-                                .font(.system(size: 12, weight: .semibold))
                         }
-                        .foregroundColor(.white.opacity(0.9))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Color.white.opacity(0.08))
-                        .cornerRadius(8)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(Color.white.opacity(0.14), lineWidth: 1)
-                        )
                     }
-                    .buttonStyle(.desktopHover)
+                    .buttonStyle(.app(.secondary, size: .regular))
                 }
                 .padding(18)
                 .background(Color.white.opacity(0.03))

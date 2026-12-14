@@ -401,9 +401,9 @@
 "library_confirm_delete_group" = "Delete Group";
 "library_delete_group_message" = "Deleting \"%@\" will not delete its %d goal videos. They will all move to To Review so you can reassign them.";
 "library_export_session" = "Export Session";
-"library_export_single" = "Export Each Clip";
-"library_export_merged" = "Merge Whole Session";
-"library_export_per_player" = "Export by Player";
+"library_export_single" = "Per Goal";
+"library_export_merged" = "Full Game";
+"library_export_per_player" = "By Player";
 "library_export_confirm_title" = "Export Session";
 "library_export_confirm_message" = "Will export %d files. %d to-review and %d excluded clips are skipped; %d clips are missing their source video.";
 "library_export_choose_dir" = "Choose Folder and Export";
@@ -460,3 +460,17 @@
 "library_poster_score_subtitle" = "Goals · %d players";
 "library_filter_verdict_pending" = "Verdict Pending (%d)";
 "library_filter_excluded" = "Excluded";
+
+// MARK: - Spotlight Coach Marks
+"coach_btn_skip" = "Skip";
+"coach_btn_next" = "Next";
+"coach_btn_done" = "Got it";
+"coach_dashboard_import_title" = "Import Game Videos";
+"coach_dashboard_import_desc" = "Drag one or more game videos here, or click to browse. AI runs offline to detect and clip every goal.";
+"coach_dashboard_guide_title" = "Camera Setup Guide";
+"coach_dashboard_guide_desc" = "Not sure where to place your phone? Reopen the recommended camera angles and detection tips anytime.";
+"coach_sidebar_library_title" = "Highlight Library & Review";
+"coach_sidebar_library_desc" = "Detected goals are organized by session here for quick review, scorer grouping, and one-click export.";
+"coach_sidebar_settings_title" = "Preferences & Settings";
+"coach_sidebar_settings_desc" = "Tune detection sensitivity, clip buffers, and output folder—or replay this feature tour anytime.";
+"settings_replay_tour" = "Feature Tour";

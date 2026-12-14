@@ -94,6 +94,10 @@ struct ModernResultsView: View {
     @State private var mergeSourceGroupId: String?
     @State private var showAddPlayer = false
     @State private var showShortcutTips = false
+    @ObservedObject private var tagStore = GlobalTagStore.shared
+    @State private var showNewTagSheet = false
+    @State private var newTagDraft = ""
+    @State private var tagTargetClips: [HighlightClip] = []
     @FocusState private var isWorkbenchFocused: Bool
     @FocusState private var isTextInputFocused: Bool
 
@@ -167,6 +171,9 @@ struct ModernResultsView: View {
                     showAddPlayer = false
                 }
             )
+        }
+        .sheet(isPresented: $showNewTagSheet) {
+            newGlobalTagSheet
         }
         .sheet(isPresented: $showShortcutTips) {
             ShortcutTipsSheet()
@@ -1341,50 +1348,6 @@ struct ModernResultsView: View {
                 inspectorTabButton(title: localization.t("results_inspector_groups"), tab: .groups)
                 inspectorTabButton(title: localization.t("results_inspector_retrim"), tab: .retrim)
                 Spacer()
-                if inspectorTab == .groups {
-                    Button(action: {
-                        if viewModel.playerStats.isEmpty {
-                            viewModel.runPlayerGroupingForCurrentScope()
-                        } else {
-                            showRegroupConfirm = true
-                        }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 10.5, weight: .semibold))
-                            Text(localization.t("results_regroup_confirm_action"))
-                                .font(.system(size: 11, weight: .medium))
-                            InlineKeyCap(text: "⌘R", tone: .accent)
-                        }
-                        .foregroundColor(viewModel.isGroupingPlayers ? .secondary.opacity(0.5) : .brandOrange)
-                        .padding(.horizontal, 7)
-                        .frame(height: 24)
-                        .background(Color.brandOrange.opacity(0.12))
-                        .cornerRadius(6)
-                    }
-                    .buttonStyle(.desktopHover)
-                    .keyboardShortcut("r", modifiers: .command)
-                    .disabled(viewModel.isGroupingPlayers || viewModel.selectedSession == nil)
-                    .help(localization.t("results_regroup_shooters") + " (⌘R)")
-
-                    Button(action: {
-                        // 走 AddPlayerSheet，确保新球员登记进 manualGroups
-                        showAddPlayer = true
-                    }) {
-                        HStack(spacing: 3) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(.secondary)
-                            InlineKeyCap(text: "N")
-                        }
-                        .padding(.horizontal, 5)
-                        .frame(height: 24)
-                        .background(Color.white.opacity(0.06))
-                        .cornerRadius(6)
-                    }
-                    .buttonStyle(.desktopHover)
-                    .help("library_add_player".localized + " (N)")
-                }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -1452,7 +1415,6 @@ struct ModernResultsView: View {
             sourceMissingWarning
             groupQuickFilterRow(for: clip)
             groupingErrorBanner
-            pendingReviewBanner(for: clip)
 
             if viewModel.isGroupingCurrentScope {
                 BasketballBounceProgressView(
@@ -1516,41 +1478,6 @@ struct ModernResultsView: View {
     }
 
     @ViewBuilder
-    private func pendingReviewBanner(for clip: HighlightClip) -> some View {
-        if clip.playerNeedsReview && clip.playerGroupId != nil {
-            HStack(spacing: 8) {
-                Circle().fill(Color.yellow).frame(width: 6, height: 6)
-                Text(clip.displayPlayerName ?? "")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.9))
-                Spacer()
-                Button {
-                    guard !viewModel.isGroupingCurrentScope else { return }
-                    undoStack.push(.assignment(before: snapshot(of: clip, slot: currentSlot(for: clip))))
-                    ClipManager.shared.confirmPlayerGroup(for: clip)
-                    stepClip(offset: 1)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("library_confirm_next".localized)
-                        InlineKeyCap(text: "↩", tone: .onBright)
-                    }
-                }
-                .buttonStyle(.desktopHover)
-                .font(.system(size: 10.5, weight: .bold))
-                .foregroundColor(.black)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.neonGreen)
-                .cornerRadius(6)
-                .disabled(viewModel.isGroupingCurrentScope)
-            }
-            .padding(8)
-            .background(Color.yellow.opacity(0.1))
-            .cornerRadius(8)
-        }
-    }
-
-    @ViewBuilder
     private func inspectorTabButton(title: String, tab: InspectorTab) -> some View {
         let active = inspectorTab == tab
         Button(action: {
@@ -1595,8 +1522,42 @@ struct ModernResultsView: View {
             if viewModel.sessionNeedsReviewCount > 0 {
                 reviewGroupFilterChip
             }
-            Spacer()
+            Spacer(minLength: 4)
+            regroupShootersButton
         }
+    }
+
+    private var hasGroupedCurrentSession: Bool {
+        if !viewModel.playerStats.isEmpty { return true }
+        guard let session = viewModel.selectedSession else { return false }
+        return ClipManager.shared.groupingMeta(for: session).lastGroupedAt != nil
+    }
+
+    private var regroupShootersButton: some View {
+        let hasGrouped = hasGroupedCurrentSession
+        let buttonTitle = hasGrouped
+            ? (localization.isChinese ? "重新分组" : "Regroup")
+            : (localization.isChinese ? "进球分组" : "Group Scorers")
+        return Button(action: {
+            if !hasGrouped {
+                viewModel.runPlayerGroupingForCurrentScope()
+            } else {
+                showRegroupConfirm = true
+            }
+        }) {
+            HStack(spacing: 4) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(.brandOrange)
+                Text(buttonTitle)
+                    .font(.system(size: 11, weight: .medium))
+                InlineKeyCap(text: "⌘R", tone: .accent)
+            }
+        }
+        .buttonStyle(.app(.tinted, size: .compact))
+        .keyboardShortcut("r", modifiers: .command)
+        .disabled(viewModel.isGroupingPlayers || viewModel.selectedSession == nil)
+        .help("\(buttonTitle) (⌘R)")
     }
 
     /// 全部/球员待确认 是二选一的筛选：选中项实心高亮，未选中项只留描边。
@@ -1787,6 +1748,7 @@ struct ModernResultsView: View {
                                 onDelete: { deleteAndAdvance(clip) }
                             )
                             .id(clip.id)
+                            .nativeContextMenu { clipContextMenuEntries(for: clip) }
                             .onAppear {
                                 // 只对进入可视区的卡片按需加载；滚出可视区不补请求。
                                 if clip.thumbnail == nil {
@@ -2001,11 +1963,7 @@ struct ModernResultsView: View {
         guard let session, appliedEntrySession != session else { return }
         appliedEntrySession = session
         viewModel.selectedSession = session
-        // 首次进入该场次且从未识别过时自动排队一次人物识别（spec §6.1）
-        if ClipManager.shared.groupingMeta(for: session).lastGroupedAt == nil,
-           viewModel.clips.contains(where: { $0.sessionName == session }) {
-            viewModel.enqueueGrouping(for: session)
-        }
+        // 进球人分组由用户在右侧栏手动点击「进球分组」触发，进入场次时不自动执行
         // 审核台只用 theater 布局；人物墙是旧入口，进入场次时强制关掉
         viewModel.isPeopleWallActive = false
     }
@@ -2231,9 +2189,181 @@ struct ModernResultsView: View {
 
     /// 输入框聚焦时让出快捷键，避免重命名/新建球员时数字键触发分配。
     private func handleKey(_ action: () -> Void) -> KeyPress.Result {
-        guard !isTextInputFocused, !showAddPlayer else { return .ignored }
+        guard !isTextInputFocused, !showAddPlayer, !showNewTagSheet else { return .ignored }
         action()
         return .handled
+    }
+
+    // MARK: - 片段卡片右键菜单（分配球员 + 跨视频全局标签）
+
+    private func contextActionTargets(for clip: HighlightClip) -> [HighlightClip] {
+        if selectedClipIDs.contains(clip.id) && selectedClipIDs.count > 1 {
+            let selected = visibleClips.filter { selectedClipIDs.contains($0.id) }
+            if !selected.isEmpty { return selected }
+        }
+        return [clip]
+    }
+
+    private func clipContextMenuEntries(for clip: HighlightClip) -> [ClipContextMenuEntry] {
+        let targets = contextActionTargets(for: clip)
+        let batchSuffix = targets.count > 1 ? "（\(targets.count) 段）" : ""
+        let headerTitle = targets.count > 1 ? "已选中 \(targets.count) 个片段" : clip.title
+        let accentNS = NSColor(Color.brandOrange)
+
+        var playerItems: [ClipContextMenuEntry] = []
+        if viewModel.playerStats.isEmpty {
+            playerItems.append(.item("暂无球员，请先新增", enabled: false) {})
+        } else {
+            for (index, stat) in viewModel.playerStats.enumerated() {
+                let isAllAssigned = targets.allSatisfy { $0.playerGroupId == stat.groupId }
+                let displayNum = stat.slot ?? (index + 1)
+                playerItems.append(.item(
+                    stat.displayName,
+                    subtitle: "\(stat.count) 球",
+                    icon: .billiardBall(displayNum),
+                    checked: isAllAssigned,
+                    enabled: !viewModel.isGroupingCurrentScope
+                ) {
+                    assignClips(
+                        targets,
+                        groupId: stat.groupId,
+                        groupName: stat.displayName,
+                        avatarPath: stat.avatarPath
+                    )
+                })
+            }
+        }
+        playerItems.append(.separator)
+        playerItems.append(.item(
+            "library_add_player".localized,
+            icon: .symbol("person.badge.plus", color: accentNS)
+        ) {
+            showAddPlayer = true
+        })
+        if targets.contains(where: { $0.playerGroupId != nil }) {
+            playerItems.append(.item(
+                "library_clear_player_assignment".localized,
+                icon: .symbol("person.fill.xmark"),
+                enabled: !viewModel.isGroupingCurrentScope
+            ) {
+                guard !viewModel.isGroupingCurrentScope else { return }
+                undoStack.push(.batchAssignment(before: targets.map { snapshot(of: $0, slot: currentSlot(for: $0)) }))
+                ClipManager.shared.assignPlayerGroup(for: targets, groupId: nil, groupName: nil, source: .auto)
+            })
+        }
+
+        var tagItems: [ClipContextMenuEntry] = tagStore.tags.map { tag in
+            let isAllTagged = targets.allSatisfy { $0.tags.contains(tag) }
+            let dotColor = NSColor(GlobalTagStore.color(for: tag))
+            return .item(tag, icon: .colorDot(dotColor), checked: isAllTagged) {
+                ClipManager.shared.toggleTag(tag, for: targets)
+            }
+        }
+        tagItems.append(.separator)
+        tagItems.append(.item(
+            "新建全局标签…",
+            icon: .symbol("plus.circle.fill", color: accentNS)
+        ) {
+            tagTargetClips = targets
+            newTagDraft = ""
+            showNewTagSheet = true
+        })
+
+        return [
+            .header(headerTitle),
+            .submenu("分配给球员\(batchSuffix)", icon: .symbol("person.2.fill", color: accentNS), children: playerItems),
+            .submenu("打标签\(batchSuffix)", icon: .symbol("tag.fill", color: accentNS), children: tagItems),
+            .separator,
+            .item(
+                clip.selectionStatus == .excluded ? "library_restore_clip".localized : "library_exclude_clip".localized,
+                icon: .symbol(clip.selectionStatus == .excluded ? "arrow.uturn.backward.circle" : "eye.slash")
+            ) {
+                if activeClip?.id != clip.id {
+                    selectAndPlay(clip)
+                }
+                toggleExclude()
+            },
+            .item("在访达中显示", icon: .symbol("folder")) {
+                NSWorkspace.shared.activateFileViewerSelecting([clip.videoURL])
+            },
+            .separator,
+            .item("删除片段", icon: .symbol("trash"), destructive: true) {
+                deleteAndAdvance(clip)
+            }
+        ]
+    }
+
+    private var newGlobalTagSheet: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("新建全局标签", systemImage: "tag.fill")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                Spacer()
+                Text("跨视频全系统通用")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+
+            TextField("输入标签名（如：关键球 / 晃倒 / 后撤步）", text: $newTagDraft)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { commitNewGlobalTag() }
+
+            if !tagStore.tags.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("已有全局标签（点击直接应用）")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(tagStore.tags, id: \.self) { tag in
+                                let tagColor = GlobalTagStore.color(for: tag)
+                                Button {
+                                    ClipManager.shared.addTag(tag, for: tagTargetClips)
+                                    showNewTagSheet = false
+                                } label: {
+                                    Text(tag)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundColor(tagColor)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(tagColor.opacity(0.14))
+                                        .clipShape(Capsule())
+                                        .overlay(
+                                            Capsule().stroke(tagColor.opacity(0.35), lineWidth: 1)
+                                        )
+                                }
+                                .buttonStyle(.desktopHover)
+                            }
+                        }
+                    }
+                }
+            }
+
+            HStack {
+                Spacer()
+                Button("取消") {
+                    showNewTagSheet = false
+                }
+                .buttonStyle(.app(.secondary, size: .compact))
+
+                Button("创建并应用") {
+                    commitNewGlobalTag()
+                }
+                .buttonStyle(.app(.primary, size: .compact))
+                .disabled(newTagDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 360)
+        .background(Color.panelBg)
+    }
+
+    private func commitNewGlobalTag() {
+        guard let created = tagStore.addTag(newTagDraft) else { return }
+        ClipManager.shared.addTag(created, for: tagTargetClips)
+        newTagDraft = ""
+        showNewTagSheet = false
     }
 
     private func togglePlayback() {
@@ -2896,6 +3026,27 @@ struct HighlightClipCard: View {
                     Text(String(format: "%.1fs", clip.duration))
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundColor(.secondary)
+                }
+
+                if !clip.tags.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(Array(clip.tags.prefix(3)), id: \.self) { tag in
+                            let tagColor = GlobalTagStore.color(for: tag)
+                            Text(tag)
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundColor(tagColor)
+                                .lineLimit(1)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(tagColor.opacity(0.14))
+                                .clipShape(Capsule())
+                        }
+                        if clip.tags.count > 3 {
+                            Text("+\(clip.tags.count - 3)")
+                                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
 
                 if !isCompact {
