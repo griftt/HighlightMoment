@@ -17,6 +17,8 @@ struct DashboardContent: View {
     @Binding var progress: Double
     @Binding var logs: [LogEntry]
     @ObservedObject var viewModel: ProcessingViewModel
+    @ObservedObject private var settings = SettingsService.shared
+    @ObservedObject private var resultsViewModel = ResultsViewModel.shared
     @Binding var startTime: Date
     let onStartProcessing: () -> Void
     let onOpenLibrary: () -> Void
@@ -30,6 +32,7 @@ struct DashboardContent: View {
     @State private var isPauseHovering = false
     @State private var isStopHovering = false
     @State private var showDebugLogs = false
+    @State private var matrixRipples: [MatrixRipple] = []
     
     // 导入预处理弹窗状态
     @State private var showImportDialog = false
@@ -72,168 +75,340 @@ struct DashboardContent: View {
         }
     }
     
-    // MARK: - 1. 空闲导入态（真拖拽 + 多文件支持）
+    // MARK: - 1. 空闲导入态（暗暖字符矩阵 + 点击波纹 + 哑光炭黑主卡片）
 
     private var idleImportView: some View {
         ZStack {
-            TechParticleFieldBackground()
-                .allowsHitTesting(false)
+            AmbientMatrixRippleBackground(
+                ripples: matrixRipples,
+                isDropTargeted: isDropTargeted
+            )
+            .allowsHitTesting(false)
 
-            VStack(spacing: 20) {
-            if let err = viewModel.errorMessage {
-                HStack(spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundColor(.brandRed)
-                    Text(err)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.white)
-                    Spacer()
-                    Button(action: { viewModel.errorMessage = nil }) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.secondary)
-                    }
-                    .buttonStyle(.desktopHover)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(Color.brandRed.opacity(0.18))
-                .cornerRadius(12)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.brandRed.opacity(0.45), lineWidth: 1)
-                )
-                .padding(.horizontal, 60)
-            }
-
-            let accentColor: Color = isDropTargeted ? .neonBlue : .brandOrange
-            let isHighlighted = isHovering || isDropTargeted
-
-            Button(action: openFilePanel) {
-                ZStack {
-                    // 精致暗色玻璃底面 + 细虚线光边 + 四角微准星
-                    RoundedRectangle(cornerRadius: 22)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(isDropTargeted ? 0.075 : (isHovering ? 0.048 : 0.026)),
-                                    Color.white.opacity(0.012)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 22)
-                                .strokeBorder(
-                                    LinearGradient(
-                                        colors: isHighlighted
-                                            ? [accentColor.opacity(0.85), accentColor.opacity(0.35)]
-                                            : [Color.brandOrange.opacity(0.42), Color.white.opacity(0.12)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ),
-                                    style: StrokeStyle(lineWidth: isDropTargeted ? 1.8 : 1.2, dash: [6, 6])
-                                )
-                        )
-                        .overlay(
-                            ViewfinderCornersShape(cornerLength: 16, inset: isHighlighted ? 10 : 13)
-                                .stroke(
-                                    accentColor.opacity(isHighlighted ? 0.9 : 0.45),
-                                    style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
-                                )
-                        )
-                        .shadow(
-                            color: accentColor.opacity(isHighlighted ? 0.14 : 0.04),
-                            radius: isHighlighted ? 22 : 12
-                        )
-                        .scaleEffect(isDropTargeted ? 1.015 : (isHovering ? 1.006 : 1.0))
-                        .animation(.easeOut(duration: 0.2), value: isHovering)
-                        .animation(.easeOut(duration: 0.15), value: isDropTargeted)
-
-                    VStack(spacing: 20) {
-                        ZStack {
-                            Circle()
-                                .fill(
-                                    RadialGradient(
-                                        colors: [
-                                            accentColor.opacity(isHighlighted ? 0.24 : 0.12),
-                                            accentColor.opacity(0)
-                                        ],
-                                        center: .center,
-                                        startRadius: 8,
-                                        endRadius: 62
-                                    )
-                                )
-                                .frame(width: 124, height: 124)
-
-                            Image(systemName: "basketball.fill")
-                                .font(.system(size: 46, weight: .light))
-                                .foregroundColor(.brandOrange.opacity(0.18))
-
-                            Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "plus")
-                                .font(.system(size: 36, weight: .medium))
-                                .foregroundColor(isDropTargeted ? .neonBlue : .brandOrange)
-                        }
-
-                        VStack(spacing: 8) {
-                            Text(isDropTargeted ? localization.t("dashboard_drop_release") : localization.t("dashboard_import_title"))
-                                .font(.title2)
-                                .fontWeight(.semibold)
-                                .foregroundColor(.white)
-                            Text(localization.t("dashboard_import_subtitle"))
-                                .font(.subheadline)
+            VStack(spacing: 18) {
+                if let err = viewModel.errorMessage {
+                    HStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.brandRed)
+                        Text(err)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.white)
+                        Spacer()
+                        Button(action: { viewModel.errorMessage = nil }) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(.secondary)
-                            Text(localization.t("dashboard_import_batch_hint"))
-                                .font(.caption)
-                                .foregroundColor(.secondary.opacity(0.75))
-                            Text(localization.t("dashboard_format_hint"))
-                                .font(.caption)
-                                .foregroundColor(.secondary.opacity(0.6))
                         }
+                        .buttonStyle(.desktopHover)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(Color.brandRed.opacity(0.18))
+                    .cornerRadius(12)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.brandRed.opacity(0.45), lineWidth: 1)
+                    )
+                    .frame(maxWidth: 660)
+                }
+
+                let accentColor: Color = isDropTargeted ? .neonBlue : .brandOrange
+                let isHighlighted = isHovering || isDropTargeted
+
+                VStack(alignment: .leading, spacing: 14) {
+                    // 顶部问候标题行
+                    HStack(spacing: 9) {
+                        Image(systemName: "basketball.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [Color(red: 1.0, green: 0.62, blue: 0.34), .brandOrange],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                        Text(localization.isChinese ? "准备剪辑哪场球？" : "Ready to clip your game?")
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .foregroundColor(.white.opacity(0.95))
+                    }
+                    .padding(.leading, 4)
+
+                    // 中央哑光炭黑圆角主面板
+                    VStack(alignment: .leading, spacing: 14) {
+                        // 面板顶栏：本地引擎状态 + 机位指南入口
+                        HStack(spacing: 10) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(Color.brandOrange)
+                                    .frame(width: 6, height: 6)
+                                Text(localization.isChinese ? "本地离线工作台" : "Offline Studio")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.88))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.white.opacity(0.07))
+                            .clipShape(Capsule())
+
+                            Spacer()
+
+                            Button(action: onShowCameraGuide) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "camera.viewfinder")
+                                        .foregroundColor(.brandOrange)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                    Text(localization.t("guide_open_btn"))
+                                }
+                            }
+                            .buttonStyle(.app(.tinted, size: .compact))
+                            .coachMarkTarget(.dashboardCameraGuide, cornerRadius: 8, padding: 6)
+                        }
+
+                        // 核心拖拽导入内卡片（含半场球场暗纹 + 实心橙主胶囊）
+                        Button(action: openFilePanel) {
+                            ZStack {
+                                // 极细腻的篮球半场几何线框水印
+                                CourtBlueprintWatermark(
+                                    tint: isHighlighted ? accentColor : .white,
+                                    opacity: isHighlighted ? 0.11 : 0.045
+                                )
+                                .allowsHitTesting(false)
+
+                                // 顶部聚光微光
+                                RadialGradient(
+                                    colors: [
+                                        accentColor.opacity(isHighlighted ? 0.16 : 0.07),
+                                        Color.clear
+                                    ],
+                                    center: .top,
+                                    startRadius: 10,
+                                    endRadius: 240
+                                )
+                                .allowsHitTesting(false)
+
+                                VStack(spacing: 14) {
+                                    ZStack {
+                                        Circle()
+                                            .fill(accentColor.opacity(isHighlighted ? 0.22 : 0.12))
+                                            .frame(width: 54, height: 54)
+                                        Circle()
+                                            .strokeBorder(accentColor.opacity(isHighlighted ? 0.65 : 0.30), lineWidth: 1)
+                                            .frame(width: 54, height: 54)
+                                        Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "plus")
+                                            .font(.system(size: 22, weight: .semibold))
+                                            .foregroundColor(isDropTargeted ? .neonBlue : .brandOrange)
+                                    }
+
+                                    VStack(spacing: 5) {
+                                        Text(isDropTargeted ? localization.t("dashboard_drop_release") : localization.t("dashboard_import_title"))
+                                            .font(.system(size: 18, weight: .semibold))
+                                            .foregroundColor(.white)
+                                        Text(localization.t("dashboard_import_subtitle"))
+                                            .font(.system(size: 12.5))
+                                            .foregroundColor(.white.opacity(0.60))
+                                    }
+
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "folder.badge.plus")
+                                            .font(.system(size: 12, weight: .semibold))
+                                        Text(localization.isChinese ? "选择比赛视频" : "Browse Videos")
+                                            .font(.system(size: 12.5, weight: .semibold))
+                                        Text("⌘O")
+                                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 2)
+                                            .background(Color.black.opacity(0.22))
+                                            .cornerRadius(4)
+                                    }
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 7)
+                                    .background(
+                                        LinearGradient(
+                                            colors: [Color.brandOrangeLight.opacity(0.95), Color.brandOrangeDeep],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        )
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
+                                    )
+                                    .shadow(color: Color.brandOrange.opacity(0.26), radius: 8, y: 3)
+
+                                    Text("\(localization.t("dashboard_import_batch_hint")) · \(localization.t("dashboard_format_hint"))")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.white.opacity(0.36))
+                                        .lineLimit(1)
+                                        .padding(.horizontal, 16)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 236)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(
+                                        Color(red: 0.105, green: 0.102, blue: 0.106)
+                                            .opacity(isDropTargeted ? 0.98 : (isHovering ? 0.94 : 0.88))
+                                    )
+                            )
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(
+                                        LinearGradient(
+                                            colors: isHighlighted
+                                                ? [accentColor.opacity(0.75), accentColor.opacity(0.28)]
+                                                : [Color.white.opacity(0.14), Color.white.opacity(0.05)],
+                                            startPoint: .top,
+                                            endPoint: .bottom
+                                        ),
+                                        lineWidth: isDropTargeted ? 1.5 : 1
+                                    )
+                            )
+                            .scaleEffect(isDropTargeted ? 1.012 : (isHovering ? 1.004 : 1.0))
+                            .animation(.easeOut(duration: 0.18), value: isHovering)
+                            .animation(.easeOut(duration: 0.15), value: isDropTargeted)
+                        }
+                        .buttonStyle(.desktopHover)
+                        .focusEffectDisabled()
+                        .coachMarkTarget(.dashboardImportZone, cornerRadius: 14, padding: 6)
+                        .onHover { hovering in isHovering = hovering }
+                        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+                            handleDrop(providers: providers)
+                        }
+
+                        // 轻盈单行状态条（无进度条、无厚重卡片、统一主题橙）
+                        HStack(spacing: 8) {
+                            Button(action: onOpenLibrary) {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "play.rectangle.on.rectangle.fill")
+                                        .font(.system(size: 10.5))
+                                        .foregroundColor(.brandOrange)
+                                    Text(localization.isChinese
+                                         ? "精彩库 \(resultsViewModel.sessionAggregates.count) 场 · \(resultsViewModel.clips.count) 球"
+                                         : "Library \(resultsViewModel.sessionAggregates.count) · \(resultsViewModel.clips.count) goals")
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .monospacedDigit()
+                                        .foregroundColor(.white.opacity(0.82))
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundColor(.brandOrange.opacity(0.8))
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Color.brandOrange.opacity(0.10))
+                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .strokeBorder(Color.brandOrange.opacity(0.26), lineWidth: 1)
+                                )
+                            }
+                            .buttonStyle(.desktopHover)
+                            .focusEffectDisabled()
+
+                            Spacer(minLength: 4)
+
+                            HStack(spacing: 12) {
+                                HStack(spacing: 5) {
+                                    Text(detectionModeLabel)
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundColor(.white.opacity(0.65))
+                                    Text(trackerBadgeText)
+                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                        .foregroundColor(.brandOrange.opacity(0.9))
+                                }
+
+                                Rectangle()
+                                    .fill(Color.white.opacity(0.12))
+                                    .frame(width: 1, height: 11)
+
+                                Text(localization.isChinese
+                                     ? String(format: "单球 %.1fs", settings.clipLeadSeconds + settings.clipTrailSeconds)
+                                     : String(format: "Clip %.1fs", settings.clipLeadSeconds + settings.clipTrailSeconds))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .monospacedDigit()
+                                    .foregroundColor(.white.opacity(0.55))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color.white.opacity(0.035))
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.07), lineWidth: 1)
+                            )
+                        }
+
+                        // 底部隐私条
+                        HStack(spacing: 8) {
+                            Image(systemName: "lock.shield.fill")
+                                .foregroundColor(.brandOrange.opacity(0.85))
+                                .font(.system(size: 11.5))
+                            Text(localization.t("dashboard_local_privacy"))
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.white.opacity(0.52))
+                            Spacer()
+                        }
+                        .padding(.horizontal, 4)
+                    }
+                    .padding(18)
+                    .background(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(Color(red: 0.085, green: 0.082, blue: 0.084).opacity(0.92))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.14), Color.white.opacity(0.05)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1
+                            )
+                    )
+                    .shadow(color: .black.opacity(0.55), radius: 32, y: 14)
+                    .overlay(alignment: .topTrailing) {
+                        PixelCourtPets(mode: .idle)
+                            .offset(x: -22, y: -39)
                     }
                 }
+                .frame(maxWidth: 660)
+                .padding(.horizontal, 40)
             }
-            .buttonStyle(.desktopHover)
-            .focusEffectDisabled()
-            .frame(maxWidth: .infinity)
-            .frame(height: 360)
-            .coachMarkTarget(.dashboardImportZone, cornerRadius: 22, padding: 8)
-            .padding(.horizontal, 60)
-            .onHover { hovering in isHovering = hovering }
-            .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
-                handleDrop(providers: providers)
-            }
-
-            // 底部快捷条：隐私说明 + 机位示范指南入口
-            HStack(spacing: 14) {
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.shield.fill")
-                        .foregroundColor(.neonGreen)
-                        .font(.system(size: 12))
-                    Text(localization.t("dashboard_local_privacy"))
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(Color.white.opacity(0.04))
-                .cornerRadius(8)
-
-                Button(action: onShowCameraGuide) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "camera.viewfinder")
-                            .foregroundColor(.brandOrange)
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(localization.t("guide_open_btn"))
-                    }
-                }
-                .buttonStyle(.app(.tinted, size: .compact))
-                .coachMarkTarget(.dashboardCameraGuide, cornerRadius: 8, padding: 6)
-            }
+            .padding(.vertical, 24)
         }
-        .padding(.vertical, 24)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            SpatialTapGesture()
+                .onEnded { value in
+                    triggerMatrixRipple(at: value.location)
+                }
+        )
+    }
+
+    private var detectionModeLabel: String {
+        switch settings.detectionSensitivity {
+        case "strict": return localization.t("settings_mode_strict")
+        case "highRecall": return localization.t("settings_mode_loose")
+        default: return localization.t("settings_mode_balanced")
         }
+    }
+
+    private var trackerBadgeText: String {
+        switch settings.ballTracker {
+        case "ocSort": return "OC-SORT"
+        case "byteTrack": return "ByteTrack"
+        default: return "Legacy"
+        }
+    }
+
+    private func triggerMatrixRipple(at location: CGPoint) {
+        let now = Date().timeIntervalSinceReferenceDate
+        matrixRipples.removeAll { now - $0.createdAt > AmbientMatrixRippleBackground.rippleDuration }
+        matrixRipples.append(MatrixRipple(origin: location, createdAt: now))
     }
     
     // MARK: - 2. 分析进行中 HUD（进度环 + 篮筐锁定预览 + 实时进球流 + 可折叠日志）
@@ -241,6 +416,29 @@ struct DashboardContent: View {
     private var processingHUD: some View {
         ScrollView {
             VStack(spacing: 18) {
+                // 识别进球伴随像素小宠物（迈步拍球 + 每次进新球欢呼起跳 +1 + 暂停打盹）
+                VStack(spacing: 0) {
+                    PixelCourtPets(
+                        mode: viewModel.isPaused ? .paused : .analyzing,
+                        goalsCount: viewModel.generatedClips.count,
+                        trackWidth: 320
+                    )
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.clear,
+                                    Color.brandOrange.opacity(0.55),
+                                    Color.brandOrange.opacity(0.25),
+                                    Color.clear
+                                ],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: 360, height: 1.5)
+                }
+
                 // 批量队列提示
                 if viewModel.taskQueue.count > 1 {
                     HStack(spacing: 8) {
