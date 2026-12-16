@@ -1,3 +1,4 @@
+import io
 import json
 from pathlib import Path
 
@@ -55,3 +56,12 @@ def test_progress_throttle():
     assert throttle.should_log(1.0) is False
     assert throttle.should_log(5.0) is True
     assert throttle.should_log(6.0) is False
+
+
+def test_logger_writes_to_stream(tmp_path: Path):
+    stream = io.StringIO()
+    logger = HMLogger(tmp_path / "x.log", stream=stream)
+    logger.info("analyzer", "progress", percent=50)
+    logger.close()
+    assert "progress" in stream.getvalue()
+    assert "percent=50" in stream.getvalue()

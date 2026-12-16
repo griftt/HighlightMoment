@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from highlightmoment_cli.errors import HMError
-from highlightmoment_cli.video.reader import probe_video, VideoReader
+from highlightmoment_cli.video.reader import apply_orientation, probe_video, VideoReader
 
 
 def make_video(path: Path, frames: int = 30, fps: float = 10.0, size=(160, 90)):
@@ -68,3 +68,54 @@ def test_reader_respects_start_and_end(tmp_path: Path):
     assert 8 <= len(frames) <= 12
     assert frames[0][0] >= 0.9
     assert frames[-1][0] <= 2.1
+    for index, (ts, _frame) in enumerate(frames):
+        assert ts == pytest.approx(1.0 + index * 0.1, abs=0.05)
+
+
+def test_reader_end_beyond_duration_raises(tmp_path: Path):
+    path = tmp_path / "v.mp4"
+    make_video(path, frames=10, fps=10.0)
+    with pytest.raises(HMError) as exc:
+        VideoReader(path, start_time=0.0, end_time=5.0)
+    assert exc.value.code.value == "INVALID_TIME_RANGE"
+
+
+def test_reader_very_short_and_unusual_fps(tmp_path: Path):
+    short = tmp_path / "short.mp4"
+    make_video(short, frames=1, fps=10.0)
+    meta = probe_video(short)
+    assert meta.duration == pytest.approx(0.1, abs=0.05)
+    frames = list(VideoReader(short).frames())
+    assert len(frames) == 1
+    assert frames[0][0] == pytest.approx(0.0, abs=0.05)
+
+    ntsc = tmp_path / "ntsc.mp4"
+    make_video(ntsc, frames=30, fps=29.97)
+    assert probe_video(ntsc).fps == pytest.approx(29.97, abs=0.2)
+
+
+def test_apply_orientation_and_rotated_metadata(tmp_path: Path, monkeypatch):
+    img = np.zeros((90, 160, 3), dtype=np.uint8)
+    img[0, 0] = (1, 2, 3)
+    assert apply_orientation(img, 0).shape == (90, 160, 3)
+    assert apply_orientation(img, 90).shape == (160, 90, 3)
+    assert apply_orientation(img, 180).shape == (90, 160, 3)
+    assert apply_orientation(img, 270).shape == (160, 90, 3)
+    assert not np.array_equal(apply_orientation(img, 180), img)
+
+    path = tmp_path / "v.mp4"
+    make_video(path, frames=5, fps=10.0)
+    meta = probe_video(path)
+    rotated_meta = type(meta)(
+        path=meta.path,
+        duration=meta.duration,
+        fps=meta.fps,
+        width=meta.height,
+        height=meta.width,
+        rotation=90,
+        swaps_axes=True,
+    )
+    monkeypatch.setattr("highlightmoment_cli.video.reader.probe_video", lambda p: rotated_meta)
+    frames = list(VideoReader(path).frames())
+    assert frames
+    assert frames[0][1].shape == (1280, 720, 3)

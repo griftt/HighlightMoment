@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,11 +26,13 @@ class HMLogger:
         self._level = _LEVELS[level]
         self._jsonl = jsonl
         self._stream = stream if stream is not None else sys.stderr
+        self._lock = threading.RLock()
         self._fp = self.log_path.open("a", encoding="utf-8")
 
     def close(self) -> None:
-        if not self._fp.closed:
-            self._fp.close()
+        with self._lock:
+            if not self._fp.closed:
+                self._fp.close()
 
     def _write(self, level_name: str, module: str, message: str, fields: dict) -> None:
         if _LEVELS[level_name] < self._level:
@@ -49,8 +52,15 @@ class HMLogger:
             line = f"{ts} [{level_name.upper()}] [{module}] {message}"
             if extra:
                 line += f" {extra}"
-        self._fp.write(line + "\n")
-        self._fp.flush()
+        with self._lock:
+            self._fp.write(line + "\n")
+            self._fp.flush()
+            if self._stream is not None:
+                try:
+                    self._stream.write(line + "\n")
+                    self._stream.flush()
+                except Exception:  # noqa: BLE001
+                    pass
 
     def debug(self, module: str, message: str, **fields) -> None:
         self._write("debug", module, message, fields)

@@ -8,9 +8,10 @@ import subprocess
 import sys
 import time
 import uuid
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, Optional
 
 from .errors import ErrorCode, HMError
 from .runtime import jobs_dir
@@ -50,15 +51,49 @@ def _job_path(job_id: str) -> Path:
     return jobs_dir() / job_id / "job.json"
 
 
+@contextmanager
+def _job_lock(job_id: str) -> Iterator[None]:
+    path = _job_path(job_id).with_name("job.lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fp = path.open("a+")
+    try:
+        if sys.platform.startswith("win"):
+            import msvcrt
+
+            fp.seek(0)
+            msvcrt.locking(fp.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(fp.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            if sys.platform.startswith("win"):
+                import msvcrt
+
+                fp.seek(0)
+                msvcrt.locking(fp.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fp.fileno(), fcntl.LOCK_UN)
+        finally:
+            fp.close()
+
+
 def _write(job_id: str, record: JobRecord) -> None:
     path = _job_path(job_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(
-        json.dumps(record.to_dict(), ensure_ascii=False),
-        encoding="utf-8",
-    )
-    tmp.replace(path)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_text(
+            json.dumps(record.to_dict(), ensure_ascii=False),
+            encoding="utf-8",
+        )
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def create_job(job_id: str, pid: Optional[int] = None) -> JobRecord:
@@ -73,7 +108,8 @@ def create_job(job_id: str, pid: Optional[int] = None) -> JobRecord:
         created_at=now,
         updated_at=now,
     )
-    _write(job_id, record)
+    with _job_lock(job_id):
+        _write(job_id, record)
     return record
 
 
@@ -93,7 +129,6 @@ def read_job(job_id: str) -> JobRecord:
 
 
 def update_job(job_id: str, **fields_to_update) -> JobRecord:
-    record = read_job(job_id)
     allowed = {
         field.name for field in fields(JobRecord)
     } - {"job_id", "created_at", "updated_at"}
@@ -103,13 +138,40 @@ def update_job(job_id: str, **fields_to_update) -> JobRecord:
             ErrorCode.INVALID_ARGUMENT,
             f"unknown job fields: {sorted(unknown)}",
         )
-    updated = replace(
-        record,
-        **fields_to_update,
-        updated_at=time.time(),
-    )
-    _write(job_id, updated)
-    return updated
+    with _job_lock(job_id):
+        record = read_job(job_id)
+        if record.status in TERMINAL_STATUSES:
+            return record
+        updated = replace(
+            record,
+            **fields_to_update,
+            updated_at=time.time(),
+        )
+        _write(job_id, updated)
+        return updated
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if sys.platform.startswith("win"):
+        try:
+            proc = subprocess.run(
+                ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            return str(pid) in proc.stdout
+        except Exception:  # noqa: BLE001
+            return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def _kill_pid(pid: int) -> None:
@@ -122,12 +184,22 @@ def _kill_pid(pid: int) -> None:
                 timeout=10,
             )
             if proc.returncode != 0:
+                stderr = proc.stderr.strip()
+                if "not found" in stderr.lower():
+                    return
                 raise HMError(
                     ErrorCode.JOB_CANCEL_FAILED,
-                    f"taskkill failed for pid {pid}: {proc.stderr.strip()}",
+                    f"taskkill failed for pid {pid}: {stderr}",
                 )
         else:
-            os.kill(pid, signal.SIGTERM)
+            try:
+                pgid = os.getpgid(pid)
+                os.killpg(pgid, signal.SIGTERM)
+            except ProcessLookupError:
+                try:
+                    os.kill(pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    return
     except HMError:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -140,6 +212,8 @@ def _kill_pid(pid: int) -> None:
 
 def cancel_job(job_id: str) -> JobRecord:
     record = read_job(job_id)
+    if record.status in TERMINAL_STATUSES:
+        return record
     if record.pid is not None:
         _kill_pid(record.pid)
     return update_job(job_id, status="cancelled")
@@ -155,6 +229,12 @@ def wait_job(
         record = read_job(job_id)
         if record.status in TERMINAL_STATUSES:
             return record
+        if record.pid is not None and not _pid_alive(record.pid):
+            error = HMError(
+                ErrorCode.INTERNAL_ERROR,
+                f"job worker process {record.pid} exited without updating status",
+            )
+            return update_job(job_id, status="failed", error=error.to_dict())
         if deadline is not None and time.monotonic() >= deadline:
             return record
         sleep_for = max(0.01, poll)

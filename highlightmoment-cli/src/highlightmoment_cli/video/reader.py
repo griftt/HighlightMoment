@@ -52,6 +52,14 @@ def probe_video(path: Path) -> VideoMeta:
         if fps <= 0 or raw_width <= 0 or raw_height <= 0:
             raise HMError(ErrorCode.VIDEO_UNREADABLE, f"invalid video metadata: {path}")
         duration = frame_count / fps if frame_count > 0 else 0.0
+        if duration <= 0:
+            try:
+                import imageio_ffmpeg
+
+                _frames, seconds = imageio_ffmpeg.count_frames_and_secs(str(path))
+                duration = float(seconds or 0.0)
+            except Exception:  # noqa: BLE001
+                duration = 0.0
         swaps = rotation in (90, 270)
         width, height = (raw_height, raw_width) if swaps else (raw_width, raw_height)
         return VideoMeta(
@@ -129,7 +137,11 @@ class VideoReader:
                 ok, frame = cap.read()
                 if not ok:
                     break
-                timestamp = self.start_time + frame_index / fps
+                pos_ms = float(cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0)
+                if pos_ms > 0 or (frame_index == 0 and self.start_time == 0):
+                    timestamp = pos_ms / 1000.0
+                else:
+                    timestamp = self.start_time + frame_index / fps
                 frame_index += 1
                 if timestamp < self.start_time - 1e-6:
                     continue

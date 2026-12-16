@@ -9,9 +9,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
+import tempfile
 from pathlib import Path
 
 import numpy as np
+
+EXPECTED_CLASS_NAMES = {0: "basketball", 1: "rim", 2: "person"}
 
 
 def main() -> int:
@@ -28,14 +32,34 @@ def main() -> int:
     if not pt.exists():
         raise SystemExit(f"pt not found: {pt}")
     model = YOLO(str(pt))
-    exported = Path(
-        model.export(format="onnx", imgsz=args.imgsz, nms=True, simplify=True, opset=12, dynamic=False)
-    )
+    names = {int(k): str(v) for k, v in model.names.items()}
+    if names != EXPECTED_CLASS_NAMES:
+        raise SystemExit(
+            f"unexpected class names/order: {names} (expected {EXPECTED_CLASS_NAMES})"
+        )
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     dest = out_dir / f"{pt.stem}.onnx"
-    if exported.resolve() != dest.resolve():
-        dest.write_bytes(exported.read_bytes())
+    with tempfile.TemporaryDirectory(prefix="hm-export-") as tmp:
+        # ultralytics writes the ONNX next to the .pt; export from a copy so the
+        # source models/ directory is never modified.
+        tmp_pt = Path(tmp) / pt.name
+        shutil.copy2(pt, tmp_pt)
+        tmp_model = YOLO(str(tmp_pt))
+        # nms=False: the CLI runs its own NMS in postprocess. Baking ONNX NMS
+        # introduces dynamic GatherND ops that the CoreML EP cannot execute on
+        # frames with zero detections, which would force macOS to fall back to CPU.
+        exported = Path(
+            tmp_model.export(
+                format="onnx",
+                imgsz=args.imgsz,
+                nms=False,
+                simplify=True,
+                opset=12,
+                dynamic=False,
+            )
+        )
+        shutil.copy2(exported, dest)
 
     import onnxruntime as ort
     session = ort.InferenceSession(str(dest), providers=["CPUExecutionProvider"])

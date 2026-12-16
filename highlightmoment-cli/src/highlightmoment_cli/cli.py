@@ -7,6 +7,7 @@ import os
 import platform
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 from typing import Optional
 
@@ -188,17 +189,17 @@ def _run_analyze(args: argparse.Namespace) -> int:
     if job_id:
         jobs.update_job(job_id, status="running", pid=os.getpid())
 
-    video_path = Path(args.video)
+    video_path = Path(args.video).resolve()
     if not video_path.exists():
         raise HMError(ErrorCode.VIDEO_NOT_FOUND, f"video not found: {video_path}")
     if args.out:
-        out_dir = Path(args.out)
+        out_dir = Path(args.out).resolve()
     else:
-        out_dir = video_path.parent / f"{video_path.stem}_highlightmoment"
+        out_dir = (video_path.parent / f"{video_path.stem}_highlightmoment").resolve()
     _ensure_out_dir(out_dir)
 
     log_level = "debug" if args.debug else args.log_level
-    log_file = Path(args.log_file) if args.log_file else None
+    log_file = Path(args.log_file).resolve() if args.log_file else None
     logger = None
     try:
         try:
@@ -273,12 +274,15 @@ def _run_analyze(args: argparse.Namespace) -> int:
             warnings=warnings,
         )
         result_path = out_dir / "result.json"
+        tmp_result = out_dir / f"result.{os.getpid()}.tmp"
         try:
-            result_path.write_text(
+            tmp_result.write_text(
                 json.dumps(result, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
+            tmp_result.replace(result_path)
         except OSError as exc:
+            tmp_result.unlink(missing_ok=True)
             raise HMError(
                 ErrorCode.OUTPUT_WRITE_FAILED,
                 f"cannot write result JSON: {exc}",
@@ -293,14 +297,22 @@ def _run_analyze(args: argparse.Namespace) -> int:
             )
         _emit(result, args.json)
         return 0
+    except HMError as err:
+        if logger is not None:
+            logger.error("cli", f"{err.code.value}: {err.message}", exc=err)
+        raise
+    except Exception as exc:
+        if logger is not None:
+            logger.error("cli", "unexpected error", exc=exc)
+        raise
     finally:
         if logger is not None:
             logger.close()
 
 
 def _run_clip(args: argparse.Namespace) -> int:
-    video_path = Path(args.video)
-    events_path = Path(args.events)
+    video_path = Path(args.video).resolve()
+    events_path = Path(args.events).resolve()
     try:
         data = json.loads(events_path.read_text(encoding="utf-8"))
     except OSError as exc:
@@ -315,25 +327,41 @@ def _run_clip(args: argparse.Namespace) -> int:
             f"invalid events JSON: {events_path}: {exc}",
             cause=exc,
         ) from exc
-    events = data.get("events", []) if isinstance(data, dict) else []
+    if not isinstance(data, dict) or not isinstance(data.get("events"), list):
+        raise HMError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"events JSON must be an object with an 'events' array: {events_path}",
+        )
+    events = data["events"]
     timestamps: list[float] = []
     for item in events:
-        if isinstance(item, dict) and item.get("timestamp") is not None:
+        if not isinstance(item, dict) or item.get("timestamp") is None:
+            raise HMError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"each event must be an object with a numeric timestamp: {item!r}",
+            )
+        try:
             timestamps.append(float(item["timestamp"]))
+        except (TypeError, ValueError) as exc:
+            raise HMError(
+                ErrorCode.INVALID_ARGUMENT,
+                f"invalid event timestamp: {item.get('timestamp')!r}",
+                cause=exc,
+            ) from exc
     starting_index = (
         int(events[0].get("index", 1))
         if events and isinstance(events[0], dict)
         else 1
     )
     meta = probe_video(video_path)
-    out_dir = Path(args.out)
+    out_dir = Path(args.out).resolve()
     _ensure_out_dir(out_dir)
     logger = None
     try:
         if args.log_file:
             logger = create_run_logger(
                 out_dir,
-                log_file=Path(args.log_file),
+                log_file=Path(args.log_file).resolve(),
             )
         clips = export_clips(
             video_path,
@@ -350,6 +378,19 @@ def _run_clip(args: argparse.Namespace) -> int:
     finally:
         if logger is not None:
             logger.close()
+    failed = [clip for clip in clips if not clip.get("ok")]
+    if clips and len(failed) == len(clips):
+        first_error = failed[0].get("error") or {}
+        code_value = first_error.get("code")
+        try:
+            code = ErrorCode[code_value]
+        except Exception:  # noqa: BLE001
+            code = ErrorCode.FFMPEG_FAILED
+        raise HMError(
+            code,
+            first_error.get("message", "all clip exports failed"),
+            hint=first_error.get("hint"),
+        )
     _emit({"clips": clips}, args.json)
     return 0
 
@@ -513,7 +554,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         args = build_parser().parse_args(raw_argv)
         args._raw_argv = raw_argv
         json_mode = bool(getattr(args, "json", json_mode))
-        job_id = getattr(args, "job_id", None)
+        if args.command == "analyze" and getattr(args, "job_id", None):
+            job_id = args.job_id
+        else:
+            job_id = None
         return _run(args)
     except HMError as err:
         if err.code is ErrorCode.CANCELLED:
@@ -535,6 +579,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         err = HMError(ErrorCode.INTERNAL_ERROR, f"{type(exc).__name__}: {exc}", cause=exc)
         _mark_job_failed(job_id, err)
         print(f"[{err.code.value}] {err.message}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
         if json_mode:
             print(json.dumps({"ok": False, "error": err.to_dict()}, ensure_ascii=False))
         return err.exit_code

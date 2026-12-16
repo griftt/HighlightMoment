@@ -7,6 +7,7 @@ import pytest
 from highlightmoment_cli import analyzer
 from highlightmoment_cli.config import AnalysisConfig, ClipConfig
 from highlightmoment_cli.domain import BoundingBox, DetectedObject
+from highlightmoment_cli.errors import ErrorCode, HMError
 from highlightmoment_cli.logging_utils import HMLogger
 from highlightmoment_cli.video.reader import VideoMeta
 
@@ -233,6 +234,67 @@ def test_adaptive_sampling_sparse_when_idle(tmp_path: Path, monkeypatch):
         emit_clips=False, emit_thumbs=False,
     )
     assert inference.calls == pytest.approx([0.0, 0.12, 0.24])
+
+
+def test_analyzer_logs_startup_and_progress(tmp_path: Path, monkeypatch):
+    FakeReader.instances = []
+    FakeReader.script = [(0.0, []), (0.04, [])]
+    FakeInference.script = {0.0: [], 0.04: []}
+    FakeInference.current_ts = 0.0
+
+    def fake_frames(self):
+        for ts, _objs in FakeReader.script:
+            FakeInference.current_ts = ts
+            yield ts, np.zeros((90, 160, 3), dtype=np.uint8)
+
+    monkeypatch.setattr(FakeReader, "frames", fake_frames)
+    monkeypatch.setattr(analyzer, "VideoReader", FakeReader)
+    monkeypatch.setattr(analyzer, "YoloOnnxInference", FakeInference)
+    logger = HMLogger(tmp_path / "run.log")
+    analyzer.analyze_video(
+        video_path=tmp_path / "v.mp4",
+        config=AnalysisConfig(periodic_recalibration_interval=None),
+        inference=FakeInference(),
+        out_dir=tmp_path / "out",
+        logger=logger,
+        model_name="m", model_sha256="x", provider="cpu",
+        emit_clips=False, emit_thumbs=False,
+    )
+    logger.close()
+    text = (tmp_path / "run.log").read_text(encoding="utf-8")
+    assert "analysis started" in text
+    assert "progress" in text
+
+
+def test_persistent_inference_failure_raises(tmp_path: Path, monkeypatch):
+    FakeReader.instances = []
+    FakeReader.script = [(i / 25.0, []) for i in range(10)]
+
+    def fake_frames(self):
+        for ts, _objs in FakeReader.script:
+            yield ts, np.zeros((90, 160, 3), dtype=np.uint8)
+
+    class FailingInference:
+        provider = "cpu"
+
+        def detect(self, frame, label_filter=None):
+            raise HMError(ErrorCode.MODEL_INFERENCE_FAILED, "boom")
+
+    monkeypatch.setattr(FakeReader, "frames", fake_frames)
+    monkeypatch.setattr(analyzer, "VideoReader", FakeReader)
+    monkeypatch.setattr(analyzer, "YoloOnnxInference", FailingInference)
+
+    with pytest.raises(HMError) as exc:
+        analyzer.analyze_video(
+            video_path=tmp_path / "v.mp4",
+            config=AnalysisConfig(periodic_recalibration_interval=None),
+            inference=FailingInference(),
+            out_dir=tmp_path / "out",
+            logger=HMLogger(tmp_path / "run.log"),
+            model_name="m", model_sha256="x", provider="cpu",
+            emit_clips=False, emit_thumbs=False,
+        )
+    assert exc.value.code is ErrorCode.MODEL_INFERENCE_FAILED
 
 
 def test_net_motion_keeps_confirmed_goal_when_motion_weak(tmp_path: Path):

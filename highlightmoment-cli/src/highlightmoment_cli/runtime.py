@@ -93,6 +93,14 @@ def resolve_provider(
             )
         try:
             warmup(candidate)
+        except HMError as exc:
+            if exc.code is ErrorCode.MODEL_LOAD_FAILED:
+                raise
+            raise HMError(
+                ErrorCode.PROVIDER_INIT_FAILED,
+                f"provider {candidate.name} warmup failed: {exc}",
+                cause=exc,
+            ) from exc
         except Exception as exc:  # noqa: BLE001
             raise HMError(
                 ErrorCode.PROVIDER_INIT_FAILED,
@@ -107,6 +115,11 @@ def resolve_provider(
             continue
         try:
             warmup(candidate)
+        except HMError as exc:
+            if exc.code is ErrorCode.MODEL_LOAD_FAILED:
+                raise
+            errors.append(f"{candidate.name}: {exc}")
+            continue
         except Exception as exc:  # noqa: BLE001
             errors.append(f"{candidate.name}: {exc}")
             continue

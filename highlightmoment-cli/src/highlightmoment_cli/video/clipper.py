@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -62,16 +63,21 @@ def clip_video(
         raise HMError(ErrorCode.INVALID_TIME_RANGE, "clip duration must be positive")
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
+    tmp = output.with_name(f"{output.stem}.{uuid.uuid4().hex[:8]}.part{output.suffix}")
     args = ["-y", "-ss", f"{start:.3f}", "-i", str(source), "-t", f"{duration:.3f}"]
     if rotate180:
         args += ["-vf", "hflip,vflip"]
     args += [
         "-c:v", "libx264", "-preset", "fast", "-crf", "18",
-        "-c:a", "aac", "-movflags", "+faststart", str(output),
+        "-c:a", "aac", "-movflags", "+faststart", str(tmp),
     ]
-    _run_ffmpeg(args, timeout=timeout)
-    if not output.exists() or output.stat().st_size == 0:
-        raise HMError(ErrorCode.CLIP_EXPORT_FAILED, f"clip not created: {output}")
+    try:
+        _run_ffmpeg(args, timeout=timeout)
+        if not tmp.exists() or tmp.stat().st_size == 0:
+            raise HMError(ErrorCode.CLIP_EXPORT_FAILED, f"clip not created: {output}")
+        tmp.replace(output)
+    finally:
+        tmp.unlink(missing_ok=True)
     return output
 
 

@@ -3,9 +3,9 @@
     {
       "name": "yolo26s_3cls_mix_20261213",
       "filename": "yolo26s_3cls_mix_20261213.onnx",
-      "sha256": "39c7d324d7fc246e604208c48e77a4a0e38366bbd76982660cb51580ffe3ebd7",
+      "sha256": "8f1d2eff9b9dc3c436a9542641045dd483e4f5180c2fd14646e22bc76567ff61",
       "url": "https://github.com/griftt/HighlightMoment/releases/download/models-v1/yolo26s_3cls_mix_20261213.onnx",
-      "size_bytes": 38207972
+      "size_bytes": 38170290
     }
   ]
 }

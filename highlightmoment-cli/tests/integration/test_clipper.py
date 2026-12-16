@@ -52,3 +52,23 @@ def test_save_thumbnail(tmp_path: Path):
     thumb = tmp_path / "t.jpg"
     save_thumbnail(src, 1.0, thumb)
     assert thumb.exists() and thumb.stat().st_size > 0
+
+
+def test_clip_video_cleans_partial_output_on_failure(tmp_path: Path, monkeypatch):
+    from highlightmoment_cli import video
+    from highlightmoment_cli.errors import ErrorCode, HMError
+
+    clipper = video.clipper
+    src = tmp_path / "src.mp4"
+    src.write_bytes(b"x")
+    out = tmp_path / "clip.mp4"
+
+    def fail(args, timeout=120.0):
+        Path(args[-1]).write_bytes(b"partial")
+        raise HMError(ErrorCode.FFMPEG_FAILED, "boom")
+
+    monkeypatch.setattr(clipper, "_run_ffmpeg", fail)
+    with pytest.raises(HMError):
+        clip_video(src, 0.0, 1.0, out)
+    assert not out.exists()
+    assert not list(tmp_path.glob("*.part*"))

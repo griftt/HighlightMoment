@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from highlightmoment_cli import cli, analyzer
+from highlightmoment_cli.errors import ErrorCode, HMError
 
 
 def test_analyze_command_writes_result_json_and_log(tmp_path: Path, monkeypatch):
@@ -38,7 +39,117 @@ def test_analyze_command_writes_result_json_and_log(tmp_path: Path, monkeypatch)
     assert called["emit_thumbs"] is True
 
 
+def test_analyze_resolves_paths_to_absolute(tmp_path: Path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    called = {}
+
+    def fake_analyze_video(**kwargs):
+        called.update(kwargs)
+        return {
+            "schemaVersion": 1,
+            "video": {"path": str(kwargs["video_path"])},
+            "config": {},
+            "model": {"name": "test", "sha256": "x"},
+            "summary": {"goals": 0, "confirmed": 0, "ambiguous": 0, "elapsedSec": 0.1,
+                        "provider": "cpu", "log": str(kwargs["logger"].log_path)},
+            "events": [],
+            "warnings": [],
+        }
+
+    monkeypatch.setattr(cli, "ensure_model", lambda *a, **k: (tmp_path / "m.onnx", type("E", (), {"name": "test", "sha256": "x"})()))
+    monkeypatch.setattr(cli, "YoloOnnxInference", lambda *a, **k: type("I", (), {"provider": "cpu"})())
+    monkeypatch.setattr(cli, "analyze_video", fake_analyze_video)
+    (tmp_path / "v.mp4").write_bytes(b"x")
+    code = cli.main(["analyze", "v.mp4", "--out", "out", "--log-file", "custom.log", "--json"])
+    assert code == 0
+    assert Path(called["video_path"]).is_absolute()
+    assert Path(called["out_dir"]).is_absolute()
+    assert called["logger"].log_path.is_absolute()
+    data = json.loads((tmp_path / "out" / "result.json").read_text(encoding="utf-8"))
+    assert Path(data["video"]["path"]).is_absolute()
+    assert Path(data["summary"]["log"]).is_absolute()
+
+
 def test_models_list_command(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(cli, "load_manifest", lambda root: [])
     code = cli.main(["models", "list", "--json"])
     assert code == 0
+
+
+def test_clip_rejects_malformed_timestamp(tmp_path: Path, monkeypatch):
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    monkeypatch.setattr(cli, "probe_video", lambda p: type("M", (), {"duration": 5.0})())
+    events = tmp_path / "events.json"
+    events.write_text('{"events": [{"index": 1, "timestamp": "abc"}]}', encoding="utf-8")
+    code = cli.main(["clip", str(video), "--events", str(events), "--out", str(tmp_path / "out"), "--json"])
+    assert code == 2
+
+
+def test_clip_rejects_top_level_array(tmp_path: Path, monkeypatch):
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    monkeypatch.setattr(cli, "probe_video", lambda p: type("M", (), {"duration": 5.0})())
+    events = tmp_path / "events.json"
+    events.write_text('[{"timestamp": 1.0}]', encoding="utf-8")
+    code = cli.main(["clip", str(video), "--events", str(events), "--out", str(tmp_path / "out"), "--json"])
+    assert code == 2
+
+
+def test_clip_all_failures_return_error_code(tmp_path: Path, monkeypatch):
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    events = tmp_path / "events.json"
+    events.write_text('{"events": [{"index": 1, "timestamp": 1.0}]}', encoding="utf-8")
+    monkeypatch.setattr(cli, "probe_video", lambda p: type("M", (), {"duration": 5.0})())
+
+    def fake_export(*args, **kwargs):
+        return [{
+            "index": 1, "timestamp": 1.0, "start": 0.0, "end": 2.0,
+            "path": None, "ok": False,
+            "error": {"code": "FFMPEG_FAILED", "message": "boom", "stage": "clip", "hint": "x"},
+        }]
+
+    monkeypatch.setattr(cli, "export_clips", fake_export)
+    code = cli.main(["clip", str(video), "--events", str(events), "--out", str(tmp_path / "out"), "--json"])
+    assert code == 4
+
+
+def test_analyze_error_is_written_to_run_log(tmp_path: Path, monkeypatch):
+    def fail_model(*args, **kwargs):
+        raise HMError(ErrorCode.MODEL_NOT_FOUND, "model missing")
+
+    monkeypatch.setattr(cli, "ensure_model", fail_model)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    out = tmp_path / "out"
+    code = cli.main(["analyze", str(video), "--out", str(out), "--json"])
+    assert code == 3
+    logs = list((out / "logs").glob("analyze-*.log"))
+    assert logs
+    text = logs[0].read_text(encoding="utf-8")
+    assert "[ERROR]" in text
+    assert "MODEL_NOT_FOUND" in text
+
+
+def test_unexpected_error_prints_and_logs_traceback(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.setattr(
+        cli,
+        "ensure_model",
+        lambda *a, **k: (tmp_path / "m.onnx", type("E", (), {"name": "test", "sha256": "x"})()),
+    )
+    monkeypatch.setattr(cli, "YoloOnnxInference", lambda *a, **k: type("I", (), {"provider": "cpu"})())
+
+    def boom(**kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(cli, "analyze_video", boom)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    out = tmp_path / "out"
+    code = cli.main(["analyze", str(video), "--out", str(out), "--json"])
+    captured = capsys.readouterr()
+    assert code == 4
+    assert "Traceback" in captured.err
+    logs = list((out / "logs").glob("analyze-*.log"))
+    assert logs and "Traceback" in logs[0].read_text(encoding="utf-8")

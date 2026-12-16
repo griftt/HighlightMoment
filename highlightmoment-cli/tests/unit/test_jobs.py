@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from highlightmoment_cli import jobs
+from highlightmoment_cli import cli, jobs
 from highlightmoment_cli.errors import HMError
 
 
@@ -46,3 +46,53 @@ def test_cancel_job_kills_pid(tmp_path: Path, monkeypatch):
     rec = jobs.cancel_job(job_id)
     assert rec.status == "cancelled"
     assert killed == [4321]
+
+
+def test_cancel_terminal_job_is_noop(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(jobs, "jobs_dir", lambda: tmp_path / "jobs")
+    killed = []
+    monkeypatch.setattr(jobs, "_kill_pid", lambda pid: killed.append(pid))
+    job_id = jobs.new_job_id()
+    jobs.create_job(job_id, pid=4321)
+    jobs.update_job(job_id, status="completed", result_path="/tmp/r.json")
+    rec = jobs.cancel_job(job_id)
+    assert rec.status == "completed"
+    assert killed == []
+
+
+def test_kill_pid_treats_missing_process_as_gone(monkeypatch):
+    def missing(*_args, **_kwargs):
+        raise ProcessLookupError()
+
+    monkeypatch.setattr(jobs.os, "killpg", missing)
+    jobs._kill_pid(999999)
+
+
+def test_update_job_does_not_override_terminal_status(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(jobs, "jobs_dir", lambda: tmp_path / "jobs")
+    job_id = jobs.new_job_id()
+    jobs.create_job(job_id)
+    jobs.update_job(job_id, status="cancelled")
+    rec = jobs.update_job(job_id, progress=0.5, status="running")
+    assert rec.status == "cancelled"
+    assert jobs.read_job(job_id).status == "cancelled"
+
+
+def test_wait_marks_dead_worker_failed(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(jobs, "jobs_dir", lambda: tmp_path / "jobs")
+    monkeypatch.setattr(jobs, "_pid_alive", lambda pid: False)
+    job_id = jobs.new_job_id()
+    jobs.create_job(job_id, pid=4321)
+    rec = jobs.wait_job(job_id, timeout=1.0, poll=0.01)
+    assert rec.status == "failed"
+    assert rec.error["code"] == "INTERNAL_ERROR"
+
+
+def test_wait_timeout_does_not_mark_running_job_failed(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.setattr(jobs, "jobs_dir", lambda: tmp_path / "jobs")
+    job_id = jobs.new_job_id()
+    jobs.create_job(job_id)
+    code = cli.main(["wait", job_id, "--timeout", "0", "--json"])
+    assert code == 4
+    assert jobs.read_job(job_id).status == "running"
+    capsys.readouterr()

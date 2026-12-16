@@ -1,6 +1,6 @@
 import pytest
 
-from highlightmoment_cli.errors import HMError, WarningCode
+from highlightmoment_cli.errors import ErrorCode, HMError, WarningCode
 from highlightmoment_cli.runtime import provider_chain, resolve_provider
 
 
@@ -75,3 +75,30 @@ def test_resolve_provider_all_failed_raises():
     with pytest.raises(HMError) as exc:
         resolve_provider("auto", ["CPUExecutionProvider"], warmup, platform_name="macos")
     assert exc.value.code.value == "PROVIDER_INIT_FAILED"
+
+
+def test_resolve_provider_preserves_model_load_failure_auto():
+    calls = []
+
+    def warmup(candidate):
+        calls.append(candidate.name)
+        raise HMError(ErrorCode.MODEL_LOAD_FAILED, "bad model")
+
+    with pytest.raises(HMError) as exc:
+        resolve_provider(
+            "auto",
+            ["CoreMLExecutionProvider", "CPUExecutionProvider"],
+            warmup,
+            platform_name="macos",
+        )
+    assert exc.value.code is ErrorCode.MODEL_LOAD_FAILED
+    assert calls == ["mps"]
+
+
+def test_resolve_provider_preserves_model_load_failure_forced():
+    def warmup(candidate):
+        raise HMError(ErrorCode.MODEL_LOAD_FAILED, "bad model")
+
+    with pytest.raises(HMError) as exc:
+        resolve_provider("cpu", ["CPUExecutionProvider"], warmup)
+    assert exc.value.code is ErrorCode.MODEL_LOAD_FAILED

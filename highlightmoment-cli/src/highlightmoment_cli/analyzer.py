@@ -20,7 +20,7 @@ from .domain import (
     GoalStage2Outcome,
     GoalVerdict,
 )
-from .errors import HMError, WarningCode
+from .errors import ErrorCode, HMError, WarningCode
 from .logic.analysis_logic import AnalysisLogicService
 from .logic.net_motion import (
     BallSighting,
@@ -28,7 +28,7 @@ from .logic.net_motion import (
     NetMotionSample,
     NetMotionSampler,
 )
-from .logging_utils import HMLogger
+from .logging_utils import HMLogger, ProgressThrottle
 from .models.yolo_onnx import YoloOnnxInference
 from .output.schema import build_result
 from .video.clipper import clip_filename, clip_video
@@ -38,6 +38,7 @@ from .video.thumbs import save_thumbnail
 DENSE_INTERVAL = 1.0 / 32.0
 SAMPLE_RETENTION_SECONDS = 3.0
 INITIAL_PRESET_DENSE_SECONDS = 1.5
+MAX_CONSECUTIVE_INFERENCE_FAILURES = 5
 
 
 def _log_info(logger, message: str, **fields) -> None:
@@ -211,6 +212,20 @@ def analyze_video(
     sparse_interval = max(0.0, max(1, config.frame_skip) / 30.0 - 0.004)
     last_infer_timestamp = -100.0
     last_rim_check_time = start_time
+    consecutive_inference_failures = 0
+    progress_throttle = ProgressThrottle(min_interval=5.0)
+    _log_info(
+        logger,
+        "analysis started",
+        provider=provider,
+        model=model_name,
+        video=str(video_path),
+        duration=round(meta.duration, 3),
+        fps=round(meta.fps, 3),
+        sensitivity=config.sensitivity,
+        frame_skip=config.frame_skip,
+        out=str(out_dir),
+    )
     event_count = 0
     events_out: list[dict] = []
     futures: list[tuple[dict, Future]] = []
@@ -257,6 +272,13 @@ def analyze_video(
                 index, timestamp, clip_config.include_timestamp_in_filename
             )
             duration = event_dict["end"] - event_dict["start"]
+            _log_debug(
+                logger,
+                "clip export started",
+                index=index,
+                start=round(event_dict["start"], 3),
+                end=round(event_dict["end"], 3),
+            )
             try:
                 clip_video(
                     video_path,
@@ -267,6 +289,13 @@ def analyze_video(
                     timeout=clip_config.export_timeout,
                 )
                 clip_path = str(output)
+                _log_info(
+                    logger,
+                    "clip exported",
+                    index=index,
+                    path=clip_path,
+                    duration=round(duration, 3),
+                )
             except HMError as exc:
                 task_warnings.append(
                     {
@@ -293,6 +322,12 @@ def analyze_video(
                     rotate180=clip_config.rotate180,
                 )
                 thumb_path = str(output)
+                _log_info(
+                    logger,
+                    "thumbnail exported",
+                    index=index,
+                    path=thumb_path,
+                )
             except HMError as exc:
                 task_warnings.append(
                     {
@@ -439,6 +474,7 @@ def analyze_video(
             try:
                 objects = inference.detect(frame, label_filter=frame_label_filter)
             except Exception as exc:  # noqa: BLE001
+                consecutive_inference_failures += 1
                 warnings.append(
                     {
                         "code": WarningCode.FRAME_INFERENCE_FAILED.value,
@@ -452,8 +488,16 @@ def analyze_video(
                     timestamp=round(timestamp, 3),
                     error=str(exc),
                 )
+                if consecutive_inference_failures >= MAX_CONSECUTIVE_INFERENCE_FAILURES:
+                    raise HMError(
+                        ErrorCode.MODEL_INFERENCE_FAILED,
+                        f"inference failed {consecutive_inference_failures} times in a row "
+                        f"(last error: {exc})",
+                        cause=exc,
+                    ) from exc
                 pump_motion_verification(timestamp)
                 continue
+            consecutive_inference_failures = 0
 
             last_ball_boxes = [
                 obj.bbox
@@ -489,6 +533,15 @@ def analyze_video(
             if progress_cb is not None:
                 relative = (timestamp - start_time) / total_duration
                 progress_cb(min(max(relative * 0.96, 0.0), 0.96))
+            if progress_throttle.should_log(timestamp):
+                relative = (timestamp - start_time) / total_duration
+                _log_info(
+                    logger,
+                    "progress",
+                    percent=round(min(max(relative, 0.0), 1.0) * 100, 1),
+                    timestamp=round(timestamp, 3),
+                    events=event_count,
+                )
 
         flushed = logic.flush_pending_goal(end_time)
         if flushed is not None:
