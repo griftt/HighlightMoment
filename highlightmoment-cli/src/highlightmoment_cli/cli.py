@@ -3,21 +3,26 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import platform
+import subprocess
 import sys
 from pathlib import Path
 from typing import Optional
 
 from . import __version__
 from . import doctor
+from . import jobs
 from .analyzer import analyze_video
 from .config import AnalysisConfig, ClipConfig
-from .errors import ErrorCode, HMError
+from .errors import ErrorCode, HMError, exit_code_for
 from .logging_utils import create_run_logger
 from .models.registry import ensure_model, load_manifest
 from .models.yolo_onnx import YoloOnnxInference
 from .video.clipper import export_clips
 from .video.reader import probe_video
+
+HM_PY = Path(__file__).resolve().parents[2] / "hm.py"
 
 
 class _Parser(argparse.ArgumentParser):
@@ -79,6 +84,8 @@ def build_parser() -> argparse.ArgumentParser:
         default="text",
     )
     p_analyze.add_argument("--debug", action="store_true")
+    p_analyze.add_argument("--job", action="store_true")
+    p_analyze.add_argument("--job-id", default=None, help=argparse.SUPPRESS)
     _add_json(p_analyze)
 
     p_clip = sub.add_parser("clip", help="根据结果 JSON 剪辑进球")
@@ -101,6 +108,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor = sub.add_parser("doctor", help="环境自检")
     _add_json(p_doctor)
 
+    p_status = sub.add_parser("status", help="查询后台任务状态")
+    p_status.add_argument("job_id")
+    _add_json(p_status)
+
+    p_wait = sub.add_parser("wait", help="等待后台任务完成")
+    p_wait.add_argument("job_id")
+    p_wait.add_argument("--timeout", type=float, default=None)
+    _add_json(p_wait)
+
+    p_cancel = sub.add_parser("cancel", help="取消后台任务")
+    p_cancel.add_argument("job_id")
+    _add_json(p_cancel)
+
     return parser
 
 
@@ -122,7 +142,52 @@ def _ensure_out_dir(out_dir: Path) -> None:
         ) from exc
 
 
+def _start_background_analyze(args: argparse.Namespace) -> int:
+    raw_argv = list(getattr(args, "_raw_argv", []))
+    job_id = jobs.new_job_id()
+    jobs.create_job(job_id)
+    if raw_argv and raw_argv[0] == "analyze":
+        forwarded = [token for token in raw_argv[1:] if token != "--job"]
+    else:
+        forwarded = [str(args.video)]
+    command = [
+        sys.executable,
+        str(HM_PY),
+        "analyze",
+        *forwarded,
+        "--job-id",
+        job_id,
+    ]
+    kwargs: dict = {
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+    }
+    if sys.platform.startswith("win"):
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        proc = subprocess.Popen(command, **kwargs)
+    except OSError as exc:
+        error = HMError(
+            ErrorCode.INTERNAL_ERROR,
+            f"failed to start background job: {exc}",
+            cause=exc,
+        )
+        jobs.update_job(job_id, status="failed", error=error.to_dict())
+        raise error from exc
+    jobs.update_job(job_id, pid=proc.pid)
+    _emit({"jobId": job_id, "status": "running"}, args.json)
+    return 0
+
+
 def _run_analyze(args: argparse.Namespace) -> int:
+    if getattr(args, "job", False) and not getattr(args, "job_id", None):
+        return _start_background_analyze(args)
+    job_id = getattr(args, "job_id", None)
+    if job_id:
+        jobs.update_job(job_id, status="running", pid=os.getpid())
+
     video_path = Path(args.video)
     if not video_path.exists():
         raise HMError(ErrorCode.VIDEO_NOT_FOUND, f"video not found: {video_path}")
@@ -180,6 +245,18 @@ def _run_analyze(args: argparse.Namespace) -> int:
             logger=logger,
             warnings=warnings,
         )
+        progress_cb = None
+        if job_id:
+            last_progress = {"value": -1.0}
+
+            def progress_cb(fraction: float) -> None:
+                if fraction - last_progress["value"] >= 0.02 or fraction >= 1.0:
+                    last_progress["value"] = fraction
+                    try:
+                        jobs.update_job(job_id, progress=float(fraction))
+                    except Exception:  # noqa: BLE001
+                        pass
+
         result = analyze_video(
             video_path=video_path,
             config=config,
@@ -192,6 +269,7 @@ def _run_analyze(args: argparse.Namespace) -> int:
             emit_clips=not args.no_clip,
             emit_thumbs=args.thumbs,
             clip_config=clip_config,
+            progress_cb=progress_cb,
             warnings=warnings,
         )
         result_path = out_dir / "result.json"
@@ -206,6 +284,13 @@ def _run_analyze(args: argparse.Namespace) -> int:
                 f"cannot write result JSON: {exc}",
                 cause=exc,
             ) from exc
+        if job_id:
+            jobs.update_job(
+                job_id,
+                status="completed",
+                result_path=str(result_path),
+                progress=1.0,
+            )
         _emit(result, args.json)
         return 0
     finally:
@@ -325,6 +410,54 @@ def _run_doctor(args: argparse.Namespace) -> int:
     return code
 
 
+def _run_status(args: argparse.Namespace) -> int:
+    record = jobs.read_job(args.job_id)
+    _emit(record.to_dict(), args.json)
+    return 0
+
+
+def _run_wait(args: argparse.Namespace) -> int:
+    record = jobs.wait_job(args.job_id, timeout=args.timeout)
+    if record.status == "completed":
+        if record.result_path:
+            try:
+                result = json.loads(
+                    Path(record.result_path).read_text(encoding="utf-8")
+                )
+            except (OSError, json.JSONDecodeError) as exc:
+                raise HMError(
+                    ErrorCode.INTERNAL_ERROR,
+                    f"cannot read job result: {record.result_path}: {exc}",
+                    cause=exc,
+                ) from exc
+            _emit(result, args.json)
+            return 0
+        _emit(record.to_dict(), args.json)
+        return 0
+    if record.status == "failed":
+        _emit({"ok": False, "error": record.error}, args.json)
+        code_value = (record.error or {}).get("code")
+        try:
+            code = ErrorCode[code_value]
+        except Exception:  # noqa: BLE001
+            code = ErrorCode.INTERNAL_ERROR
+        return exit_code_for(code)
+    if record.status == "cancelled":
+        _emit(record.to_dict(), args.json)
+        return 130
+    raise HMError(
+        ErrorCode.INTERNAL_ERROR,
+        f"job {args.job_id} still {record.status}",
+        hint="使用 hm.py status <jobId> 继续查询",
+    )
+
+
+def _run_cancel(args: argparse.Namespace) -> int:
+    record = jobs.cancel_job(args.job_id)
+    _emit(record.to_dict(), args.json)
+    return 0
+
+
 def _run(args: argparse.Namespace) -> int:
     if args.command == "version":
         _emit(
@@ -345,29 +478,62 @@ def _run(args: argparse.Namespace) -> int:
         return _run_models(args)
     if args.command == "doctor":
         return _run_doctor(args)
+    if args.command == "status":
+        return _run_status(args)
+    if args.command == "wait":
+        return _run_wait(args)
+    if args.command == "cancel":
+        return _run_cancel(args)
     raise HMError(ErrorCode.INVALID_ARGUMENT, f"unknown command: {args.command}")
+
+
+def _mark_job_failed(job_id: Optional[str], err: HMError) -> None:
+    if not job_id:
+        return
+    try:
+        jobs.update_job(job_id, status="failed", error=err.to_dict())
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _mark_job_cancelled(job_id: Optional[str]) -> None:
+    if not job_id:
+        return
+    try:
+        jobs.update_job(job_id, status="cancelled")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     json_mode = "--json" in raw_argv
+    job_id: Optional[str] = None
     try:
         args = build_parser().parse_args(raw_argv)
+        args._raw_argv = raw_argv
         json_mode = bool(getattr(args, "json", json_mode))
+        job_id = getattr(args, "job_id", None)
         return _run(args)
     except HMError as err:
+        if err.code is ErrorCode.CANCELLED:
+            _mark_job_cancelled(job_id)
+        else:
+            _mark_job_failed(job_id, err)
         print(f"[{err.code.value}] {err.message}", file=sys.stderr)
         print(f"hint: {err.hint}", file=sys.stderr)
         if json_mode:
             print(json.dumps({"ok": False, "error": err.to_dict()}, ensure_ascii=False))
         return err.exit_code
     except KeyboardInterrupt:
+        _mark_job_cancelled(job_id)
         err = HMError(ErrorCode.CANCELLED, "cancelled by user")
         if json_mode:
             print(json.dumps({"ok": False, "error": err.to_dict()}, ensure_ascii=False))
         return 130
     except Exception as exc:  # noqa: BLE001
         err = HMError(ErrorCode.INTERNAL_ERROR, f"{type(exc).__name__}: {exc}", cause=exc)
+        _mark_job_failed(job_id, err)
         print(f"[{err.code.value}] {err.message}", file=sys.stderr)
         if json_mode:
             print(json.dumps({"ok": False, "error": err.to_dict()}, ensure_ascii=False))
