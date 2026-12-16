@@ -1,0 +1,321 @@
+from pathlib import Path
+import threading
+
+import numpy as np
+import pytest
+
+from highlightmoment_cli import analyzer
+from highlightmoment_cli.config import AnalysisConfig, ClipConfig
+from highlightmoment_cli.domain import BoundingBox, DetectedObject
+from highlightmoment_cli.logging_utils import HMLogger
+from highlightmoment_cli.video.reader import VideoMeta
+
+
+class FakeReader:
+    instances = []
+    script = []  # list of (timestamp, objects)
+
+    def __init__(self, path, start_time=None, end_time=None, rotate180=False):
+        self.meta = VideoMeta(Path(path), duration=10.0, fps=10.0, width=160, height=90)
+        self.rotate180 = rotate180
+        FakeReader.instances.append(self)
+
+    def frames(self):
+        for ts, objs in FakeReader.script:
+            frame = np.zeros((90, 160, 3), dtype=np.uint8)
+            yield ts, frame
+
+
+class FakeInference:
+    def __init__(self, *args, **kwargs):
+        self.provider = "cpu"
+        self.script = {}
+        self.calls = []
+
+    def detect(self, frame, label_filter=None):
+        ts = FakeInference.current_ts
+        self.calls.append(ts)
+        objs = FakeInference.script.get(ts, [])
+        if label_filter is not None:
+            allowed = {l.lower() for l in label_filter}
+            objs = [o for o in objs if o.label.lower() in allowed]
+        return objs
+
+
+def ball(x, y, w=0.10):
+    return DetectedObject("ball", 0.95, BoundingBox(x - w / 2, y - w / 2, w, w))
+
+
+def rim():
+    return DetectedObject("rim", 0.9, BoundingBox(0.40, 0.10, 0.20, 0.05))
+
+
+def test_analyze_builds_result_and_clips(tmp_path: Path, monkeypatch):
+    FakeReader.instances = []
+    FakeReader.script = [(0.0, []), (0.04, [rim()]), (0.08, [ball(0.50, 0.125)]), (0.12, [ball(0.50, 0.20)])]
+    FakeInference.script = {}
+    FakeInference.current_ts = 0.0
+
+    def fake_frames(self):
+        for ts, objs in FakeReader.script:
+            FakeInference.current_ts = ts
+            FakeInference.script[ts] = objs
+            yield ts, np.zeros((90, 160, 3), dtype=np.uint8)
+
+    monkeypatch.setattr(FakeReader, "frames", fake_frames)
+    monkeypatch.setattr(analyzer, "VideoReader", FakeReader)
+    monkeypatch.setattr(analyzer, "YoloOnnxInference", FakeInference)
+
+    cfg = AnalysisConfig(
+        calibration_frames=1,
+        initial_calibrated_box=BoundingBox(0.40, 0.10, 0.20, 0.05),
+        event_cooldown=0.0,
+        periodic_recalibration_interval=None,
+        emit_ambiguous_goals=True,
+    )
+    logger = HMLogger(tmp_path / "run.log")
+    result = analyzer.analyze_video(
+        video_path=tmp_path / "v.mp4",
+        config=cfg,
+        inference=FakeInference(),
+        out_dir=tmp_path / "out",
+        logger=logger,
+        model_name="test-model",
+        model_sha256="abc",
+        provider="cpu",
+        emit_clips=False,
+        emit_thumbs=False,
+    )
+    assert result["schemaVersion"] == 1
+    assert result["summary"]["goals"] >= 1
+    assert result["summary"]["log"] == str(tmp_path / "run.log")
+    assert all({"index", "timestamp", "start", "end", "status"} <= set(e) for e in result["events"])
+    logger.close()
+
+
+def test_analyze_exports_clips_concurrently_while_reading(tmp_path: Path, monkeypatch):
+    started = threading.Event()
+    release = threading.Event()
+
+    class SlowClipReader:
+        def __init__(self, path, start_time=None, end_time=None, rotate180=False):
+            self.meta = VideoMeta(Path(path), duration=10.0, fps=25.0, width=160, height=90)
+            self.swaps_axes = False
+
+        def frames(self):
+            for ts, objs in [
+                (0.0, []), (0.04, [ball(0.50, 0.125)]),
+                (0.08, [ball(0.50, 0.17)]), (0.12, [ball(0.50, 0.20)]),
+                (0.16, []),
+            ]:
+                if ts == 0.16:
+                    # 读取还没结束时，后台剪辑必须已经被提交并开始执行
+                    assert started.wait(1.0), "clip export did not start during analysis"
+                    release.set()
+                FakeInference.current_ts = ts
+                FakeInference.script[ts] = objs
+                yield ts, np.zeros((90, 160, 3), dtype=np.uint8)
+
+    def fake_clip_video(source, start, duration, output, **kwargs):
+        started.set()
+        assert release.wait(1.0)
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        Path(output).write_bytes(b"clip")
+        return Path(output)
+
+    def fake_thumb(source, timestamp, output, **kwargs):
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        Path(output).write_bytes(b"thumb")
+        return Path(output)
+
+    monkeypatch.setattr(analyzer, "VideoReader", SlowClipReader)
+    monkeypatch.setattr(analyzer, "YoloOnnxInference", FakeInference)
+    monkeypatch.setattr(analyzer, "clip_video", fake_clip_video)
+    monkeypatch.setattr(analyzer, "save_thumbnail", fake_thumb)
+    FakeInference.script = {}
+    FakeInference.current_ts = 0.0
+    cfg = AnalysisConfig(
+        calibration_frames=1,
+        initial_calibrated_box=BoundingBox(0.40, 0.10, 0.20, 0.05),
+        event_cooldown=0.0,
+        periodic_recalibration_interval=None,
+    )
+    result = analyzer.analyze_video(
+        video_path=tmp_path / "v.mp4", config=cfg, inference=FakeInference(),
+        out_dir=tmp_path / "out", logger=HMLogger(tmp_path / "run.log"),
+        model_name="m", model_sha256="x", provider="cpu",
+        emit_clips=True, emit_thumbs=True, clip_config=ClipConfig(lead_time=1.0, trail_time=1.0),
+    )
+    assert result["events"][0]["clip"].endswith("clip_1_0s.mp4")
+    assert result["events"][0]["thumb"] is not None
+
+
+def test_net_motion_upgrades_ambiguous_and_keeps_confirmed(tmp_path: Path):
+    from highlightmoment_cli.logic.net_motion import NetMotionGate, NetMotionSample
+
+    cfg = AnalysisConfig(net_motion_verification=True, net_motion_confirm_threshold=0.02, emit_ambiguous_goals=False)
+    samples = [NetMotionSample(4.35 + i * 0.05, 0.05, 5.0) for i in range(10)]
+    sightings = [
+        analyzer.BallSighting(3.8, (0.5, 0.12)),
+        analyzer.BallSighting(4.1, (0.5, 0.13)),
+        analyzer.BallSighting(5.0, (0.5, 0.18)),
+    ]
+    event = analyzer.DetectedEvent(
+        timestamp=4.0,
+        verdict=analyzer.GoalVerdict.AMBIGUOUS,
+        evidence=analyzer.GoalEvidence(True, 0.1, analyzer.GoalStage2Outcome.INSUFFICIENT_FRAMES, 1, 0.01, 0.01),
+        confidence=0.8,
+    )
+    out = analyzer._finish_motion_verification(
+        event, 4.0, cfg,
+        samples=samples,
+        sightings=sightings,
+        rim_box=BoundingBox(0.40, 0.10, 0.20, 0.05),
+        logger=HMLogger(tmp_path / "m.log"),
+    )
+    assert out is not None
+    assert out.verdict is analyzer.GoalVerdict.MADE
+    assert out.evidence.net_motion_score == pytest.approx(0.05)
+
+
+def test_adaptive_sampling_dense_during_calibration_then_sparse(tmp_path: Path, monkeypatch):
+    FakeReader.instances = []
+    FakeReader.script = [
+        (0.0, [rim()]), (0.04, [rim()]), (0.08, [rim()]), (0.12, []),
+    ]
+    FakeInference.script = {ts: objs for ts, objs in FakeReader.script}
+    FakeInference.current_ts = 0.0
+
+    def fake_frames(self):
+        for ts, _objs in FakeReader.script:
+            FakeInference.current_ts = ts
+            yield ts, np.zeros((90, 160, 3), dtype=np.uint8)
+
+    monkeypatch.setattr(FakeReader, "frames", fake_frames)
+    monkeypatch.setattr(analyzer, "VideoReader", FakeReader)
+    monkeypatch.setattr(analyzer, "YoloOnnxInference", FakeInference)
+
+    inference = FakeInference()
+    cfg = AnalysisConfig(calibration_frames=3, periodic_recalibration_interval=None)
+    analyzer.analyze_video(
+        video_path=tmp_path / "v.mp4", config=cfg, inference=inference,
+        out_dir=tmp_path / "out", logger=HMLogger(tmp_path / "run.log"),
+        model_name="m", model_sha256="x", provider="cpu",
+        emit_clips=False, emit_thumbs=False,
+    )
+    assert inference.calls == pytest.approx([0.0, 0.04, 0.08])
+
+
+def test_adaptive_sampling_sparse_when_idle(tmp_path: Path, monkeypatch):
+    FakeReader.instances = []
+    FakeReader.script = [
+        (0.0, [rim()]), (0.04, []), (0.08, []), (0.12, []),
+        (0.16, []), (0.24, []),
+    ]
+    FakeInference.script = {ts: objs for ts, objs in FakeReader.script}
+    FakeInference.current_ts = 0.0
+
+    def fake_frames(self):
+        for ts, _objs in FakeReader.script:
+            FakeInference.current_ts = ts
+            yield ts, np.zeros((90, 160, 3), dtype=np.uint8)
+
+    monkeypatch.setattr(FakeReader, "frames", fake_frames)
+    monkeypatch.setattr(analyzer, "VideoReader", FakeReader)
+    monkeypatch.setattr(analyzer, "YoloOnnxInference", FakeInference)
+
+    inference = FakeInference()
+    cfg = AnalysisConfig(calibration_frames=1, periodic_recalibration_interval=None)
+    analyzer.analyze_video(
+        video_path=tmp_path / "v.mp4", config=cfg, inference=inference,
+        out_dir=tmp_path / "out", logger=HMLogger(tmp_path / "run.log"),
+        model_name="m", model_sha256="x", provider="cpu",
+        emit_clips=False, emit_thumbs=False,
+    )
+    assert inference.calls == pytest.approx([0.0, 0.12, 0.24])
+
+
+def test_net_motion_keeps_confirmed_goal_when_motion_weak(tmp_path: Path):
+    from highlightmoment_cli.logic.net_motion import NetMotionSample
+
+    cfg = AnalysisConfig(
+        net_motion_verification=True,
+        net_motion_threshold=0.012,
+        net_motion_confirm_threshold=0.02,
+        emit_ambiguous_goals=False,
+    )
+    samples = [NetMotionSample(4.35 + i * 0.05, 0.001, 1.0) for i in range(10)]
+    event = analyzer.DetectedEvent(
+        timestamp=4.0,
+        verdict=analyzer.GoalVerdict.MADE,
+        evidence=analyzer.GoalEvidence(
+            True, 0.1, analyzer.GoalStage2Outcome.CONFIRMED, 2, 0.05, 0.01
+        ),
+        confidence=0.9,
+    )
+    out = analyzer._finish_motion_verification(
+        event, 4.0, cfg,
+        samples=samples, sightings=[],
+        rim_box=BoundingBox(0.40, 0.10, 0.20, 0.05),
+        logger=None,
+    )
+    assert out is not None
+    assert out.verdict is analyzer.GoalVerdict.MADE
+    assert out.evidence.net_motion_score == pytest.approx(0.001)
+
+
+def test_net_motion_drops_ambiguous_when_motion_weak(tmp_path: Path):
+    from highlightmoment_cli.logic.net_motion import NetMotionSample
+
+    cfg = AnalysisConfig(
+        net_motion_verification=True,
+        net_motion_threshold=0.012,
+        net_motion_confirm_threshold=0.02,
+        emit_ambiguous_goals=True,
+    )
+    samples = [NetMotionSample(4.35 + i * 0.05, 0.001, 1.0) for i in range(10)]
+    event = analyzer.DetectedEvent(
+        timestamp=4.0,
+        verdict=analyzer.GoalVerdict.AMBIGUOUS,
+        evidence=analyzer.GoalEvidence(
+            True, 0.1, analyzer.GoalStage2Outcome.INSUFFICIENT_FRAMES, 1, 0.01, 0.01
+        ),
+        confidence=0.8,
+    )
+    out = analyzer._finish_motion_verification(
+        event, 4.0, cfg,
+        samples=samples, sightings=[],
+        rim_box=BoundingBox(0.40, 0.10, 0.20, 0.05),
+        logger=None,
+    )
+    assert out is None
+
+
+def test_net_motion_keeps_ambiguous_with_score_when_ball_not_reappearing(tmp_path: Path):
+    from highlightmoment_cli.logic.net_motion import NetMotionSample
+
+    cfg = AnalysisConfig(
+        net_motion_verification=True,
+        net_motion_threshold=0.012,
+        net_motion_confirm_threshold=0.02,
+        emit_ambiguous_goals=True,
+    )
+    samples = [NetMotionSample(4.35 + i * 0.05, 0.05, 5.0) for i in range(10)]
+    event = analyzer.DetectedEvent(
+        timestamp=4.0,
+        verdict=analyzer.GoalVerdict.AMBIGUOUS,
+        evidence=analyzer.GoalEvidence(
+            True, 0.1, analyzer.GoalStage2Outcome.INSUFFICIENT_FRAMES, 1, 0.01, 0.01
+        ),
+        confidence=0.8,
+    )
+    out = analyzer._finish_motion_verification(
+        event, 4.0, cfg,
+        samples=samples,
+        sightings=[analyzer.BallSighting(4.1, (0.5, 0.13))],
+        rim_box=BoundingBox(0.40, 0.10, 0.20, 0.05),
+        logger=None,
+    )
+    assert out is not None
+    assert out.verdict is analyzer.GoalVerdict.AMBIGUOUS
+    assert out.evidence.net_motion_score == pytest.approx(0.05)

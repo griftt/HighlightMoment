@@ -1,0 +1,574 @@
+from __future__ import annotations
+
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import asdict, replace
+from enum import Enum
+from pathlib import Path
+from typing import Callable, Optional
+
+import cv2
+
+from .config import AnalysisConfig, ClipConfig
+from .domain import (
+    AnalysisEvent,
+    BoundingBox,
+    CalibratedEvent,
+    CalibratingEvent,
+    DetectedEvent,
+    GoalEvidence,
+    GoalStage2Outcome,
+    GoalVerdict,
+)
+from .errors import HMError, WarningCode
+from .logic.analysis_logic import AnalysisLogicService
+from .logic.net_motion import (
+    BallSighting,
+    NetMotionGate,
+    NetMotionSample,
+    NetMotionSampler,
+)
+from .logging_utils import HMLogger
+from .models.yolo_onnx import YoloOnnxInference
+from .output.schema import build_result
+from .video.clipper import clip_filename, clip_video
+from .video.reader import VideoReader
+from .video.thumbs import save_thumbnail
+
+DENSE_INTERVAL = 1.0 / 32.0
+SAMPLE_RETENTION_SECONDS = 3.0
+INITIAL_PRESET_DENSE_SECONDS = 1.5
+
+
+def _log_info(logger, message: str, **fields) -> None:
+    if logger is not None:
+        logger.info("analyzer", message, **fields)
+
+
+def _log_warn(logger, message: str, **fields) -> None:
+    if logger is not None:
+        logger.warn("analyzer", message, **fields)
+
+
+def _log_debug(logger, message: str, **fields) -> None:
+    if logger is not None:
+        logger.debug("analyzer", message, **fields)
+
+
+def _evidence_to_dict(evidence: Optional[GoalEvidence]) -> Optional[dict]:
+    if evidence is None:
+        return None
+    data = asdict(evidence)
+    for key, value in list(data.items()):
+        if isinstance(value, Enum):
+            data[key] = value.value
+    return data
+
+
+def _with_net_motion_score(
+    event: DetectedEvent,
+    score: float,
+) -> DetectedEvent:
+    if event.evidence is None:
+        return event
+    return replace(
+        event,
+        evidence=replace(event.evidence, net_motion_score=score),
+    )
+
+
+def _finish_motion_verification(
+    event: DetectedEvent,
+    anchor: float,
+    config: AnalysisConfig,
+    samples: list[NetMotionSample],
+    sightings: list[BallSighting],
+    rim_box: Optional[BoundingBox],
+    logger=None,
+) -> Optional[DetectedEvent]:
+    activity = NetMotionGate.average_activity(anchor, samples)
+    if activity is None:
+        return event
+    mean_activity = activity[0]
+    transient_peak = NetMotionGate.transient_peak(anchor, samples)
+    ball_descends = (
+        NetMotionGate.ball_descends_before_anchor(anchor, sightings)
+        if rim_box is not None
+        else True
+    )
+    transient_accepted = (
+        event.verdict is GoalVerdict.MADE
+        and (transient_peak if transient_peak is not None else 0.0)
+        >= NetMotionGate.TRANSIENT_PEAK_THRESHOLD
+        and ball_descends
+    )
+    if not (
+        mean_activity >= config.net_motion_threshold or transient_accepted
+    ):
+        if event.verdict is GoalVerdict.MADE:
+            _log_warn(
+                logger,
+                "net motion weak, keeping confirmed goal",
+                motion=round(mean_activity, 3),
+                peak=round(transient_peak or 0.0, 3),
+            )
+            return _with_net_motion_score(event, mean_activity)
+        _log_info(
+            logger,
+            "net motion rejected pending goal",
+            motion=round(mean_activity, 3),
+            peak=round(transient_peak or 0.0, 3),
+        )
+        return None
+
+    if (
+        event.verdict is GoalVerdict.AMBIGUOUS
+        and mean_activity >= config.net_motion_confirm_threshold
+    ):
+        ball_reappeared = (
+            NetMotionGate.ball_crosses_rim_downward(anchor, rim_box, sightings)
+            if rim_box is not None
+            else True
+        )
+        if ball_reappeared:
+            upgraded = _with_net_motion_score(event, mean_activity)
+            _log_info(
+                logger,
+                "net motion upgraded pending goal",
+                motion=round(mean_activity, 3),
+            )
+            return replace(upgraded, verdict=GoalVerdict.MADE)
+        _log_info(
+            logger,
+            "net motion upgrade blocked: ball did not reappear below rim",
+            motion=round(mean_activity, 3),
+        )
+
+    if event.verdict is GoalVerdict.AMBIGUOUS and not config.emit_ambiguous_goals:
+        return None
+    return _with_net_motion_score(event, mean_activity)
+
+
+def analyze_video(
+    video_path: Path,
+    config: AnalysisConfig,
+    inference,
+    out_dir: Path,
+    logger: HMLogger,
+    model_name: str,
+    model_sha256: str,
+    provider: str,
+    emit_clips: bool = True,
+    emit_thumbs: bool = True,
+    clip_config: Optional[ClipConfig] = None,
+    progress_cb: Optional[Callable[[float], None]] = None,
+    warnings: Optional[list[dict]] = None,
+) -> dict:
+    start_clock = time.perf_counter()
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if clip_config is None:
+        clip_config = ClipConfig()
+    if warnings is None:
+        warnings = []
+
+    video_path = Path(video_path)
+    reader = VideoReader(
+        video_path,
+        start_time=config.start_time,
+        end_time=config.end_time,
+        rotate180=config.rotate180,
+    )
+    meta = reader.meta
+    start_time = 0.0 if config.start_time is None else float(config.start_time)
+    end_time = meta.duration if config.end_time is None else float(config.end_time)
+    total_duration = max(0.001, end_time - start_time)
+    swaps_axes = getattr(
+        reader, "swaps_axes", getattr(meta, "swaps_axes", False)
+    )
+
+    logic = AnalysisLogicService(
+        config,
+        log_callback=(
+            (lambda message: _log_debug(logger, message)) if logger else None
+        ),
+    )
+
+    label_filter = set(config.target_labels)
+    if logic.is_calibrated and logic.locked_rim_box is not None:
+        label_filter = set(config.object_labels)
+        _log_info(
+            logger,
+            "using preset locked rim",
+            x=round(logic.locked_rim_box.x, 4),
+            y=round(logic.locked_rim_box.y, 4),
+        )
+
+    initial_dense_until = -1.0
+    if config.initial_calibrated_box is not None and logic.is_calibrated:
+        initial_dense_until = start_time + INITIAL_PRESET_DENSE_SECONDS
+
+    sparse_interval = max(0.0, max(1, config.frame_skip) / 30.0 - 0.004)
+    last_infer_timestamp = -100.0
+    last_rim_check_time = start_time
+    event_count = 0
+    events_out: list[dict] = []
+    futures: list[tuple[dict, Future]] = []
+
+    net_motion_sampler = NetMotionSampler()
+    net_motion_samples: list[NetMotionSample] = []
+    pending_motion_events: list[DetectedEvent] = []
+    last_ball_boxes: list[BoundingBox] = []
+    ball_sightings: list[BallSighting] = []
+
+    executor = ThreadPoolExecutor(
+        max_workers=max(1, clip_config.max_concurrent_exports)
+    )
+
+    def record_net_motion(frame, timestamp: float) -> None:
+        if (
+            not config.net_motion_verification
+            or swaps_axes
+            or logic.locked_rim_box is None
+        ):
+            return
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        sample = net_motion_sampler.sample(
+            gray, timestamp, logic.locked_rim_box, last_ball_boxes
+        )
+        if sample is None:
+            return
+        net_motion_samples.append(sample)
+        cutoff = timestamp - SAMPLE_RETENTION_SECONDS
+        net_motion_samples[:] = [
+            item for item in net_motion_samples if item.timestamp >= cutoff
+        ]
+
+    def run_export(
+        event_dict: dict,
+        timestamp: float,
+        index: int,
+    ) -> tuple[Optional[str], Optional[str], list[dict]]:
+        task_warnings: list[dict] = []
+        clip_path: Optional[str] = None
+        thumb_path: Optional[str] = None
+        if emit_clips:
+            output = out_dir / clip_filename(
+                index, timestamp, clip_config.include_timestamp_in_filename
+            )
+            duration = event_dict["end"] - event_dict["start"]
+            try:
+                clip_video(
+                    video_path,
+                    event_dict["start"],
+                    duration,
+                    output,
+                    rotate180=clip_config.rotate180,
+                    timeout=clip_config.export_timeout,
+                )
+                clip_path = str(output)
+            except HMError as exc:
+                task_warnings.append(
+                    {
+                        "code": WarningCode.CLIP_FAILED.value,
+                        "message": f"clip export failed for #{index}: {exc}",
+                        "index": index,
+                    }
+                )
+            except Exception as exc:  # noqa: BLE001
+                task_warnings.append(
+                    {
+                        "code": WarningCode.CLIP_FAILED.value,
+                        "message": f"clip export failed for #{index}: {exc}",
+                        "index": index,
+                    }
+                )
+        if emit_thumbs:
+            output = out_dir / "thumbs" / f"{index:03d}.jpg"
+            try:
+                save_thumbnail(
+                    video_path,
+                    timestamp,
+                    output,
+                    rotate180=clip_config.rotate180,
+                )
+                thumb_path = str(output)
+            except HMError as exc:
+                task_warnings.append(
+                    {
+                        "code": WarningCode.THUMBNAIL_FAILED.value,
+                        "message": f"thumbnail failed for #{index}: {exc}",
+                        "index": index,
+                    }
+                )
+            except Exception as exc:  # noqa: BLE001
+                task_warnings.append(
+                    {
+                        "code": WarningCode.THUMBNAIL_FAILED.value,
+                        "message": f"thumbnail failed for #{index}: {exc}",
+                        "index": index,
+                    }
+                )
+        return clip_path, thumb_path, task_warnings
+
+    def emit_event(event: DetectedEvent) -> None:
+        nonlocal event_count
+        event_count += 1
+        index = config.starting_event_index + event_count
+        clip_start = max(0.0, event.timestamp - clip_config.lead_time)
+        clip_end = min(meta.duration, event.timestamp + clip_config.trail_time)
+        status = (
+            "confirmed" if event.verdict is GoalVerdict.MADE else "ambiguous"
+        )
+        event_dict = {
+            "index": index,
+            "timestamp": event.timestamp,
+            "start": clip_start,
+            "end": clip_end,
+            "confidence": event.confidence,
+            "status": status,
+            "clip": None,
+            "thumb": None,
+            "evidence": _evidence_to_dict(event.evidence),
+        }
+        events_out.append(event_dict)
+        if emit_clips or emit_thumbs:
+            future = executor.submit(run_export, event_dict, event.timestamp, index)
+            futures.append((event_dict, future))
+        _log_info(
+            logger,
+            f"event #{index} {status}",
+            timestamp=round(event.timestamp, 3),
+        )
+
+    def pump_motion_verification(now: float) -> None:
+        if not config.net_motion_verification or not pending_motion_events:
+            return
+        remaining: list[DetectedEvent] = []
+        for pending in pending_motion_events:
+            window_end = (
+                NetMotionGate.PROMOTION_REAPPEAR_END
+                if pending.verdict is GoalVerdict.AMBIGUOUS
+                else NetMotionGate.POST_WINDOW_END
+            )
+            if now + 1e-6 < pending.timestamp + window_end:
+                remaining.append(pending)
+                continue
+            finished = _finish_motion_verification(
+                pending,
+                pending.timestamp,
+                config,
+                samples=net_motion_samples,
+                sightings=ball_sightings,
+                rim_box=logic.locked_rim_box,
+                logger=logger,
+            )
+            if finished is not None:
+                emit_event(finished)
+        pending_motion_events[:] = remaining
+
+    def handle_event(event: AnalysisEvent) -> None:
+        nonlocal label_filter
+        if isinstance(event, CalibratingEvent):
+            _log_info(
+                logger,
+                "calibrating",
+                current=event.current,
+                target=event.target,
+            )
+            return
+        if isinstance(event, CalibratedEvent):
+            label_filter = set(config.object_labels)
+            _log_info(
+                logger,
+                "rim calibrated",
+                x=round(event.box.x, 4),
+                y=round(event.box.y, 4),
+            )
+            return
+        if isinstance(event, DetectedEvent):
+            if config.net_motion_verification:
+                pending_motion_events.append(event)
+                _log_info(
+                    logger,
+                    "deferred event for net motion verification",
+                    timestamp=round(event.timestamp, 3),
+                )
+            else:
+                emit_event(event)
+
+    try:
+        for timestamp, frame in reader.frames():
+            record_net_motion(frame, timestamp)
+            required = (
+                DENSE_INTERVAL
+                if (
+                    not logic.is_calibrated
+                    or logic.should_use_dense_sampling
+                    or timestamp <= initial_dense_until
+                )
+                else sparse_interval
+            )
+            if (
+                timestamp - last_infer_timestamp < required
+                and timestamp >= last_infer_timestamp
+            ):
+                pump_motion_verification(timestamp)
+                continue
+            last_infer_timestamp = timestamp
+
+            due_for_periodic_check = False
+            if (
+                logic.is_calibrated
+                and config.periodic_recalibration_interval is not None
+                and config.periodic_recalibration_interval > 0
+            ):
+                wait_interval = (
+                    2.0
+                    if logic.needs_followup_rim_check
+                    else config.periodic_recalibration_interval
+                )
+                due_for_periodic_check = (
+                    timestamp - last_rim_check_time >= wait_interval
+                )
+
+            frame_label_filter = label_filter
+            if due_for_periodic_check:
+                frame_label_filter = config.target_labels | config.object_labels
+
+            try:
+                objects = inference.detect(frame, label_filter=frame_label_filter)
+            except Exception as exc:  # noqa: BLE001
+                warnings.append(
+                    {
+                        "code": WarningCode.FRAME_INFERENCE_FAILED.value,
+                        "message": f"inference failed at {timestamp:.2f}s: {exc}",
+                        "timestamp": timestamp,
+                    }
+                )
+                _log_warn(
+                    logger,
+                    "frame inference failed",
+                    timestamp=round(timestamp, 3),
+                    error=str(exc),
+                )
+                pump_motion_verification(timestamp)
+                continue
+
+            last_ball_boxes = [
+                obj.bbox
+                for obj in objects
+                if obj.label.lower() in config.object_labels
+            ]
+            if config.net_motion_verification:
+                cutoff = timestamp - SAMPLE_RETENTION_SECONDS
+                ball_sightings[:] = [
+                    sighting
+                    for sighting in ball_sightings
+                    if sighting.timestamp >= cutoff
+                ]
+                ball_sightings.extend(
+                    BallSighting(timestamp, (box.center_x, box.center_y))
+                    for box in last_ball_boxes
+                )
+
+            if due_for_periodic_check:
+                label_filter = set(config.object_labels)
+                last_rim_check_time = timestamp
+                previous_rim = logic.locked_rim_box
+                logic.check_periodic_rim_recalibration(objects, timestamp)
+                updated_rim = logic.locked_rim_box
+                if updated_rim is not None and updated_rim != previous_rim:
+                    handle_event(CalibratedEvent(box=updated_rim))
+
+            event = logic.process_frame(objects, timestamp)
+            if event is not None:
+                handle_event(event)
+            pump_motion_verification(timestamp)
+
+            if progress_cb is not None:
+                relative = (timestamp - start_time) / total_duration
+                progress_cb(min(max(relative * 0.96, 0.0), 0.96))
+
+        flushed = logic.flush_pending_goal(end_time)
+        if flushed is not None:
+            handle_event(flushed)
+        if config.net_motion_verification:
+            pending = list(pending_motion_events)
+            pending_motion_events.clear()
+            for item in pending:
+                finished = _finish_motion_verification(
+                    item,
+                    item.timestamp,
+                    config,
+                    samples=net_motion_samples,
+                    sightings=ball_sightings,
+                    rim_box=logic.locked_rim_box,
+                    logger=logger,
+                )
+                if finished is not None:
+                    emit_event(finished)
+    finally:
+        if progress_cb is not None:
+            progress_cb(0.98)
+        executor.shutdown(wait=True)
+
+    for event_dict, future in futures:
+        try:
+            clip_path, thumb_path, task_warnings = future.result()
+        except Exception as exc:  # noqa: BLE001
+            task_warnings = [
+                {
+                    "code": WarningCode.CLIP_FAILED.value,
+                    "message": f"background export failed: {exc}",
+                }
+            ]
+            clip_path, thumb_path = None, None
+        event_dict["clip"] = clip_path
+        event_dict["thumb"] = thumb_path
+        for warning in task_warnings:
+            warnings.append(warning)
+            _log_warn(logger, warning.get("message", "export warning"))
+
+    if progress_cb is not None:
+        progress_cb(1.0)
+
+    elapsed = time.perf_counter() - start_clock
+    confirmed = sum(
+        1 for item in events_out if item["status"] == "confirmed"
+    )
+    ambiguous = sum(
+        1 for item in events_out if item["status"] == "ambiguous"
+    )
+    effective_provider = provider or getattr(inference, "provider", "unknown")
+    video_info = {
+        "path": str(video_path),
+        "duration": meta.duration,
+        "fps": meta.fps,
+        "width": meta.width,
+        "height": meta.height,
+        "rotate180": config.rotate180,
+    }
+    config_info = {
+        "sensitivity": config.sensitivity,
+        "frameSkip": config.frame_skip,
+        "startTime": config.start_time,
+        "endTime": config.end_time,
+    }
+    model_info = {"name": model_name, "sha256": model_sha256}
+    summary = {
+        "goals": len(events_out),
+        "confirmed": confirmed,
+        "ambiguous": ambiguous,
+        "elapsedSec": round(elapsed, 3),
+        "provider": effective_provider,
+        "log": str(logger.log_path) if logger is not None else "",
+    }
+    return build_result(
+        video=video_info,
+        config=config_info,
+        model=model_info,
+        summary=summary,
+        events=events_out,
+        warnings=warnings,
+    )
