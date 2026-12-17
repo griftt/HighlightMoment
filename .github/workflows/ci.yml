@@ -92,3 +92,6 @@ jobs:
           python hm.py version --json
           python hm.py models download --json
           python hm.py doctor --json
+
+      - name: Smoke test analyze, clip and background job
+        run: python scripts/smoke_test.py
