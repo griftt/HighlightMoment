@@ -109,7 +109,44 @@ certutil -hashfile "%LOCALAPPDATA%\highlightmoment\models\yolo26s_3cls_mix_20261
 
 退出码：`0` 全部就绪；`3` 模型缺失或校验失败；`4` 核心环境检查失败。也可加 `--json` 获取完整 JSON。
 
-## 6. 常见错误
+## 6. 非篮下视角：手动标记篮筐位置
+
+如果视频不是篮下正对视角（例如侧视、斜视、篮筐被遮挡），自动校准可能失败。此时 `analyze` 的结果 JSON 会出现 `CALIBRATION_LOW_CONFIDENCE` 告警，并生成：
+
+- `<out>/calibration_frame.jpg`：原始校准帧
+- `<out>/calibration_frame-grid.jpg`：带 0.0–1.0 归一化坐标网格的校准帧
+
+处理步骤：
+
+1. 打开告警里的 `frame` 图片；如果看不清篮筐，用 `frame` 命令换一个时间点抽帧：
+
+   ```bash
+   # macOS
+   .venv/bin/python hm.py frame "/path/to/video.mp4" --out "/path/to/frame" --time 10 --json
+
+   # Windows
+   .venv\Scripts\python.exe hm.py frame "C:\path\video.mp4" --out "C:\path\frame" --time 10 --json
+   ```
+
+   输出 `frame.jpg` 与 `frame-grid.jpg`，网格间隔为 0.1。原点在左上角；如果分析时用了 `--rotate180`，按旋转后的画面量坐标。
+
+2. 在网格图上量出篮筐的左上角 `x,y` 和宽高 `w,h`（均为 0–1 归一化值）。例如篮筐中心在画面宽度 50%、高度 23% 附近，宽约 16%、高约 10%，可写为 `0.42,0.18,0.16,0.10`。
+
+3. 带 `--rim-box` 重跑分析（会跳过自动校准并锁定该位置）：
+
+   ```bash
+   # macOS
+   .venv/bin/python hm.py analyze "/path/to/video.mp4" --out "/path/to/out2" \
+     --rim-box 0.42,0.18,0.16,0.10 --sensitivity highRecall --frame-skip 2 --json
+
+   # Windows
+   .venv\Scripts\python.exe hm.py analyze "C:\path\video.mp4" --out "C:\path\out2" ^
+     --rim-box 0.42,0.18,0.16,0.10 --sensitivity highRecall --frame-skip 2 --json
+   ```
+
+4. 检查结果 JSON 的 `config.rimBox` 是否与输入一致；如果事件仍明显不对，换更清晰的参考帧重新量坐标，或让用户确认篮筐位置。
+
+## 7. 常见错误
 
 - **模型缺失（`MODEL_NOT_FOUND`）**：运行 `hm.py models download`，或按第 4 步手动放置并校验 sha256。
 - **校验失败（`MODEL_CHECKSUM_MISMATCH`）**：删除缓存目录中的模型文件后重新下载，确认下载完整。

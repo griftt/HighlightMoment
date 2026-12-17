@@ -42,3 +42,15 @@ def test_missing_command_returns_code_2():
     proc = run_cli("--json")
     assert proc.returncode == 2
     assert json.loads(proc.stdout)["error"]["code"] == "INVALID_ARGUMENT"
+
+
+def test_docs_describe_manual_rim_box_workflow():
+    skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+    install = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
+    for text in (skill, install):
+        assert "--rim-box" in text
+        assert "CALIBRATION_LOW_CONFIDENCE" in text
+        assert "frame" in text
+    assert "hm.py frame" in skill
+    assert "非篮下视角" in skill
+    assert "非篮下视角" in install

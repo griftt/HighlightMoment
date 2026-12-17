@@ -451,3 +451,87 @@ def test_analyzer_logs_activity_stages_and_progress_fields(tmp_path: Path, monke
     progress_lines = [line for line in text.splitlines() if "progress" in line]
     assert progress_lines
     assert any("stage=" in line and "frames=" in line for line in progress_lines)
+
+
+def test_calibration_failure_emits_warning_and_grid_frame(tmp_path: Path, monkeypatch):
+    import cv2
+
+    FakeReader.instances = []
+    FakeReader.script = [(0.0, []), (0.04, []), (0.08, [])]
+    FakeInference.script = {0.0: [], 0.04: [], 0.08: []}
+    FakeInference.current_ts = 0.0
+
+    def fake_frames(self):
+        for ts, _objs in FakeReader.script:
+            FakeInference.current_ts = ts
+            yield ts, np.zeros((90, 160, 3), dtype=np.uint8)
+
+    monkeypatch.setattr(FakeReader, "frames", fake_frames)
+    monkeypatch.setattr(analyzer, "VideoReader", FakeReader)
+    logger = HMLogger(tmp_path / "run.log")
+    result = analyzer.analyze_video(
+        video_path=tmp_path / "v.mp4",
+        config=AnalysisConfig(periodic_recalibration_interval=None),
+        inference=FakeInference(),
+        out_dir=tmp_path / "out",
+        logger=logger,
+        model_name="m",
+        model_sha256="x",
+        provider="cpu",
+        emit_clips=False,
+        emit_thumbs=False,
+    )
+    logger.close()
+
+    warnings = [
+        item
+        for item in result["warnings"]
+        if item["code"] == "CALIBRATION_LOW_CONFIDENCE"
+    ]
+    assert len(warnings) == 1
+    warning = warnings[0]
+    assert "--rim-box" in warning["hint"]
+    assert warning["frame"]
+    frame_path = Path(warning["frame"])
+    assert frame_path.is_file()
+    assert frame_path.name == "calibration_frame-grid.jpg"
+    assert cv2.imread(str(frame_path)) is not None
+    assert Path(warning["rawFrame"]).is_file()
+    log_text = (tmp_path / "run.log").read_text(encoding="utf-8")
+    assert "rim calibration failed" in log_text
+    assert "--rim-box" in log_text
+
+
+def test_manual_rim_box_skips_calibration_warning(tmp_path: Path, monkeypatch):
+    FakeReader.instances = []
+    FakeReader.script = [(0.0, []), (0.04, [])]
+    FakeInference.script = {0.0: [], 0.04: []}
+    FakeInference.current_ts = 0.0
+
+    def fake_frames(self):
+        for ts, _objs in FakeReader.script:
+            FakeInference.current_ts = ts
+            yield ts, np.zeros((90, 160, 3), dtype=np.uint8)
+
+    monkeypatch.setattr(FakeReader, "frames", fake_frames)
+    monkeypatch.setattr(analyzer, "VideoReader", FakeReader)
+    box = BoundingBox(0.42, 0.18, 0.16, 0.10)
+    result = analyzer.analyze_video(
+        video_path=tmp_path / "v.mp4",
+        config=AnalysisConfig(
+            initial_calibrated_box=box,
+            periodic_recalibration_interval=None,
+        ),
+        inference=FakeInference(),
+        out_dir=tmp_path / "out",
+        logger=HMLogger(tmp_path / "run.log"),
+        model_name="m",
+        model_sha256="x",
+        provider="cpu",
+        emit_clips=False,
+        emit_thumbs=False,
+    )
+    assert result["warnings"] == []
+    assert result["config"]["rimBox"] == pytest.approx(
+        {"x": 0.42, "y": 0.18, "width": 0.16, "height": 0.10}
+    )

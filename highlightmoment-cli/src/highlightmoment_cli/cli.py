@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import math
 import os
 import platform
 import subprocess
@@ -16,12 +17,14 @@ from . import doctor
 from . import jobs
 from .analyzer import analyze_video
 from .config import AnalysisConfig, ClipConfig
+from .domain import BoundingBox
 from .errors import ErrorCode, HMError, exit_code_for
 from .logging_utils import create_console_logger, create_run_logger
 from .models.registry import ensure_model, load_manifest
 from .models.yolo_onnx import YoloOnnxInference
 from .video.clipper import export_clips
 from .video.reader import probe_video
+from .video.reference_frame import export_reference_frame
 
 HM_PY = Path(__file__).resolve().parents[2] / "hm.py"
 
@@ -57,6 +60,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--start", type=float, default=None)
     p_analyze.add_argument("--end", type=float, default=None)
     p_analyze.add_argument("--rotate180", action="store_true")
+    p_analyze.add_argument(
+        "--rim-box",
+        default=None,
+        help="手动指定篮筐位置（归一化坐标 x,y,w,h，0-1）",
+    )
     p_analyze.add_argument("--frame-skip", type=int, default=3)
     p_analyze.add_argument("--lead", type=float, default=4.0)
     p_analyze.add_argument("--trail", type=float, default=2.0)
@@ -88,6 +96,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--job", action="store_true")
     p_analyze.add_argument("--job-id", default=None, help=argparse.SUPPRESS)
     _add_json(p_analyze)
+
+    p_frame = sub.add_parser("frame", help="提取参考帧并绘制归一化坐标网格")
+    p_frame.add_argument("video")
+    p_frame.add_argument("--out", help="输出目录")
+    p_frame.add_argument("--time", type=float, default=None, help="抽帧时间（秒）")
+    p_frame.add_argument("--rotate180", action="store_true")
+    _add_json(p_frame)
 
     p_clip = sub.add_parser("clip", help="根据结果 JSON 剪辑进球")
     p_clip.add_argument("video")
@@ -143,6 +158,49 @@ def _ensure_out_dir(out_dir: Path) -> None:
         ) from exc
 
 
+def parse_rim_box(value: str) -> BoundingBox:
+    parts = [part.strip() for part in str(value).split(",")]
+    hint = "使用归一化坐标 x,y,w,h（0-1），例如 --rim-box 0.42,0.18,0.16,0.10"
+    if len(parts) != 4:
+        raise HMError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"invalid --rim-box value: {value!r}; expected x,y,w,h",
+            hint=hint,
+        )
+    try:
+        x, y, width, height = (float(part) for part in parts)
+    except ValueError as exc:
+        raise HMError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"invalid --rim-box value: {value!r}; coordinates must be numbers",
+            hint=hint,
+            cause=exc,
+        ) from exc
+    if not all(math.isfinite(item) for item in (x, y, width, height)):
+        raise HMError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"invalid --rim-box value: {value!r}; coordinates must be finite",
+            hint=hint,
+        )
+    if (
+        x < 0
+        or y < 0
+        or x >= 1
+        or y >= 1
+        or width <= 0.005
+        or height <= 0.005
+        or x + width > 1 + 1e-9
+        or y + height > 1 + 1e-9
+    ):
+        raise HMError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"invalid --rim-box value: {value!r}; expected normalized 0-1 box "
+            "with x+w<=1, y+h<=1 and width/height>0.005",
+            hint=hint,
+        )
+    return BoundingBox(x=x, y=y, width=width, height=height)
+
+
 def _start_background_analyze(args: argparse.Namespace) -> int:
     raw_argv = list(getattr(args, "_raw_argv", []))
     job_id = jobs.new_job_id()
@@ -195,6 +253,7 @@ def _start_background_analyze(args: argparse.Namespace) -> int:
 
 
 def _run_analyze(args: argparse.Namespace) -> int:
+    rim_box = parse_rim_box(args.rim_box) if args.rim_box is not None else None
     if getattr(args, "job", False) and not getattr(args, "job_id", None):
         return _start_background_analyze(args)
     job_id = getattr(args, "job_id", None)
@@ -258,6 +317,7 @@ def _run_analyze(args: argparse.Namespace) -> int:
             start=args.start,
             end=args.end,
             rotate180=args.rotate180,
+            rim_box=args.rim_box or "auto",
             log=str(logger.log_path),
         )
 
@@ -268,6 +328,10 @@ def _run_analyze(args: argparse.Namespace) -> int:
             sensitivity=args.sensitivity,
             rotate180=args.rotate180,
             debug_mode=args.debug,
+            initial_calibrated_box=rim_box,
+            periodic_recalibration_interval=(
+                None if rim_box is not None else 60.0
+            ),
         )
         clip_config = ClipConfig(
             lead_time=args.lead,
@@ -369,6 +433,49 @@ def _run_analyze(args: argparse.Namespace) -> int:
     finally:
         if logger is not None:
             logger.close()
+
+
+def _run_frame(args: argparse.Namespace) -> int:
+    video_path = Path(args.video).resolve()
+    if not video_path.exists():
+        raise HMError(ErrorCode.VIDEO_NOT_FOUND, f"video not found: {video_path}")
+    if args.out:
+        out_dir = Path(args.out).resolve()
+    else:
+        out_dir = (video_path.parent / f"{video_path.stem}_frame").resolve()
+    _ensure_out_dir(out_dir)
+    logger = create_console_logger()
+    try:
+        logger.info(
+            "frame",
+            "frame extraction started",
+            video=str(video_path),
+            time=args.time,
+            rotate180=args.rotate180,
+            out=str(out_dir),
+        )
+        result = export_reference_frame(
+            video_path,
+            out_dir,
+            time=args.time,
+            rotate180=args.rotate180,
+            logger=logger,
+        )
+        logger.info(
+            "frame",
+            "frame saved",
+            frame=result["frame"],
+            grid=result["grid"],
+            width=result["width"],
+            height=result["height"],
+        )
+        _emit(result, args.json)
+        return 0
+    except HMError as err:
+        logger.error("frame", f"{err.code.value}: {err.message}", exc=err)
+        raise
+    finally:
+        logger.close()
 
 
 def _run_clip(args: argparse.Namespace) -> int:
@@ -627,6 +734,8 @@ def _run(args: argparse.Namespace) -> int:
         return 0
     if args.command == "analyze":
         return _run_analyze(args)
+    if args.command == "frame":
+        return _run_frame(args)
     if args.command == "clip":
         return _run_clip(args)
     if args.command == "models":

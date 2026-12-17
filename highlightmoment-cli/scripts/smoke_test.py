@@ -84,9 +84,55 @@ def main(argv: list[str] | None = None) -> int:
         result = json.loads(proc.stdout)
         assert result["summary"]["goals"] == 0, result
         assert result["events"] == [], result
-        assert result["warnings"] == [], result
+        calibration_warnings = [
+            item
+            for item in result["warnings"]
+            if item.get("code") == "CALIBRATION_LOW_CONFIDENCE"
+        ]
+        assert len(calibration_warnings) == 1, result["warnings"]
+        assert Path(calibration_warnings[0]["frame"]).is_file()
         assert (out_dir / "result.json").is_file()
         print(f"foreground analyze ok ({result['summary']['elapsedSec']}s)")
+
+        manual_out = tmp / "manual"
+        proc = _run(
+            [
+                "analyze",
+                str(video),
+                "--out",
+                str(manual_out),
+                "--no-clip",
+                "--no-thumbs",
+                "--provider",
+                "cpu",
+                "--rim-box",
+                "0.40,0.10,0.20,0.10",
+                "--json",
+            ]
+        )
+        manual = json.loads(proc.stdout)
+        assert manual["summary"]["goals"] == 0, manual
+        assert manual["warnings"] == [], manual["warnings"]
+        assert abs(manual["config"]["rimBox"]["x"] - 0.40) < 1e-6, manual
+        print("manual rim box analyze ok")
+
+        frame_out = tmp / "frame"
+        proc = _run(
+            [
+                "frame",
+                str(video),
+                "--out",
+                str(frame_out),
+                "--time",
+                "0.5",
+                "--json",
+            ]
+        )
+        frame = json.loads(proc.stdout)
+        assert frame["width"] == 1280 and frame["height"] == 720, frame
+        assert Path(frame["frame"]).is_file()
+        assert Path(frame["grid"]).is_file()
+        print("reference frame extraction ok")
 
         events_path = tmp / "events.json"
         events_path.write_text(

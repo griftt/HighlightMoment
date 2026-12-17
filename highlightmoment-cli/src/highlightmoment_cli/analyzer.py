@@ -33,6 +33,7 @@ from .models.yolo_onnx import YoloOnnxInference
 from .output.schema import build_result
 from .video.clipper import clip_filename, clip_video
 from .video.reader import VideoReader
+from .video.reference_frame import save_reference_images
 from .video.thumbs import save_thumbnail
 
 DENSE_INTERVAL = 1.0 / 32.0
@@ -150,6 +151,52 @@ def _finish_motion_verification(
     return _with_net_motion_score(event, mean_activity)
 
 
+def _record_calibration_failure(
+    out_dir: Path,
+    frame,
+    logger,
+    warnings: list[dict],
+) -> None:
+    raw_path: Optional[str] = None
+    grid_path: Optional[str] = None
+    if frame is not None:
+        try:
+            raw, grid = save_reference_images(
+                frame, out_dir, "calibration_frame"
+            )
+            raw_path, grid_path = str(raw), str(grid)
+        except Exception as exc:  # noqa: BLE001
+            _log_warn(
+                logger,
+                "failed to save calibration frame",
+                error=str(exc),
+            )
+    hint = (
+        "Inspect the calibration frame grid, locate the rim, and re-run "
+        "analyze with --rim-box x,y,w,h using normalized 0-1 coordinates "
+        "(for example: --rim-box 0.42,0.18,0.16,0.10)."
+    )
+    warning = {
+        "code": WarningCode.CALIBRATION_LOW_CONFIDENCE.value,
+        "message": (
+            "rim calibration failed: no stable rim was detected; results may "
+            "be empty for non-under-hoop camera angles"
+        ),
+        "hint": hint,
+    }
+    if grid_path is not None:
+        warning["frame"] = grid_path
+    if raw_path is not None:
+        warning["rawFrame"] = raw_path
+    warnings.append(warning)
+    _log_warn(
+        logger,
+        "rim calibration failed; mark rim manually and re-run with --rim-box",
+        frame=grid_path or "unavailable",
+        hint=hint,
+    )
+
+
 def analyze_video(
     video_path: Path,
     config: AnalysisConfig,
@@ -253,6 +300,9 @@ def analyze_video(
     event_count = 0
     events_out: list[dict] = []
     futures: list[tuple[dict, Future]] = []
+    calibration_target_time = start_time + min(1.0, total_duration / 2.0)
+    calibration_frame = None
+    calibration_frame_time: Optional[float] = None
 
     net_motion_sampler = NetMotionSampler()
     net_motion_samples: list[NetMotionSample] = []
@@ -477,6 +527,13 @@ def analyze_video(
     try:
         for timestamp, frame in reader.frames():
             last_timestamp = timestamp
+            if calibration_frame is None or (
+                calibration_frame_time is not None
+                and calibration_frame_time < calibration_target_time
+                and timestamp <= calibration_target_time
+            ):
+                calibration_frame = frame.copy()
+                calibration_frame_time = timestamp
             record_net_motion(frame, timestamp)
             required = (
                 DENSE_INTERVAL
@@ -654,6 +711,14 @@ def analyze_video(
             warnings=len(warnings),
         )
 
+    if not logic.is_calibrated:
+        _record_calibration_failure(
+            out_dir,
+            calibration_frame,
+            logger,
+            warnings,
+        )
+
     if progress_cb is not None:
         progress_cb(1.0)
 
@@ -673,11 +738,20 @@ def analyze_video(
         "height": meta.height,
         "rotate180": config.rotate180,
     }
+    rim_box_info = None
+    if config.initial_calibrated_box is not None:
+        rim_box_info = {
+            "x": config.initial_calibrated_box.x,
+            "y": config.initial_calibrated_box.y,
+            "width": config.initial_calibrated_box.width,
+            "height": config.initial_calibrated_box.height,
+        }
     config_info = {
         "sensitivity": config.sensitivity,
         "frameSkip": config.frame_skip,
         "startTime": config.start_time,
         "endTime": config.end_time,
+        "rimBox": rim_box_info,
     }
     model_info = {"name": model_name, "sha256": model_sha256}
     summary = {

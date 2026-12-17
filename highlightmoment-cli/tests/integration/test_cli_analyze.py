@@ -196,3 +196,102 @@ def test_wait_streams_job_activity_to_stderr(tmp_path: Path, monkeypatch, capsys
     assert "status=running" in err
     assert "stage=analyzing" in err
     assert "activity=detecting goals" in err
+
+
+def test_analyze_passes_rim_box_to_config(tmp_path: Path, monkeypatch):
+    called = {}
+
+    def fake_analyze_video(**kwargs):
+        called.update(kwargs)
+        return {
+            "schemaVersion": 1,
+            "video": {"path": str(kwargs["video_path"])},
+            "config": {},
+            "model": {"name": "test", "sha256": "x"},
+            "summary": {"goals": 0, "confirmed": 0, "ambiguous": 0, "elapsedSec": 0.1,
+                        "provider": "cpu", "log": str(kwargs["logger"].log_path)},
+            "events": [],
+            "warnings": [],
+        }
+
+    monkeypatch.setattr(cli, "ensure_model", lambda *a, **k: (tmp_path / "m.onnx", type("E", (), {"name": "test", "sha256": "x"})()))
+    monkeypatch.setattr(cli, "YoloOnnxInference", lambda *a, **k: type("I", (), {"provider": "cpu"})())
+    monkeypatch.setattr(cli, "analyze_video", fake_analyze_video)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    out = tmp_path / "out"
+    code = cli.main([
+        "analyze", str(video), "--out", str(out),
+        "--rim-box", "0.42,0.18,0.16,0.10", "--json",
+    ])
+    assert code == 0
+    cfg = called["config"]
+    assert cfg.initial_calibrated_box is not None
+    assert cfg.initial_calibrated_box.x == pytest.approx(0.42)
+    assert cfg.initial_calibrated_box.y == pytest.approx(0.18)
+    assert cfg.initial_calibrated_box.width == pytest.approx(0.16)
+    assert cfg.initial_calibrated_box.height == pytest.approx(0.10)
+    assert cfg.periodic_recalibration_interval is None
+
+
+def test_analyze_rejects_invalid_rim_box(tmp_path: Path, capsys):
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    code = cli.main([
+        "analyze", str(video), "--out", str(tmp_path / "out"),
+        "--rim-box", "0.9,0.1,0.2,0.1", "--json",
+    ])
+    captured = capsys.readouterr()
+    assert code == 2
+    payload = json.loads(captured.out)
+    assert payload["error"]["code"] == "INVALID_ARGUMENT"
+
+
+def test_frame_command_writes_raw_and_grid_images(tmp_path: Path, capsys):
+    import cv2
+    import numpy as np
+
+    video = tmp_path / "v.mp4"
+    writer = cv2.VideoWriter(
+        str(video), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (160, 90)
+    )
+    for i in range(20):
+        frame = np.full((90, 160, 3), i * 10 % 255, dtype=np.uint8)
+        writer.write(frame)
+    writer.release()
+
+    out = tmp_path / "frame_out"
+    code = cli.main([
+        "frame", str(video), "--out", str(out), "--time", "0.5", "--json",
+    ])
+    captured = capsys.readouterr()
+    assert code == 0
+    payload = json.loads(captured.out)
+    assert payload["width"] == 1280
+    assert payload["height"] == 720
+    assert payload["time"] == pytest.approx(0.5)
+    assert Path(payload["frame"]).is_file()
+    assert Path(payload["grid"]).is_file()
+    assert cv2.imread(payload["frame"]) is not None
+    assert cv2.imread(payload["grid"]) is not None
+
+
+def test_frame_command_rejects_out_of_range_time(tmp_path: Path, capsys):
+    import cv2
+    import numpy as np
+
+    video = tmp_path / "v.mp4"
+    writer = cv2.VideoWriter(
+        str(video), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (160, 90)
+    )
+    for _ in range(10):
+        writer.write(np.zeros((90, 160, 3), dtype=np.uint8))
+    writer.release()
+
+    code = cli.main([
+        "frame", str(video), "--out", str(tmp_path / "out"),
+        "--time", "99", "--json",
+    ])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert json.loads(captured.out)["error"]["code"] == "INVALID_TIME_RANGE"

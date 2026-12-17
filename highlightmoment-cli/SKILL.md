@@ -1,6 +1,6 @@
 ---
 name: highlightmoment-cli
-description: 本地篮球进球检测与精彩片段剪辑命令行工具（macOS/Windows）。从篮球录像中自动检测进球、导出事件时间戳与前后片段、生成复核缩略图，支持后台任务与自动选择 CoreML/CUDA/DirectML/CPU 推理后端。
+description: 本地篮球进球检测与精彩片段剪辑命令行工具（macOS/Windows）。从篮球录像中自动检测进球、导出事件时间戳与前后片段、生成复核缩略图，支持后台任务、自动选择 CoreML/CUDA/DirectML/CPU 推理后端，以及非篮下视角手动标记篮筐位置。
 ---
 
 # HighlightMoment CLI Skill
@@ -26,6 +26,36 @@ description: 本地篮球进球检测与精彩片段剪辑命令行工具（macO
 - 后台任务模式（`--job`）下，进程日志写入任务目录的 `worker.log`；`status <jobId>` 返回 `stage`、`activity`、`log_path` 当前状态，`wait <jobId>` 会持续向 `stderr` 输出 `[wait] ... status=... progress=... stage=... activity=... log=...` 以便 Agent 实时追踪。
 - 如果 Agent 运行环境只展示 `stdout`，可读取结果里的 `summary.log`，或后台任务的 `log_path`（`worker.log`）查看完整过程。
 
+## 非篮下视角：自动校准失败时由 Agent 标记篮筐
+
+默认分析会在开头自动寻找篮筐并校准（需要在约 30 个采样帧中稳定检测到篮筐）。篮下/正对篮筐视角通常可直接完成；侧视角、斜视角、篮筐被遮挡或远景时，自动校准可能失败，结果表现为 `events: []`、`summary.goals: 0`，并出现告警：
+
+```json
+{
+  "code": "CALIBRATION_LOW_CONFIDENCE",
+  "message": "rim calibration failed: no stable rim was detected; results may be empty for non-under-hoop camera angles",
+  "hint": "Inspect the calibration frame grid, locate the rim, and re-run analyze with --rim-box x,y,w,h ...",
+  "frame": "/path/to/out/calibration_frame-grid.jpg",
+  "rawFrame": "/path/to/out/calibration_frame.jpg"
+}
+```
+
+**Agent 处理规则（必须遵守）：**
+
+1. 看到 `CALIBRATION_LOW_CONFIDENCE` 时，**不能把 `goals: 0` 当作最终结论**；必须继续标记篮筐并重跑。
+2. 先查看告警里的 `frame`（带 0.0–1.0 坐标网格的校准帧）。如果该帧看不到篮筐或太模糊，运行 `hm.py frame` 换一个时间点抽帧，并读取返回的 `grid` 图片。
+3. 在网格图上确定篮筐外接矩形：左上角 `(x, y)` 与宽高 `(w, h)`，全部是相对于**分析帧**（1280×720 或 720×1280，已应用 `--rotate180`）的 0–1 归一化坐标，原点在左上角。框应覆盖篮筐圈及球穿过的位置，建议略大于篮筐本身。
+4. 带手动篮筐重跑分析（会自动跳过自动校准并锁定该位置）：
+
+   ```bash
+   .venv/bin/python hm.py analyze "/path/to/game.mp4" --out /path/to/out2 \
+     --rim-box 0.42,0.18,0.16,0.10 --sensitivity highRecall --frame-skip 2 --json
+   ```
+
+   `config.rimBox` 会回显本次使用的手动坐标；传入 `--rim-box` 后不再做周期自动重校准。
+5. 如果重跑结果仍明显不对：换更清晰的参考帧重新量坐标，或调整 `--sensitivity highRecall` / `--frame-skip 2`，必要时让用户确认篮筐位置；不要静默返回 0 进球。
+6. 即使没有校准告警，只要 Agent 从画面判断是侧视角/斜视角且结果可疑，也可以直接按上面的 `frame` + `--rim-box` 流程重跑。
+
 ## 安装（交给 AI 执行）
 
 先让 AI 阅读并逐条执行同目录的 `INSTALL.md`，完成后运行自检：
@@ -48,6 +78,14 @@ cd highlightmoment-cli
 ```
 
 输出写入 `<out>/result.json`，并在 `stdout` 打印同一份 JSON。切片默认保存到 `<out>/`，缩略图保存到 `<out>/thumbs/`，日志保存到 `<out>/logs/analyze-<时间戳>.log`。
+
+### 提取参考帧并查看坐标网格（手动标记篮筐用）
+
+```bash
+.venv/bin/python hm.py frame "/path/to/game.mp4" --out /path/to/frame --time 10 --json
+```
+
+输出 `frame.jpg`（原始分析帧）与 `frame-grid.jpg`（每 0.1 一条归一化坐标网格线），JSON 返回 `video`、`time`、`width`、`height`、`gridStep`、`frame`、`grid`。未传 `--time` 时默认取视频开头约 1 秒处。
 
 ### 按已有结果 JSON 重新剪辑
 
@@ -98,6 +136,7 @@ cd highlightmoment-cli
 | `--sensitivity strict\|balanced\|highRecall` | 灵敏度预设，默认 `balanced`；`strict` 减少误检，`highRecall` 减少漏检 |
 | `--start S` / `--end S` | 只分析指定时间范围（秒） |
 | `--rotate180` | 将画面旋转 180° 后再分析/剪辑（适配倒置机位） |
+| `--rim-box x,y,w,h` | 手动指定篮筐位置（相对于分析帧的归一化坐标，0–1；需满足 `x+w<=1`、`y+h<=1`、`w,h>0.005`）。传入后跳过自动校准并锁定该位置；坐标按 `--rotate180` 旋转后的画面计算 |
 | `--frame-skip N` | 稀疏采样时的跳帧间隔，默认 `3`（数值越大越快、越省算力） |
 | `--lead S` / `--trail S` | 进球时间点前/后切片时长（秒），默认 `4.0` / `2.0` |
 | `--no-clip` | 只检测，不导出视频切片 |
@@ -114,6 +153,7 @@ cd highlightmoment-cli
 
 ### 其他命令参数
 
+- `frame video [--out DIR] [--time S] [--rotate180] [--json]`
 - `clip video --events RESULT.json --out DIR [--lead S] [--trail S] [--rotate180] [--log-file PATH] [--json]`
 - `status <jobId> [--json]`
 - `wait <jobId> [--timeout S] [--json]`
@@ -139,7 +179,8 @@ cd highlightmoment-cli
     "sensitivity": "balanced",
     "frameSkip": 3,
     "startTime": null,
-    "endTime": null
+    "endTime": null,
+    "rimBox": null
   },
   "model": {"name": "yolo26s_3cls_mix_20261213", "sha256": "..."},
   "summary": {
@@ -170,6 +211,8 @@ cd highlightmoment-cli
 - `events[].status` 取值：`confirmed`（确认进球）或 `ambiguous`（存疑事件，建议人工复核）。
 - `events[].clip` / `events[].thumb` 在对应导出关闭或失败时为 `null`；失败原因见 `warnings`（`CLIP_FAILED` / `THUMBNAIL_FAILED`）。
 - `warnings[]` 使用固定告警码：`PROVIDER_FALLBACK`、`FRAME_INFERENCE_FAILED`、`CALIBRATION_LOW_CONFIDENCE`、`THUMBNAIL_FAILED`、`CLIP_FAILED`、`PARTIAL_DECODE`。
+- 自动校准失败时会出现 `CALIBRATION_LOW_CONFIDENCE`，附带 `hint`、`frame`（带网格的校准帧）和 `rawFrame`（原始帧）；按上方「非篮下视角」流程处理，不要直接把 `goals: 0` 当作最终结果。
+- `config.rimBox` 为手动传入的篮筐位置对象 `{x, y, width, height}`；未传 `--rim-box` 时为 `null`。
 - `summary.log` 指向本次运行的日志文件，排查问题或读取详细过程时优先查看。
 
 ## 用缩略图复核
@@ -211,6 +254,7 @@ cd highlightmoment-cli
 ## 注意事项
 
 - 第一版不含球员分组/ReID；只输出进球事件与切片。
+- 非篮下视角（侧视、斜视、遮挡）自动校准可能失败；优先按「非篮下视角」流程用 `frame` + `--rim-box` 手动标记篮筐，不要直接相信 0 进球结果。
 - 默认本地运行，不上传视频。
 - 参数或路径含空格/中文时始终使用引号；Windows PowerShell 中建议使用双引号。
 - 对齐 Swift App 识别结果的方法见 `tests/parity/README.md`。
