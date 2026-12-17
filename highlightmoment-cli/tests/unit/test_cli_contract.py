@@ -69,3 +69,4 @@ def test_docs_describe_manual_rim_box_workflow():
     assert "每一步" in skill
     assert "--rotate180" in skill
     assert "铁圈" in install
+    assert "默认 `highRecall`" in skill

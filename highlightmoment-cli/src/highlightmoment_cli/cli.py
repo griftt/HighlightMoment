@@ -55,7 +55,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument(
         "--sensitivity",
         choices=["strict", "balanced", "highRecall"],
-        default="balanced",
+        default="highRecall",
     )
     p_analyze.add_argument("--start", type=float, default=None)
     p_analyze.add_argument("--end", type=float, default=None)

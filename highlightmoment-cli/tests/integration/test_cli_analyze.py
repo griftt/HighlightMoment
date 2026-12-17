@@ -37,6 +37,7 @@ def test_analyze_command_writes_result_json_and_log(tmp_path: Path, monkeypatch)
     assert data["schemaVersion"] == 1
     assert called["emit_clips"] is True
     assert called["emit_thumbs"] is True
+    assert called["config"].sensitivity == "highRecall"
 
 
 def test_analyze_resolves_paths_to_absolute(tmp_path: Path, monkeypatch):

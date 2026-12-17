@@ -50,7 +50,7 @@ class AnalysisConfig:
     event_cooldown: float = 2.5
     target_zone_height: float = 0.06
     target_zone_below_height: float = 0.08
-    sensitivity: str = "balanced"
+    sensitivity: str = "highRecall"
     ball_tracker: str = "ocSort"
     periodic_recalibration_interval: Optional[float] = 60.0
     rotate180: bool = False

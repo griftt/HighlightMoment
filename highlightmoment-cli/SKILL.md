@@ -174,7 +174,7 @@ cd highlightmoment-cli
 |---|---|
 | `video` | 输入视频路径（MP4/MOV 等 OpenCV/ffmpeg 可读格式） |
 | `--out DIR` | 输出目录；默认在视频同目录创建 `<视频名>_highlightmoment/` |
-| `--sensitivity strict\|balanced\|highRecall` | 灵敏度预设，默认 `balanced`；`strict` 减少误检，`highRecall` 减少漏检 |
+| `--sensitivity strict\|balanced\|highRecall` | 灵敏度预设，默认 `highRecall`（宽松，减少漏检）；`strict` 减少误检，`balanced` 平衡 |
 | `--start S` / `--end S` | 只分析指定时间范围（秒） |
 | `--rotate180` | 将画面旋转 180° 后再分析/剪辑（适配倒置机位） |
 | `--rim-box x,y,w,h` | 手动指定篮筐位置（相对于分析帧的归一化坐标，0–1；需满足 `x+w<=1`、`y+h<=1`、`w,h>0.005`）。传入后跳过自动校准并锁定该位置；坐标按 `--rotate180` 旋转后的画面计算 |
@@ -217,7 +217,7 @@ cd highlightmoment-cli
     "rotate180": false
   },
   "config": {
-    "sensitivity": "balanced",
+    "sensitivity": "highRecall",
     "frameSkip": 3,
     "startTime": null,
     "endTime": null,

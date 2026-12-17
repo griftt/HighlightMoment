@@ -8,7 +8,7 @@ from highlightmoment_cli.config import (
 )
 
 
-def test_swift_default_values_match():
+def test_default_values():
     cfg = AnalysisConfig()
     assert cfg.inference_config.confidence_threshold == pytest.approx(0.15)
     assert cfg.inference_config.nms_threshold == pytest.approx(0.45)
@@ -17,7 +17,7 @@ def test_swift_default_values_match():
     assert cfg.calibration_frames == 30
     assert cfg.event_window == pytest.approx(2.5)
     assert cfg.event_cooldown == pytest.approx(2.5)
-    assert cfg.sensitivity == "balanced"
+    assert cfg.sensitivity == "highRecall"
     assert cfg.ball_tracker == "ocSort"
     assert cfg.periodic_recalibration_interval == pytest.approx(60.0)
     assert cfg.rotate180 is False
