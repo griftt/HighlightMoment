@@ -1,4 +1,6 @@
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -60,12 +62,28 @@ def test_cancel_terminal_job_is_noop(tmp_path: Path, monkeypatch):
     assert killed == []
 
 
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="os.killpg is POSIX-only")
 def test_kill_pid_treats_missing_process_as_gone(monkeypatch):
     def missing(*_args, **_kwargs):
         raise ProcessLookupError()
 
     monkeypatch.setattr(jobs.os, "killpg", missing)
     jobs._kill_pid(999999)
+
+
+def test_kill_pid_windows_treats_taskkill_not_found_as_gone(monkeypatch):
+    monkeypatch.setattr(jobs.sys, "platform", "win32")
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(
+            cmd, 1, "", "ERROR: The process 999999 not found."
+        )
+
+    monkeypatch.setattr(jobs.subprocess, "run", run)
+    jobs._kill_pid(999999)
+    assert calls and calls[0][:2] == ["taskkill", "/PID"]
 
 
 def test_update_job_does_not_override_terminal_status(tmp_path: Path, monkeypatch):
