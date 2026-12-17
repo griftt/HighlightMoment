@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator, Optional
@@ -97,12 +98,16 @@ class VideoReader:
         start_time: Optional[float] = None,
         end_time: Optional[float] = None,
         rotate180: bool = False,
+        max_fps: Optional[float] = None,
+        logger=None,
     ) -> None:
         self.path = Path(path)
         self.meta = probe_video(self.path)
+        self.logger = logger
         self.start_time = 0.0 if start_time is None else float(start_time)
         self.end_time = self.meta.duration if end_time is None else float(end_time)
         self.rotate180 = rotate180
+        self.max_fps = float(max_fps) if max_fps is not None else None
         self.swaps_axes = self.meta.swaps_axes
         if (
             self.start_time < 0
@@ -122,7 +127,78 @@ class VideoReader:
             return 720, 1280
         return 1280, 720
 
+    def _log_decoder(self, backend: str, decode_w: int, decode_h: int) -> None:
+        if self.logger is not None:
+            self.logger.info(
+                "reader",
+                "decoder selected",
+                backend=backend,
+                path=str(self.path),
+                size=f"{decode_w}x{decode_h}",
+                max_fps=self.max_fps,
+            )
+
     def frames(self) -> Iterator[tuple[float, np.ndarray]]:
+        if sys.platform == "darwin":
+            decode_w, decode_h = self._decode_size()
+            from . import avfoundation_reader
+
+            self._log_decoder("avfoundation", decode_w, decode_h)
+            try:
+                yield from avfoundation_reader.iter_avfoundation_frames(
+                    self.path,
+                    start_time=self.start_time,
+                    end_time=self.end_time,
+                    duration=self.meta.duration,
+                    fps=self.meta.fps,
+                    rotation=self.meta.rotation,
+                    rotate180=self.rotate180,
+                    decode_w=decode_w,
+                    decode_h=decode_h,
+                    max_fps=self.max_fps,
+                )
+                return
+            except avfoundation_reader.AVFoundationUnavailable as exc:
+                if self.logger is not None:
+                    self.logger.warn(
+                        "reader",
+                        "decoder fallback",
+                        backend="avfoundation",
+                        next="ffmpeg",
+                        error=str(exc),
+                    )
+
+            from .ffmpeg_pipe import FfmpegUnavailable, iter_ffmpeg_frames
+
+            self._log_decoder("ffmpeg", decode_w, decode_h)
+            try:
+                yield from iter_ffmpeg_frames(
+                    self.path,
+                    start_time=self.start_time,
+                    end_time=self.end_time,
+                    duration=self.meta.duration,
+                    fps=self.meta.fps,
+                    rotation=self.meta.rotation,
+                    rotate180=self.rotate180,
+                    decode_w=decode_w,
+                    decode_h=decode_h,
+                    max_fps=self.max_fps,
+                )
+                return
+            except FfmpegUnavailable as exc:
+                if self.logger is not None:
+                    self.logger.warn(
+                        "reader",
+                        "decoder fallback",
+                        backend="ffmpeg",
+                        next="opencv",
+                        error=str(exc),
+                    )
+        decode_w, decode_h = self._decode_size()
+        self._log_decoder("opencv", decode_w, decode_h)
+        yield from self._opencv_frames()
+
+    def _opencv_frames(self) -> Iterator[tuple[float, np.ndarray]]:
         cap = cv2.VideoCapture(str(self.path))
         try:
             if not cap.isOpened():
@@ -133,6 +209,7 @@ class VideoReader:
             fps = self.meta.fps
             decode_w, decode_h = self._decode_size()
             frame_index = 0
+            last_yielded: Optional[float] = None
             while True:
                 ok, frame = cap.read()
                 if not ok:
@@ -147,6 +224,13 @@ class VideoReader:
                     continue
                 if timestamp > self.end_time + 1e-6:
                     break
+                if self.max_fps is not None and self.max_fps > 0:
+                    if (
+                        last_yielded is not None
+                        and timestamp - last_yielded < 1.0 / self.max_fps - 1e-6
+                    ):
+                        continue
+                    last_yielded = timestamp
                 if frame.shape[1] != decode_w or frame.shape[0] != decode_h:
                     frame = cv2.resize(
                         frame, (decode_w, decode_h), interpolation=cv2.INTER_LINEAR

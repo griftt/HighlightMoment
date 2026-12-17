@@ -1,3 +1,8 @@
+---
+name: highlightmoment-cli
+description: 本地篮球进球检测与精彩片段剪辑命令行工具（macOS/Windows）。从篮球录像中自动检测进球、导出事件时间戳与前后片段、生成复核缩略图，支持后台任务与自动选择 CoreML/CUDA/DirectML/CPU 推理后端。
+---
+
 # HighlightMoment CLI Skill
 
 用本地命令行从篮球录像中自动检测进球、剪辑精彩片段并导出缩略图，供 AI Agent 或用户直接调用。
@@ -7,8 +12,19 @@
 - **适用**：固定或移动机位的篮球比赛/训练录像，检测“球穿过篮筐得分”的瞬间，输出事件时间戳、前后片段切片和复核缩略图。
 - **不适用/第一版限制**：不含球员分组、号码识别或 ReID；不做战术统计；不处理非篮球视频。
 - **隐私**：默认全程本地运行，视频和模型推理结果不上传任何服务器。
-- **平台**：macOS 与 Windows；自动选择最佳计算后端（macOS 默认 `mps` 走 CoreML GPU/Metal，失败降级 `coreml` → `cpu`；Windows 默认 `cuda` → `dml` → `cpu`）。
-- **输出约定**：`stdout` 只输出 JSON 结果；进度、错误说明与日志写入 `stderr` 和输出目录日志文件（路径见结果 JSON 的 `summary.log`）。
+- **平台**：macOS 与 Windows；自动选择最佳计算后端（macOS 默认 `mps` 走 CoreML `MLComputeUnits=ALL`（Neural Engine + GPU + CPU），失败降级 `coreml` → `cpu`；Windows 默认 `cuda` → `dml` → `cpu`）。macOS 解码优先使用 PyObjC 调用原生 `AVAssetReader` + VideoToolbox 输出 720p 帧，失败时回退 ffmpeg VideoToolbox 管道，再回退 OpenCV；未启用净网验证时按 30fps 取帧。Windows 使用 ffmpeg/OpenCV 解码。
+- **输出约定**：`stdout` 只输出 JSON 结果；进度、当前阶段与错误说明实时写入 `stderr` 和输出目录日志文件（路径见结果 JSON 的 `summary.log`）。
+
+## 实时过程输出（供 Agent 查看）
+
+整个执行过程都会把「正在做什么」输出到 `stderr`，并同步写入日志文件；`stdout` 始终只有最终 JSON，方便 Agent 一边查看过程一边解析结果。
+
+- 文本格式：`2026-... [INFO] [module] message key=value ...`；需要机器读取可加 `--log-format jsonl`。
+- `analyze` 过程会依次输出：`analyze started` → `model cache check` / `model download started` / `model checksum verified` → `warming up provider` / `provider ready` → `opening video` / `video ready` → `decoder selected`（`avfoundation` / `ffmpeg` / `opencv`）→ `calibrating` / `progress`（含 `stage`、`percent`、`timestamp`、`frames`、`events`、`pending`、`elapsed`，约每 2 秒输出一次心跳）→ `event #N` → `net motion verified` → `clip export started` / `clip exported` / `thumbnail export started` / `thumbnail exported` → `video scan finished` → `waiting for exports` → `exports finished` → `analysis finished` → `result saved`。
+- `clip` 会输出 `clip started`、`video ready`、每个切片的 `clip export started` / `clip exported` 和 `clip finished`。
+- `models download` 会输出缓存检查、下载开始/完成、校验通过等过程。
+- 后台任务模式（`--job`）下，进程日志写入任务目录的 `worker.log`；`status <jobId>` 返回 `stage`、`activity`、`log_path` 当前状态，`wait <jobId>` 会持续向 `stderr` 输出 `[wait] ... status=... progress=... stage=... activity=... log=...` 以便 Agent 实时追踪。
+- 如果 Agent 运行环境只展示 `stdout`，可读取结果里的 `summary.log`，或后台任务的 `log_path`（`worker.log`）查看完整过程。
 
 ## 安装（交给 AI 执行）
 
@@ -86,7 +102,7 @@ cd highlightmoment-cli
 | `--lead S` / `--trail S` | 进球时间点前/后切片时长（秒），默认 `4.0` / `2.0` |
 | `--no-clip` | 只检测，不导出视频切片 |
 | `--thumbs` / `--no-thumbs` | 是否导出复核缩略图，默认开启 |
-| `--provider auto\|cpu\|cuda\|coreml\|mps\|dml` | 推理后端，默认 `auto` 自动选择并预热验证；macOS 的 `mps` 走 CoreML GPU/Metal，失败降级 `coreml` → `cpu` |
+| `--provider auto\|cpu\|cuda\|coreml\|mps\|dml` | 推理后端，默认 `auto` 自动选择并预热验证；macOS 的 `mps` 走 CoreML `MLComputeUnits=ALL`（Neural Engine + GPU + CPU），失败降级 `coreml` → `cpu` |
 | `--model PATH` | 指定本地 ONNX 模型路径（跳过清单/缓存校验） |
 | `--no-download` | 模型不在缓存时不自动下载 |
 | `--job` | 以后台任务模式运行，立即返回 `jobId` |
@@ -188,8 +204,8 @@ cd highlightmoment-cli
 长视频建议加 `--job`：
 
 1. `analyze ... --job --json` 返回 `{"jobId": "...", "status": "running"}`。
-2. 用 `status <jobId>` 轮询进度（`progress` 为 0–1；`status` 取值 `running` / `completed` / `failed` / `cancelled`）。
-3. `wait <jobId> [--timeout S]` 等待结束：`completed` 时直接输出结果 JSON 并返回 0；`failed` 时输出错误对象并返回对应退出码；`cancelled` 返回 130；超时返回 4 并提示继续用 `status` 查询。
+2. 用 `status <jobId>` 轮询进度（`progress` 为 0–1；`status` 取值 `running` / `completed` / `failed` / `cancelled`；同时返回当前 `stage`、`activity` 与 `log_path`）。
+3. `wait <jobId> [--timeout S]` 等待结束：等待期间持续向 `stderr` 输出 `[wait]` 进度行；`completed` 时直接输出结果 JSON 并返回 0；`failed` 时输出错误对象并返回对应退出码；`cancelled` 返回 130；超时返回 4 并提示继续用 `status` 查询。
 4. `cancel <jobId>` 结束对应进程并标记为 `cancelled`。
 
 ## 注意事项

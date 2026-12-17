@@ -96,3 +96,24 @@ def test_wait_timeout_does_not_mark_running_job_failed(tmp_path: Path, monkeypat
     assert code == 4
     assert jobs.read_job(job_id).status == "running"
     capsys.readouterr()
+
+
+def test_job_tracks_stage_activity_and_wait_callback(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(jobs, "jobs_dir", lambda: tmp_path / "jobs")
+    job_id = jobs.new_job_id()
+    jobs.create_job(job_id, log_path=str(tmp_path / "jobs" / job_id / "worker.log"))
+    jobs.update_job(job_id, progress=0.25, stage="analyzing", activity="detecting goals")
+    rec = jobs.read_job(job_id)
+    assert rec.stage == "analyzing"
+    assert rec.activity == "detecting goals"
+    assert rec.log_path and rec.log_path.endswith("worker.log")
+
+    seen = []
+    result = jobs.wait_job(
+        job_id,
+        timeout=0,
+        poll=0.01,
+        on_update=lambda r: seen.append((r.status, r.stage, r.activity)),
+    )
+    assert result.status == "running"
+    assert seen and seen[0][1] == "analyzing"

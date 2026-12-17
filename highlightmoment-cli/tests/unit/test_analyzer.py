@@ -16,9 +16,10 @@ class FakeReader:
     instances = []
     script = []  # list of (timestamp, objects)
 
-    def __init__(self, path, start_time=None, end_time=None, rotate180=False):
+    def __init__(self, path, start_time=None, end_time=None, rotate180=False, max_fps=None, logger=None):
         self.meta = VideoMeta(Path(path), duration=10.0, fps=10.0, width=160, height=90)
         self.rotate180 = rotate180
+        self.max_fps = max_fps
         FakeReader.instances.append(self)
 
     def frames(self):
@@ -99,7 +100,7 @@ def test_analyze_exports_clips_concurrently_while_reading(tmp_path: Path, monkey
     release = threading.Event()
 
     class SlowClipReader:
-        def __init__(self, path, start_time=None, end_time=None, rotate180=False):
+        def __init__(self, path, start_time=None, end_time=None, rotate180=False, max_fps=None, logger=None):
             self.meta = VideoMeta(Path(path), duration=10.0, fps=25.0, width=160, height=90)
             self.swaps_axes = False
 
@@ -381,3 +382,72 @@ def test_net_motion_keeps_ambiguous_with_score_when_ball_not_reappearing(tmp_pat
     assert out is not None
     assert out.verdict is analyzer.GoalVerdict.AMBIGUOUS
     assert out.evidence.net_motion_score == pytest.approx(0.05)
+
+
+def test_analyzer_caps_reader_fps_unless_net_motion_enabled(tmp_path: Path, monkeypatch):
+    FakeReader.instances = []
+    FakeReader.script = [(0.0, [])]
+    monkeypatch.setattr(analyzer, "VideoReader", FakeReader)
+    monkeypatch.setattr(analyzer, "YoloOnnxInference", FakeInference)
+    FakeInference.script = {}
+    FakeInference.current_ts = 0.0
+    cfg = AnalysisConfig(
+        calibration_frames=1,
+        initial_calibrated_box=BoundingBox(0.40, 0.10, 0.20, 0.05),
+        periodic_recalibration_interval=None,
+    )
+    analyzer.analyze_video(
+        video_path=tmp_path / "v.mp4", config=cfg, inference=FakeInference(),
+        out_dir=tmp_path / "out", logger=HMLogger(tmp_path / "run.log"),
+        model_name="m", model_sha256="x", provider="cpu",
+        emit_clips=False, emit_thumbs=False,
+    )
+    assert FakeReader.instances[-1].max_fps == 30.0
+
+    cfg_net = AnalysisConfig(
+        calibration_frames=1,
+        initial_calibrated_box=BoundingBox(0.40, 0.10, 0.20, 0.05),
+        periodic_recalibration_interval=None,
+        net_motion_verification=True,
+    )
+    analyzer.analyze_video(
+        video_path=tmp_path / "v.mp4", config=cfg_net, inference=FakeInference(),
+        out_dir=tmp_path / "out", logger=HMLogger(tmp_path / "run.log"),
+        model_name="m", model_sha256="x", provider="cpu",
+        emit_clips=False, emit_thumbs=False,
+    )
+    assert FakeReader.instances[-1].max_fps is None
+
+
+def test_analyzer_logs_activity_stages_and_progress_fields(tmp_path: Path, monkeypatch):
+    FakeReader.instances = []
+    FakeReader.script = [(0.0, []), (0.04, []), (0.08, [])]
+    FakeInference.script = {0.0: [], 0.04: [], 0.08: []}
+    FakeInference.current_ts = 0.0
+
+    def fake_frames(self):
+        for ts, _objs in FakeReader.script:
+            FakeInference.current_ts = ts
+            yield ts, np.zeros((90, 160, 3), dtype=np.uint8)
+
+    monkeypatch.setattr(FakeReader, "frames", fake_frames)
+    monkeypatch.setattr(analyzer, "VideoReader", FakeReader)
+    logger = HMLogger(tmp_path / "run.log")
+    analyzer.analyze_video(
+        video_path=tmp_path / "v.mp4",
+        config=AnalysisConfig(calibration_frames=1, periodic_recalibration_interval=None),
+        inference=FakeInference(),
+        out_dir=tmp_path / "out",
+        logger=logger,
+        model_name="m", model_sha256="x", provider="cpu",
+        emit_clips=False, emit_thumbs=False,
+    )
+    logger.close()
+    text = (tmp_path / "run.log").read_text(encoding="utf-8")
+    assert "opening video" in text
+    assert "video ready" in text
+    assert "video scan finished" in text
+    assert "analysis finished" in text
+    progress_lines = [line for line in text.splitlines() if "progress" in line]
+    assert progress_lines
+    assert any("stage=" in line and "frames=" in line for line in progress_lines)

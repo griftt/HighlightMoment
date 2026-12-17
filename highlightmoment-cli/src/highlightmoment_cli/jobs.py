@@ -11,7 +11,7 @@ import uuid
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Callable, Iterator, Optional
 
 from .errors import ErrorCode, HMError
 from .runtime import jobs_dir
@@ -25,6 +25,9 @@ class JobRecord:
     job_id: str
     status: str = "running"
     progress: float = 0.0
+    stage: Optional[str] = None
+    activity: Optional[str] = None
+    log_path: Optional[str] = None
     pid: Optional[int] = None
     result_path: Optional[str] = None
     error: Optional[dict] = None
@@ -49,6 +52,10 @@ def _job_path(job_id: str) -> Path:
     if not job_id or not _JOB_ID_PATTERN.match(job_id):
         raise HMError(ErrorCode.JOB_NOT_FOUND, f"invalid job id: {job_id}")
     return jobs_dir() / job_id / "job.json"
+
+
+def worker_log_path(job_id: str) -> Path:
+    return _job_path(job_id).with_name("worker.log")
 
 
 @contextmanager
@@ -96,12 +103,21 @@ def _write(job_id: str, record: JobRecord) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def create_job(job_id: str, pid: Optional[int] = None) -> JobRecord:
+def create_job(
+    job_id: str,
+    pid: Optional[int] = None,
+    log_path: Optional[str] = None,
+    stage: Optional[str] = None,
+    activity: Optional[str] = None,
+) -> JobRecord:
     now = time.time()
     record = JobRecord(
         job_id=job_id,
         status="running",
         progress=0.0,
+        stage=stage,
+        activity=activity,
+        log_path=log_path,
         pid=pid,
         result_path=None,
         error=None,
@@ -223,10 +239,24 @@ def wait_job(
     job_id: str,
     timeout: Optional[float] = None,
     poll: float = 0.5,
+    on_update: Optional[Callable[[JobRecord], None]] = None,
+    notify_interval: float = 1.0,
 ) -> JobRecord:
     deadline = None if timeout is None else time.monotonic() + max(0.0, timeout)
+    last_key = None
+    last_notified = 0.0
     while True:
         record = read_job(job_id)
+        now = time.monotonic()
+        if on_update is not None:
+            key = (record.status, record.progress, record.stage, record.activity)
+            if key != last_key or now - last_notified >= notify_interval:
+                try:
+                    on_update(record)
+                except Exception:  # noqa: BLE001
+                    pass
+                last_key = key
+                last_notified = now
         if record.status in TERMINAL_STATUSES:
             return record
         if record.pid is not None and not _pid_alive(record.pid):

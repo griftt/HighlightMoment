@@ -51,7 +51,7 @@ def provider_chain(platform_name: Optional[str] = None) -> list[ProviderCandidat
             ProviderCandidate(
                 "mps",
                 "CoreMLExecutionProvider",
-                {"MLComputeUnits": "CPUAndGPU"},
+                {"MLComputeUnits": "ALL"},
             ),
             ProviderCandidate("coreml", "CoreMLExecutionProvider"),
             ProviderCandidate("cpu", "CPUExecutionProvider"),

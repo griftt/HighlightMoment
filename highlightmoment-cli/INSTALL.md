@@ -56,7 +56,9 @@ nvidia-smi
   .venv\Scripts\pip.exe install onnxruntime-directml
   ```
 
-macOS 默认的 `onnxruntime` 已包含 CoreML EP：会自动优先 `mps`（`MLComputeUnits=CPUAndGPU`，Metal GPU，与 PyTorch MPS 同一硬件路径），失败降级 `coreml`（默认 All）→ `cpu`，无需安装 torch 或额外依赖。
+macOS 默认的 `onnxruntime` 已包含 CoreML EP：会自动优先 `mps`（`MLComputeUnits=ALL`，自动使用 Neural Engine + GPU + CPU，经实测比仅 CPUAndGPU 更快），失败降级 `coreml`（默认 All）→ `cpu`，无需安装 torch 或额外依赖。
+
+macOS 的 `requirements.txt` 会自动安装 `pyobjc-framework-AVFoundation` 与 `pyobjc-framework-Quartz`：视频解码优先通过 PyObjC 调用原生 `AVAssetReader` + VideoToolbox，直接输出 720p 帧，速度接近原生 App；不可用时自动回退 ffmpeg VideoToolbox 硬解并缩放到 720p，再回退 OpenCV。Windows 上不会安装 PyObjC，使用 ffmpeg/OpenCV 解码。
 
 ## 4. 模型
 

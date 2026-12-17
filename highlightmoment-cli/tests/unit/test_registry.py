@@ -74,3 +74,30 @@ def test_ensure_model_downloads_into_cache(tmp_path: Path, monkeypatch):
     path, entry = registry.ensure_model(root, allow_download=True)
     assert path == cache / entry.filename
     assert path.read_bytes() == b"fake-onnx"
+
+
+def test_ensure_model_logs_cache_and_download_activity(tmp_path: Path, monkeypatch):
+    from highlightmoment_cli.logging_utils import HMLogger
+
+    root, _ = make_cli_root(tmp_path)
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(registry, "models_cache_dir", lambda: cache)
+
+    def fake_download(entry, dest: Path):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"fake-onnx")
+
+    monkeypatch.setattr(registry, "_download_file", fake_download)
+    logger = HMLogger(tmp_path / "model.log")
+    registry.ensure_model(root, allow_download=True, logger=logger)
+    first = (tmp_path / "model.log").read_text(encoding="utf-8")
+    assert "model cache check" in first
+    assert "model download started" in first
+    assert "model checksum verified" in first
+
+    logger2 = HMLogger(tmp_path / "model2.log")
+    registry.ensure_model(root, allow_download=True, logger=logger2)
+    logger2.close()
+    second = (tmp_path / "model2.log").read_text(encoding="utf-8")
+    assert "model cache hit" in second
+    logger.close()

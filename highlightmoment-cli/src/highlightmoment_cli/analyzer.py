@@ -174,11 +174,22 @@ def analyze_video(
         warnings = []
 
     video_path = Path(video_path)
+    fps_cap = None if config.net_motion_verification else 30.0
+    _log_info(
+        logger,
+        "opening video",
+        path=str(video_path),
+        start=config.start_time,
+        end=config.end_time,
+        rotate180=config.rotate180,
+    )
     reader = VideoReader(
         video_path,
         start_time=config.start_time,
         end_time=config.end_time,
         rotate180=config.rotate180,
+        max_fps=fps_cap,
+        logger=logger,
     )
     meta = reader.meta
     start_time = 0.0 if config.start_time is None else float(config.start_time)
@@ -186,6 +197,17 @@ def analyze_video(
     total_duration = max(0.001, end_time - start_time)
     swaps_axes = getattr(
         reader, "swaps_axes", getattr(meta, "swaps_axes", False)
+    )
+    _log_info(
+        logger,
+        "video ready",
+        duration=round(meta.duration, 3),
+        fps=round(meta.fps, 3),
+        width=meta.width,
+        height=meta.height,
+        rotation=meta.rotation,
+        max_fps=fps_cap,
+        net_motion_verification=config.net_motion_verification,
     )
 
     logic = AnalysisLogicService(
@@ -213,7 +235,9 @@ def analyze_video(
     last_infer_timestamp = -100.0
     last_rim_check_time = start_time
     consecutive_inference_failures = 0
-    progress_throttle = ProgressThrottle(min_interval=5.0)
+    progress_throttle = ProgressThrottle(min_interval=5.0, min_wall_interval=2.0)
+    inferred_frames = 0
+    last_timestamp = start_time
     _log_info(
         logger,
         "analysis started",
@@ -272,7 +296,7 @@ def analyze_video(
                 index, timestamp, clip_config.include_timestamp_in_filename
             )
             duration = event_dict["end"] - event_dict["start"]
-            _log_debug(
+            _log_info(
                 logger,
                 "clip export started",
                 index=index,
@@ -314,6 +338,12 @@ def analyze_video(
                 )
         if emit_thumbs:
             output = out_dir / "thumbs" / f"{index:03d}.jpg"
+            _log_info(
+                logger,
+                "thumbnail export started",
+                index=index,
+                timestamp=round(timestamp, 3),
+            )
             try:
                 save_thumbnail(
                     video_path,
@@ -398,6 +428,18 @@ def analyze_video(
                 rim_box=logic.locked_rim_box,
                 logger=logger,
             )
+            _log_info(
+                logger,
+                "net motion verified",
+                timestamp=round(pending.timestamp, 3),
+                kept=finished is not None,
+                verdict=finished.verdict.value if finished is not None else "rejected",
+                motion=(
+                    getattr(finished.evidence, "net_motion_score", None)
+                    if finished is not None
+                    else None
+                ),
+            )
             if finished is not None:
                 emit_event(finished)
         pending_motion_events[:] = remaining
@@ -434,6 +476,7 @@ def analyze_video(
 
     try:
         for timestamp, frame in reader.frames():
+            last_timestamp = timestamp
             record_net_motion(frame, timestamp)
             required = (
                 DENSE_INTERVAL
@@ -498,6 +541,7 @@ def analyze_video(
                 pump_motion_verification(timestamp)
                 continue
             consecutive_inference_failures = 0
+            inferred_frames += 1
 
             last_ball_boxes = [
                 obj.bbox
@@ -533,14 +577,24 @@ def analyze_video(
             if progress_cb is not None:
                 relative = (timestamp - start_time) / total_duration
                 progress_cb(min(max(relative * 0.96, 0.0), 0.96))
-            if progress_throttle.should_log(timestamp):
+            if progress_throttle.should_log(timestamp, now=time.monotonic()):
                 relative = (timestamp - start_time) / total_duration
+                if not logic.is_calibrated:
+                    stage = "calibrating"
+                elif pending_motion_events:
+                    stage = "verifying"
+                else:
+                    stage = "detecting"
                 _log_info(
                     logger,
                     "progress",
+                    stage=stage,
                     percent=round(min(max(relative, 0.0), 1.0) * 100, 1),
                     timestamp=round(timestamp, 3),
                     events=event_count,
+                    frames=inferred_frames,
+                    pending=len(pending_motion_events),
+                    elapsed=round(time.perf_counter() - start_clock, 1),
                 )
 
         flushed = logic.flush_pending_goal(end_time)
@@ -561,9 +615,18 @@ def analyze_video(
                 )
                 if finished is not None:
                     emit_event(finished)
+        _log_info(
+            logger,
+            "video scan finished",
+            timestamp=round(last_timestamp, 3),
+            frames=inferred_frames,
+            events=event_count,
+        )
     finally:
         if progress_cb is not None:
             progress_cb(0.98)
+        if futures:
+            _log_info(logger, "waiting for exports", count=len(futures))
         executor.shutdown(wait=True)
 
     for event_dict, future in futures:
@@ -582,6 +645,14 @@ def analyze_video(
         for warning in task_warnings:
             warnings.append(warning)
             _log_warn(logger, warning.get("message", "export warning"))
+
+    if futures:
+        _log_info(
+            logger,
+            "exports finished",
+            count=len(futures),
+            warnings=len(warnings),
+        )
 
     if progress_cb is not None:
         progress_cb(1.0)
@@ -617,6 +688,16 @@ def analyze_video(
         "provider": effective_provider,
         "log": str(logger.log_path) if logger is not None else "",
     }
+    _log_info(
+        logger,
+        "analysis finished",
+        goals=len(events_out),
+        confirmed=confirmed,
+        ambiguous=ambiguous,
+        elapsed_sec=round(elapsed, 3),
+        provider=effective_provider,
+        log=summary["log"],
+    )
     return build_result(
         video=video_info,
         config=config_info,

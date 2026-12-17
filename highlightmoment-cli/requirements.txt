@@ -2,3 +2,5 @@ onnxruntime>=1.17
 numpy>=1.26
 opencv-python-headless>=4.9
 imageio-ffmpeg>=0.5
+pyobjc-framework-AVFoundation>=10.0; sys_platform == "darwin"
+pyobjc-framework-Quartz>=10.0; sys_platform == "darwin"

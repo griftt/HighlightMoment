@@ -119,3 +119,39 @@ def test_apply_orientation_and_rotated_metadata(tmp_path: Path, monkeypatch):
     frames = list(VideoReader(path).frames())
     assert frames
     assert frames[0][1].shape == (1280, 720, 3)
+
+
+def test_reader_caps_frame_rate_when_max_fps_set(tmp_path: Path):
+    path = tmp_path / "fast.mp4"
+    make_video(path, frames=30, fps=60.0)
+    full = list(VideoReader(path).frames())
+    capped = list(VideoReader(path, max_fps=30.0).frames())
+    assert len(full) == 30
+    assert 13 <= len(capped) <= 17
+    assert capped[0][0] == pytest.approx(0.0, abs=0.05)
+    for index, (ts, _frame) in enumerate(capped):
+        assert ts == pytest.approx(index / 30.0, abs=0.05)
+
+
+def test_reader_rotate180_matches_orientation_helper(tmp_path: Path):
+    path = tmp_path / "v.mp4"
+    make_video(path, frames=5, fps=10.0)
+    normal = list(VideoReader(path).frames())
+    rotated = list(VideoReader(path, rotate180=True).frames())
+    assert np.array_equal(
+        rotated[0][1], apply_orientation(normal[0][1], 0, rotate180=True)
+    )
+
+
+def test_reader_logs_selected_decoder(tmp_path: Path):
+    from highlightmoment_cli.logging_utils import HMLogger
+
+    path = tmp_path / "v.mp4"
+    make_video(path, frames=5, fps=10.0)
+    logger = HMLogger(tmp_path / "reader.log")
+    frames = list(VideoReader(path, logger=logger).frames())
+    logger.close()
+    assert frames
+    text = (tmp_path / "reader.log").read_text(encoding="utf-8")
+    assert "[reader] decoder selected" in text
+    assert "backend=" in text

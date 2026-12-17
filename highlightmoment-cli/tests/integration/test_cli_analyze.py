@@ -153,3 +153,46 @@ def test_unexpected_error_prints_and_logs_traceback(tmp_path: Path, monkeypatch,
     assert "Traceback" in captured.err
     logs = list((out / "logs").glob("analyze-*.log"))
     assert logs and "Traceback" in logs[0].read_text(encoding="utf-8")
+
+
+def test_analyze_emits_activity_lines_to_stderr(tmp_path: Path, monkeypatch, capsys):
+    def fake_analyze_video(**kwargs):
+        kwargs["logger"].info("analyzer", "progress", stage="detecting", percent=50)
+        return {
+            "schemaVersion": 1,
+            "video": {"path": str(kwargs["video_path"])},
+            "config": {},
+            "model": {"name": "test", "sha256": "x"},
+            "summary": {"goals": 0, "confirmed": 0, "ambiguous": 0, "elapsedSec": 0.1,
+                        "provider": "cpu", "log": str(kwargs["logger"].log_path)},
+            "events": [],
+            "warnings": [],
+        }
+
+    monkeypatch.setattr(cli, "ensure_model", lambda *a, **k: (tmp_path / "m.onnx", type("E", (), {"name": "test", "sha256": "x"})()))
+    monkeypatch.setattr(cli, "YoloOnnxInference", lambda *a, **k: type("I", (), {"provider": "cpu"})())
+    monkeypatch.setattr(cli, "analyze_video", fake_analyze_video)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    out = tmp_path / "out"
+    code = cli.main(["analyze", str(video), "--out", str(out), "--json"])
+    err = capsys.readouterr().err
+    assert code == 0
+    assert "analyze started" in err
+    assert "progress" in err
+    assert "result saved" in err
+
+
+def test_wait_streams_job_activity_to_stderr(tmp_path: Path, monkeypatch, capsys):
+    from highlightmoment_cli import jobs
+
+    monkeypatch.setattr(jobs, "jobs_dir", lambda: tmp_path / "jobs")
+    job_id = jobs.new_job_id()
+    jobs.create_job(job_id, stage="analyzing", activity="detecting goals")
+    jobs.update_job(job_id, progress=0.3)
+    code = cli.main(["wait", job_id, "--timeout", "0", "--json"])
+    err = capsys.readouterr().err
+    assert code == 4
+    assert "status=running" in err
+    assert "stage=analyzing" in err
+    assert "activity=detecting goals" in err

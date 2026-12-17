@@ -113,6 +113,13 @@ class YoloOnnxInference:
         chosen: list[str] = []
 
         def warmup(candidate) -> None:
+            if logger is not None:
+                logger.info(
+                    "runtime",
+                    "warming up provider",
+                    provider=candidate.name,
+                    ort=candidate.ort_name,
+                )
             providers: list = [(candidate.ort_name, dict(candidate.options))]
             if candidate.ort_name != "CPUExecutionProvider":
                 providers.append("CPUExecutionProvider")
@@ -147,6 +154,14 @@ class YoloOnnxInference:
             self._session = session
             self._input_name = input_name
             chosen.append(candidate.name)
+            if logger is not None:
+                logger.info(
+                    "runtime",
+                    "provider ready",
+                    provider=candidate.name,
+                    ort=candidate.ort_name,
+                    input=input_name,
+                )
 
         self.provider = resolve_provider(
             provider,
@@ -156,6 +171,8 @@ class YoloOnnxInference:
             logger=logger,
         )
         self._ort_name = chosen[-1]
+        if logger is not None:
+            logger.info("runtime", "inference ready", provider=self.provider)
 
     def detect(
         self,

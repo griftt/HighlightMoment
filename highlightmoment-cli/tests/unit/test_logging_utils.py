@@ -65,3 +65,36 @@ def test_logger_writes_to_stream(tmp_path: Path):
     logger.close()
     assert "progress" in stream.getvalue()
     assert "percent=50" in stream.getvalue()
+
+
+def test_console_logger_writes_to_stream_without_file():
+    stream = io.StringIO()
+    logger = HMLogger(None, stream=stream)
+    logger.info("cli", "analyze started", video="v.mp4")
+    logger.close()
+    assert logger.log_path is None
+    assert "analyze started" in stream.getvalue()
+    assert "video=v.mp4" in stream.getvalue()
+
+
+def test_progress_throttle_wall_clock_heartbeat():
+    throttle = ProgressThrottle(min_interval=5.0, min_wall_interval=2.0)
+    assert throttle.should_log(0.0, now=0.0) is True
+    assert throttle.should_log(1.0, now=1.0) is False
+    assert throttle.should_log(1.5, now=2.1) is True
+
+
+def test_logger_record_callback_receives_fields(tmp_path: Path):
+    records = []
+    logger = HMLogger(
+        tmp_path / "x.log",
+        record_callback=lambda level, module, message, fields: records.append(
+            (level, module, message, fields)
+        ),
+    )
+    logger.info("analyzer", "progress", percent=50, stage="detecting")
+    logger.close()
+    assert records
+    level, module, message, fields = records[0]
+    assert (level, module, message) == ("info", "analyzer", "progress")
+    assert fields["stage"] == "detecting"

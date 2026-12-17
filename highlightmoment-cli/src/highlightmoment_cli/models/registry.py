@@ -68,6 +68,13 @@ def ensure_model(
 
     if model_override:
         path = Path(model_override)
+        if logger is not None:
+            logger.info(
+                "models",
+                "model override",
+                name=entry.name,
+                path=str(path),
+            )
         if not path.exists():
             raise HMError(ErrorCode.MODEL_NOT_FOUND, f"model file not found: {path}")
         actual = sha256_file(path)
@@ -76,12 +83,33 @@ def ensure_model(
                 ErrorCode.MODEL_CHECKSUM_MISMATCH,
                 f"sha256 mismatch for {path}: expected {entry.sha256}, got {actual}",
             )
+        if logger is not None:
+            logger.info(
+                "models",
+                "model checksum verified",
+                name=entry.name,
+                path=str(path),
+            )
         return path, entry
 
     path = models_cache_dir() / entry.filename
+    if logger is not None:
+        logger.info(
+            "models",
+            "model cache check",
+            name=entry.name,
+            path=str(path),
+        )
     if path.exists():
         actual = sha256_file(path)
         if actual == entry.sha256:
+            if logger is not None:
+                logger.info(
+                    "models",
+                    "model cache hit",
+                    name=entry.name,
+                    path=str(path),
+                )
             return path, entry
         path.unlink()
         if not allow_download:
@@ -103,7 +131,22 @@ def ensure_model(
             hint="运行 hm.py models download，或用 --model 指定本地 ONNX 文件",
         )
 
+    if logger is not None:
+        logger.info(
+            "models",
+            "model download started",
+            name=entry.name,
+            url=entry.url,
+            size_bytes=entry.size_bytes,
+        )
     _download_file(entry, path)
+    if logger is not None:
+        logger.info(
+            "models",
+            "model download complete",
+            name=entry.name,
+            path=str(path),
+        )
     actual = sha256_file(path)
     if actual != entry.sha256:
         path.unlink(missing_ok=True)
@@ -112,5 +155,11 @@ def ensure_model(
             f"downloaded model checksum mismatch: expected {entry.sha256}, got {actual}",
         )
     if logger is not None:
+        logger.info(
+            "models",
+            "model checksum verified",
+            name=entry.name,
+            sha256=actual,
+        )
         logger.info("models", "model ready", name=entry.name, path=str(path))
     return path, entry

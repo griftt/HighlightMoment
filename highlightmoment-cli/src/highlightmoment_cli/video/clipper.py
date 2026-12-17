@@ -104,6 +104,15 @@ def export_clips(
         end = min(video_duration, ts + trail)
         duration = end - start
         output = out_dir / clip_filename(index, ts, include_timestamp_in_filename)
+        if logger is not None:
+            logger.info(
+                "clip",
+                "clip export started",
+                index=index,
+                start=round(start, 3),
+                end=round(end, 3),
+                output=str(output),
+            )
         try:
             clip_video(source, start, duration, output, rotate180=rotate180, timeout=timeout)
             if logger is not None:

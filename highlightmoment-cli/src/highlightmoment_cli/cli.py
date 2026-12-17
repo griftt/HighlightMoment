@@ -17,7 +17,7 @@ from . import jobs
 from .analyzer import analyze_video
 from .config import AnalysisConfig, ClipConfig
 from .errors import ErrorCode, HMError, exit_code_for
-from .logging_utils import create_run_logger
+from .logging_utils import create_console_logger, create_run_logger
 from .models.registry import ensure_model, load_manifest
 from .models.yolo_onnx import YoloOnnxInference
 from .video.clipper import export_clips
@@ -146,7 +146,14 @@ def _ensure_out_dir(out_dir: Path) -> None:
 def _start_background_analyze(args: argparse.Namespace) -> int:
     raw_argv = list(getattr(args, "_raw_argv", []))
     job_id = jobs.new_job_id()
-    jobs.create_job(job_id)
+    log_path = jobs.worker_log_path(job_id)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    jobs.create_job(
+        job_id,
+        log_path=str(log_path),
+        stage="starting",
+        activity="launching background analyze",
+    )
     if raw_argv and raw_argv[0] == "analyze":
         forwarded = [token for token in raw_argv[1:] if token != "--job"]
     else:
@@ -159,23 +166,28 @@ def _start_background_analyze(args: argparse.Namespace) -> int:
         "--job-id",
         job_id,
     ]
-    kwargs: dict = {
-        "stdout": subprocess.DEVNULL,
-        "stderr": subprocess.DEVNULL,
-    }
+    kwargs: dict = {"stdout": subprocess.DEVNULL}
     if sys.platform.startswith("win"):
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kwargs["start_new_session"] = True
     try:
-        proc = subprocess.Popen(command, **kwargs)
+        with log_path.open("ab") as log_fp:
+            kwargs["stderr"] = log_fp
+            proc = subprocess.Popen(command, **kwargs)
     except OSError as exc:
         error = HMError(
             ErrorCode.INTERNAL_ERROR,
             f"failed to start background job: {exc}",
             cause=exc,
         )
-        jobs.update_job(job_id, status="failed", error=error.to_dict())
+        jobs.update_job(
+            job_id,
+            status="failed",
+            error=error.to_dict(),
+            stage="failed",
+            activity="failed to launch background analyze",
+        )
         raise error from exc
     jobs.update_job(job_id, pid=proc.pid)
     _emit({"jobId": job_id, "status": "running"}, args.json)
@@ -201,6 +213,26 @@ def _run_analyze(args: argparse.Namespace) -> int:
     log_level = "debug" if args.debug else args.log_level
     log_file = Path(args.log_file).resolve() if args.log_file else None
     logger = None
+    log_callback = None
+    if job_id:
+        def _job_record_callback(level: str, module: str, message: str, fields: dict) -> None:
+            stage = fields.get("stage")
+            if not isinstance(stage, str) or not stage:
+                stage = module
+            if message == "progress":
+                activity = (
+                    f"analyzing {fields.get('percent', '?')}% "
+                    f"at {fields.get('timestamp', '?')}s"
+                )
+            else:
+                activity = message
+            activity = " ".join(str(activity).split())[:200]
+            try:
+                jobs.update_job(job_id, stage=stage, activity=activity)
+            except Exception:  # noqa: BLE001
+                pass
+
+        log_callback = _job_record_callback
     try:
         try:
             logger = create_run_logger(
@@ -208,6 +240,7 @@ def _run_analyze(args: argparse.Namespace) -> int:
                 level=log_level,
                 log_file=log_file,
                 jsonl=args.log_format == "jsonl",
+                record_callback=log_callback,
             )
         except OSError as exc:
             raise HMError(
@@ -215,6 +248,18 @@ def _run_analyze(args: argparse.Namespace) -> int:
                 f"cannot create log file: {exc}",
                 cause=exc,
             ) from exc
+        logger.info(
+            "cli",
+            "analyze started",
+            video=str(video_path),
+            out=str(out_dir),
+            sensitivity=args.sensitivity,
+            frame_skip=args.frame_skip,
+            start=args.start,
+            end=args.end,
+            rotate180=args.rotate180,
+            log=str(logger.log_path),
+        )
 
         config = AnalysisConfig(
             frame_skip=args.frame_skip,
@@ -253,8 +298,15 @@ def _run_analyze(args: argparse.Namespace) -> int:
             def progress_cb(fraction: float) -> None:
                 if fraction - last_progress["value"] >= 0.02 or fraction >= 1.0:
                     last_progress["value"] = fraction
+                    percent = int(round(max(0.0, min(1.0, fraction)) * 100))
+                    stage = "finalizing" if fraction >= 0.97 else "analyzing"
                     try:
-                        jobs.update_job(job_id, progress=float(fraction))
+                        jobs.update_job(
+                            job_id,
+                            progress=float(fraction),
+                            stage=stage,
+                            activity=f"{stage} video {percent}%",
+                        )
                     except Exception:  # noqa: BLE001
                         pass
 
@@ -288,10 +340,19 @@ def _run_analyze(args: argparse.Namespace) -> int:
                 f"cannot write result JSON: {exc}",
                 cause=exc,
             ) from exc
+        logger.info(
+            "cli",
+            "result saved",
+            path=str(result_path),
+            goals=result.get("summary", {}).get("goals"),
+            events=len(result.get("events", [])),
+        )
         if job_id:
             jobs.update_job(
                 job_id,
                 status="completed",
+                stage="completed",
+                activity="analysis completed",
                 result_path=str(result_path),
                 progress=1.0,
             )
@@ -353,7 +414,6 @@ def _run_clip(args: argparse.Namespace) -> int:
         if events and isinstance(events[0], dict)
         else 1
     )
-    meta = probe_video(video_path)
     out_dir = Path(args.out).resolve()
     _ensure_out_dir(out_dir)
     logger = None
@@ -363,6 +423,24 @@ def _run_clip(args: argparse.Namespace) -> int:
                 out_dir,
                 log_file=Path(args.log_file).resolve(),
             )
+        else:
+            logger = create_console_logger()
+        logger.info(
+            "clip",
+            "clip started",
+            video=str(video_path),
+            events=len(timestamps),
+            out=str(out_dir),
+        )
+        meta = probe_video(video_path)
+        logger.info(
+            "clip",
+            "video ready",
+            duration=round(meta.duration, 3),
+            fps=round(meta.fps, 3),
+            width=meta.width,
+            height=meta.height,
+        )
         clips = export_clips(
             video_path,
             timestamps=timestamps,
@@ -374,6 +452,13 @@ def _run_clip(args: argparse.Namespace) -> int:
             rotate180=args.rotate180,
             max_workers=2,
             logger=logger,
+        )
+        ok_count = sum(1 for clip in clips if clip.get("ok"))
+        logger.info(
+            "clip",
+            "clip finished",
+            ok=ok_count,
+            failed=len(clips) - ok_count,
         )
     finally:
         if logger is not None:
@@ -397,35 +482,44 @@ def _run_clip(args: argparse.Namespace) -> int:
 
 def _run_models(args: argparse.Namespace) -> int:
     cli_root = _cli_root()
-    if args.models_command == "list":
-        entries = load_manifest(cli_root)
-        _emit(
-            {"models": [dataclasses.asdict(entry) for entry in entries]},
-            args.json,
+    logger = create_console_logger()
+    try:
+        if args.models_command == "list":
+            logger.info("models", "loading model manifest")
+            entries = load_manifest(cli_root)
+            logger.info("models", "manifest loaded", count=len(entries))
+            _emit(
+                {"models": [dataclasses.asdict(entry) for entry in entries]},
+                args.json,
+            )
+            return 0
+        if args.models_command == "download":
+            logger.info("models", "model download command started")
+            entries = load_manifest(cli_root)
+            downloaded = []
+            for entry in entries:
+                path, resolved = ensure_model(
+                    cli_root,
+                    name=entry.name,
+                    allow_download=True,
+                    logger=logger,
+                )
+                downloaded.append(
+                    {
+                        "name": resolved.name,
+                        "path": str(path),
+                        "sha256": resolved.sha256,
+                    }
+                )
+            logger.info("models", "all models ready", count=len(downloaded))
+            _emit({"models": downloaded}, args.json)
+            return 0
+        raise HMError(
+            ErrorCode.INVALID_ARGUMENT,
+            f"unknown models command: {args.models_command}",
         )
-        return 0
-    if args.models_command == "download":
-        entries = load_manifest(cli_root)
-        downloaded = []
-        for entry in entries:
-            path, resolved = ensure_model(
-                cli_root,
-                name=entry.name,
-                allow_download=True,
-            )
-            downloaded.append(
-                {
-                    "name": resolved.name,
-                    "path": str(path),
-                    "sha256": resolved.sha256,
-                }
-            )
-        _emit({"models": downloaded}, args.json)
-        return 0
-    raise HMError(
-        ErrorCode.INVALID_ARGUMENT,
-        f"unknown models command: {args.models_command}",
-    )
+    finally:
+        logger.close()
 
 
 def _run_doctor(args: argparse.Namespace) -> int:
@@ -458,7 +552,27 @@ def _run_status(args: argparse.Namespace) -> int:
 
 
 def _run_wait(args: argparse.Namespace) -> int:
-    record = jobs.wait_job(args.job_id, timeout=args.timeout)
+    def notify(record) -> None:
+        percent = int(round(max(0.0, min(1.0, record.progress)) * 100))
+        parts = [
+            f"[wait] job={args.job_id}",
+            f"status={record.status}",
+            f"progress={percent}%",
+        ]
+        if record.stage:
+            parts.append(f"stage={record.stage}")
+        if record.activity:
+            activity = " ".join(str(record.activity).split())[:200]
+            parts.append(f"activity={activity}")
+        if record.log_path:
+            parts.append(f"log={record.log_path}")
+        print(" ".join(parts), file=sys.stderr, flush=True)
+
+    record = jobs.wait_job(
+        args.job_id,
+        timeout=args.timeout,
+        on_update=notify,
+    )
     if record.status == "completed":
         if record.result_path:
             try:
@@ -532,7 +646,13 @@ def _mark_job_failed(job_id: Optional[str], err: HMError) -> None:
     if not job_id:
         return
     try:
-        jobs.update_job(job_id, status="failed", error=err.to_dict())
+        jobs.update_job(
+            job_id,
+            status="failed",
+            error=err.to_dict(),
+            stage="failed",
+            activity=" ".join(err.message.split())[:200],
+        )
     except Exception:  # noqa: BLE001
         pass
 
@@ -541,7 +661,12 @@ def _mark_job_cancelled(job_id: Optional[str]) -> None:
     if not job_id:
         return
     try:
-        jobs.update_job(job_id, status="cancelled")
+        jobs.update_job(
+            job_id,
+            status="cancelled",
+            stage="cancelled",
+            activity="cancelled by user",
+        )
     except Exception:  # noqa: BLE001
         pass
 

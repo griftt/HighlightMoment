@@ -8,7 +8,7 @@ def test_provider_chain_macos():
     macos = provider_chain("macos")
     assert [c.name for c in macos] == ["mps", "coreml", "cpu"]
     assert macos[0].ort_name == "CoreMLExecutionProvider"
-    assert macos[0].options == {"MLComputeUnits": "CPUAndGPU"}
+    assert macos[0].options == {"MLComputeUnits": "ALL"}
     assert macos[1].ort_name == "CoreMLExecutionProvider"
     assert macos[1].options == {}
     assert macos[2].ort_name == "CPUExecutionProvider"
@@ -26,7 +26,7 @@ def test_resolve_provider_auto_picks_mps_gpu_on_macos():
         platform_name="macos",
     )
     assert chosen == "mps"
-    assert seen == [("mps", {"MLComputeUnits": "CPUAndGPU"})]
+    assert seen == [("mps", {"MLComputeUnits": "ALL"})]
     assert warnings == []
 
 
