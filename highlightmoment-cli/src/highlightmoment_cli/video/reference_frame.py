@@ -7,6 +7,7 @@ from typing import Optional
 import cv2
 import numpy as np
 
+from ..domain import BoundingBox
 from ..errors import ErrorCode, HMError
 from .reader import VideoReader, probe_video
 
@@ -64,25 +65,62 @@ def save_reference_images(
     raw_path = out_dir / f"{prefix}.jpg"
     grid_path = out_dir / f"{prefix}-grid.jpg"
     grid = draw_normalized_grid(frame)
-    for path, image in ((raw_path, frame), (grid_path, grid)):
-        try:
-            written = cv2.imwrite(
-                str(path),
-                image,
-                [int(cv2.IMWRITE_JPEG_QUALITY), 92],
-            )
-        except cv2.error as exc:
-            raise HMError(
-                ErrorCode.OUTPUT_WRITE_FAILED,
-                f"cannot write reference frame {path}: {exc}",
-                cause=exc,
-            ) from exc
-        if not written:
-            raise HMError(
-                ErrorCode.OUTPUT_WRITE_FAILED,
-                f"cannot write reference frame {path}",
-            )
+    _write_jpeg(raw_path, frame)
+    _write_jpeg(grid_path, grid)
     return raw_path, grid_path
+
+
+def _write_jpeg(path: Path, image: np.ndarray) -> None:
+    try:
+        written = cv2.imwrite(
+            str(path),
+            image,
+            [int(cv2.IMWRITE_JPEG_QUALITY), 92],
+        )
+    except cv2.error as exc:
+        raise HMError(
+            ErrorCode.OUTPUT_WRITE_FAILED,
+            f"cannot write reference frame {path}: {exc}",
+            cause=exc,
+        ) from exc
+    if not written:
+        raise HMError(
+            ErrorCode.OUTPUT_WRITE_FAILED,
+            f"cannot write reference frame {path}",
+        )
+
+
+def draw_rim_box(frame: np.ndarray, box: BoundingBox) -> np.ndarray:
+    marked = frame.copy()
+    height, width = frame.shape[:2]
+    x1 = min(width - 1, max(0, int(round(box.x * (width - 1)))))
+    y1 = min(height - 1, max(0, int(round(box.y * (height - 1)))))
+    x2 = min(width - 1, max(0, int(round(box.max_x * (width - 1)))))
+    y2 = min(height - 1, max(0, int(round(box.max_y * (height - 1)))))
+    cv2.rectangle(marked, (x1, y1), (x2, y2), (0, 255, 0), 2)
+    _draw_label(marked, "rim", x1, max(14, y1 - 5))
+    return marked
+
+
+def save_marked_reference_image(
+    frame: np.ndarray,
+    out_dir: Path,
+    prefix: str,
+    rim_box: BoundingBox,
+) -> Path:
+    out_dir = Path(out_dir)
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HMError(
+            ErrorCode.OUTPUT_DIR_NOT_WRITABLE,
+            f"cannot create output directory {out_dir}: {exc}",
+            cause=exc,
+        ) from exc
+    marked = draw_rim_box(draw_normalized_grid(frame), rim_box)
+    marked_path = out_dir / f"{prefix}-marked.jpg"
+    _write_jpeg(marked_path, marked)
+    return marked_path
 
 
 def extract_reference_frame(
@@ -138,6 +176,7 @@ def export_reference_frame(
     time: Optional[float] = None,
     rotate180: bool = False,
     logger=None,
+    rim_box: Optional[BoundingBox] = None,
 ) -> dict:
     timestamp, frame = extract_reference_frame(
         video_path,
@@ -146,7 +185,7 @@ def export_reference_frame(
         logger=logger,
     )
     raw_path, grid_path = save_reference_images(frame, out_dir, "frame")
-    return {
+    result = {
         "video": str(video_path),
         "time": round(timestamp, 3),
         "width": int(frame.shape[1]),
@@ -155,3 +194,9 @@ def export_reference_frame(
         "frame": str(raw_path),
         "grid": str(grid_path),
     }
+    if rim_box is not None:
+        marked_path = save_marked_reference_image(
+            frame, out_dir, "frame", rim_box
+        )
+        result["marked"] = str(marked_path)
+    return result

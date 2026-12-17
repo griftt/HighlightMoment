@@ -54,3 +54,18 @@ def test_docs_describe_manual_rim_box_workflow():
     assert "hm.py frame" in skill
     assert "非篮下视角" in skill
     assert "非篮下视角" in install
+    for text in (skill, install):
+        assert "视频要求" in text
+        assert "--rotate180" in text
+        assert "铁圈" in text
+        assert "5 张" in text
+        assert "确认" in text
+    assert "每一步都要向用户报告" in skill
+    assert "frame-marked.jpg" in skill
+    assert "frame-marked.jpg" in install
+    assert "视频要求" in skill
+    assert "检测流程" in skill
+    assert "铁圈" in skill
+    assert "每一步" in skill
+    assert "--rotate180" in skill
+    assert "铁圈" in install

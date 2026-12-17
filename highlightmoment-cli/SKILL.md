@@ -15,46 +15,83 @@ description: 本地篮球进球检测与精彩片段剪辑命令行工具（macO
 - **平台**：macOS 与 Windows；自动选择最佳计算后端（macOS 默认 `mps` 走 CoreML `MLComputeUnits=ALL`（Neural Engine + GPU + CPU），失败降级 `coreml` → `cpu`；Windows 默认 `cuda` → `dml` → `cpu`）。macOS 解码优先使用 PyObjC 调用原生 `AVAssetReader` + VideoToolbox 输出 720p 帧，失败时回退 ffmpeg VideoToolbox 管道，再回退 OpenCV；未启用净网验证时按 30fps 取帧。Windows 使用 ffmpeg/OpenCV 解码。
 - **输出约定**：`stdout` 只输出 JSON 结果；进度、当前阶段与错误说明实时写入 `stderr` 和输出目录日志文件（路径见结果 JSON 的 `summary.log`）。
 
-## 实时过程输出（供 Agent 查看）
+## 视频要求（开始前先检查）
 
-整个执行过程都会把「正在做什么」输出到 `stderr`，并同步写入日志文件；`stdout` 始终只有最终 JSON，方便 Agent 一边查看过程一边解析结果。
+| 项目 | 要求 |
+|---|---|
+| 内容 | 篮球比赛/训练录像，画面中必须能看到篮筐（铁圈）和篮球；不支持非篮球视频 |
+| 机位 | **固定机位最佳**；同一段分析只支持一个主篮筐。移动机位、剧烈晃动或多篮筐会导致结果不可靠；必要时先裁剪视频，或用 `--rim-box` 锁定主篮筐 |
+| 分辨率 | 建议 1280×720 及以上；篮筐过小、过远或模糊容易导致自动校准失败 |
+| 帧率 | 建议 ≥15fps，30fps 最佳；程序按最高 30fps 采样 |
+| 格式 | MP4/MOV 等 OpenCV/ffmpeg 可解码格式（H.264/H.265 等）；文件损坏或无法解码会报 `VIDEO_UNREADABLE` |
+| 光线与遮挡 | 避免严重逆光、过曝、过暗；篮筐不能被长时间遮挡 |
+| 画面方向 | 画面必须正立。先抽帧检查；如果上下颠倒，分析时加 `--rotate180`（已经正立的视频不要重复加）。`--rim-box` 坐标按旋转后的分析帧计算 |
+| 音频 | 不参与检测 |
 
-- 文本格式：`2026-... [INFO] [module] message key=value ...`；需要机器读取可加 `--log-format jsonl`。
-- `analyze` 过程会依次输出：`analyze started` → `model cache check` / `model download started` / `model checksum verified` → `warming up provider` / `provider ready` → `opening video` / `video ready` → `decoder selected`（`avfoundation` / `ffmpeg` / `opencv`）→ `calibrating` / `progress`（含 `stage`、`percent`、`timestamp`、`frames`、`events`、`pending`、`elapsed`，约每 2 秒输出一次心跳）→ `event #N` → `net motion verified` → `clip export started` / `clip exported` / `thumbnail export started` / `thumbnail exported` → `video scan finished` → `waiting for exports` → `exports finished` → `analysis finished` → `result saved`。
-- `clip` 会输出 `clip started`、`video ready`、每个切片的 `clip export started` / `clip exported` 和 `clip finished`。
-- `models download` 会输出缓存检查、下载开始/完成、校验通过等过程。
-- 后台任务模式（`--job`）下，进程日志写入任务目录的 `worker.log`；`status <jobId>` 返回 `stage`、`activity`、`log_path` 当前状态，`wait <jobId>` 会持续向 `stderr` 输出 `[wait] ... status=... progress=... stage=... activity=... log=...` 以便 Agent 实时追踪。
-- 如果 Agent 运行环境只展示 `stdout`，可读取结果里的 `summary.log`，或后台任务的 `log_path`（`worker.log`）查看完整过程。
+## 检测流程（每一步都要向用户报告）
 
-## 非篮下视角：自动校准失败时由 Agent 标记篮筐
+**总规则：Agent 每进入或完成一步，都要用简短中文向用户说明“现在在做什么、看到了什么、下一步做什么”，不能只在最后给结果。**
 
-默认分析会在开头自动寻找篮筐并校准（需要在约 30 个采样帧中稳定检测到篮筐）。篮下/正对篮筐视角通常可直接完成；侧视角、斜视角、篮筐被遮挡或远景时，自动校准可能失败，结果表现为 `events: []`、`summary.goals: 0`，并出现告警：
+1. **环境与视频检查**
+   - 运行 `hm.py doctor --json`；模型未就绪时运行 `hm.py models download --json`。
+   - 向用户报告：平台、可用推理后端、模型是否就绪、视频路径/时长/分辨率/帧率。
+2. **抽帧确认方向与视角**
+   - 运行 `hm.py frame <video> --out <dir> --time <秒> --json` 抽取参考帧，读取返回的 `frame` / `grid` 图片。
+   - 向用户报告：抽帧时间、图片路径、画面是否正立、是否能看到篮筐、是否属于非篮下视角。
+   - 如果画面上下颠倒：告诉用户需要旋转，后续 `frame` 与 `analyze` 都加 `--rotate180`；如果已经正立则不要加。
+3. **运行分析（自动校准）**
+   - 向用户报告即将执行的命令、输出目录和是否使用 `--rim-box` / `--rotate180`。
+   - 运行期间持续把 `stderr` 的进度转述给用户，至少覆盖这些阶段：
+     - `opening video` / `video ready`：正在读取视频并检查元数据；
+     - `calibrating`：正在自动校准篮筐；
+     - `detecting`：正在检测进球；
+     - `verifying`：正在复核疑似进球；
+     - `clip export` / `thumbnail export`：正在导出切片/缩略图；
+     - `analysis finished` / `result saved`：分析完成并保存结果。
+   - 后台任务用 `status` / `wait` 获取同样的阶段和进度并转述。
+4. **检查校准结果**
+   - 如果结果 `warnings` 出现 `CALIBRATION_LOW_CONFIDENCE`：**不能把 `goals: 0` 当作最终结论**；立即告诉用户自动校准失败，进入下方「手动标记篮筐」流程。
+   - 如果自动校准成功：向用户报告锁定的篮筐位置、进球数量、事件时间戳与告警。
+5. **手动标记篮筐（自动校准失败或非篮下视角）**
+   - 按下方「手动标记篮筐规范」执行：只标铁圈、至少 5 张不同时间点的参考图、给用户确认后再重跑。
+6. **带手动篮筐重跑分析**
+   - 用户确认后，把 5 个框的中位数作为 `--rim-box x,y,w,h` 重跑 `analyze`，并再次按第 3 步持续报告进度。
+   - 向用户报告 `config.rimBox` 是否与确认值一致，以及新的进球结果/告警。
+7. **结果复核与交付**
+   - 向用户报告：进球数、每个事件的 `timestamp` / `status`、切片与缩略图路径、`summary.log` 路径、所有 `warnings`。
+   - 逐条查看缩略图；如果仍是 0 进球或明显不对，说明原因并询问用户是否换参考帧/调整灵敏度，不要静默结束。
+
+## 手动标记篮筐规范（非篮下视角 / 自动校准失败）
+
+自动校准需要在约 30 个采样帧中稳定检测到篮筐；侧视角、斜视角、篮筐被遮挡或远景时可能失败，结果表现为 `events: []`、`summary.goals: 0`，并出现告警：
 
 ```json
 {
   "code": "CALIBRATION_LOW_CONFIDENCE",
   "message": "rim calibration failed: no stable rim was detected; results may be empty for non-under-hoop camera angles",
-  "hint": "Inspect the calibration frame grid, locate the rim, and re-run analyze with --rim-box x,y,w,h ...",
+  "hint": "Inspect the calibration frame grid, mark only the iron rim ring on at least 5 reference frames, confirm the marked boxes with the user, then re-run analyze with --rim-box x,y,w,h ...",
   "frame": "/path/to/out/calibration_frame-grid.jpg",
   "rawFrame": "/path/to/out/calibration_frame.jpg"
 }
 ```
 
-**Agent 处理规则（必须遵守）：**
+**标记规则（必须遵守）：**
 
-1. 看到 `CALIBRATION_LOW_CONFIDENCE` 时，**不能把 `goals: 0` 当作最终结论**；必须继续标记篮筐并重跑。
-2. 先查看告警里的 `frame`（带 0.0–1.0 坐标网格的校准帧）。如果该帧看不到篮筐或太模糊，运行 `hm.py frame` 换一个时间点抽帧，并读取返回的 `grid` 图片。
-3. 在网格图上确定篮筐外接矩形：左上角 `(x, y)` 与宽高 `(w, h)`，全部是相对于**分析帧**（1280×720 或 720×1280，已应用 `--rotate180`）的 0–1 归一化坐标，原点在左上角。框应覆盖篮筐圈及球穿过的位置，建议略大于篮筐本身。
-4. 带手动篮筐重跑分析（会自动跳过自动校准并锁定该位置）：
+1. **只标铁圈**：外接框只框住橙红色篮筐铁圈本身，**不要框篮板、篮网、支架或球员**。框可以比铁圈略大一点点留余量，但不能把篮板框进去。
+2. **坐标定义**：左上角 `(x, y)` 与宽高 `(w, h)`，都是相对于**分析帧**（1280×720 或 720×1280，已应用 `--rotate180`）的 0–1 归一化坐标，原点在左上角。
+3. **至少 5 张图**：在视频不同时间点至少抽取并标记 5 张参考帧（例如时长的 10%、30%、50%、70%、90%；跳过黑屏、片头或篮筐被遮挡的帧）。每张图都要给出篮筐坐标。
+4. **生成确认图**：对每张图运行 `hm.py frame ... --rim-box x,y,w,h --json`，得到带网格和绿色框的 `frame-marked.jpg`；把 5 张确认图（或 `grid` 图）和坐标一起展示给用户。
+5. **给用户确认**：明确询问用户“请确认这 5 张图的篮筐位置是否正确？”。**用户确认前不要开始正式分析**；用户指出偏差时重新标记并再次确认。
+6. **合并为手动框**：5 个框坐标应基本一致；取 `x,y,w,h` 的中位数作为最终 `--rim-box`。如果差异很大，说明机位在移动或标记有误，要告诉用户并换固定机位片段/重新标记。
+7. **重跑分析**：
 
    ```bash
    .venv/bin/python hm.py analyze "/path/to/game.mp4" --out /path/to/out2 \
      --rim-box 0.42,0.18,0.16,0.10 --sensitivity highRecall --frame-skip 2 --json
    ```
 
-   `config.rimBox` 会回显本次使用的手动坐标；传入 `--rim-box` 后不再做周期自动重校准。
-5. 如果重跑结果仍明显不对：换更清晰的参考帧重新量坐标，或调整 `--sensitivity highRecall` / `--frame-skip 2`，必要时让用户确认篮筐位置；不要静默返回 0 进球。
-6. 即使没有校准告警，只要 Agent 从画面判断是侧视角/斜视角且结果可疑，也可以直接按上面的 `frame` + `--rim-box` 流程重跑。
+   `config.rimBox` 会回显本次使用的手动坐标；传入 `--rim-box` 后不再做周期自动重校准。如果重跑结果仍明显不对，换更清晰的参考帧重新标记或让用户确认，不要静默返回 0 进球。
+8. 即使没有校准告警，只要 Agent 从画面判断是侧视角/斜视角且结果可疑，也可以直接按本流程 `frame` + `--rim-box` 重跑。
 
 ## 安装（交给 AI 执行）
 
@@ -82,10 +119,14 @@ cd highlightmoment-cli
 ### 提取参考帧并查看坐标网格（手动标记篮筐用）
 
 ```bash
-.venv/bin/python hm.py frame "/path/to/game.mp4" --out /path/to/frame --time 10 --json
+# 1. 抽帧看网格，确定铁圈位置
+.venv/bin/python hm.py frame "/path/to/game.mp4" --out /path/to/frames/01 --time 10 --json
+# 2. 把量好的铁圈坐标画到确认图上，展示给用户确认
+.venv/bin/python hm.py frame "/path/to/game.mp4" --out /path/to/frames/01 --time 10 \
+  --rim-box 0.42,0.18,0.16,0.10 --json
 ```
 
-输出 `frame.jpg`（原始分析帧）与 `frame-grid.jpg`（每 0.1 一条归一化坐标网格线），JSON 返回 `video`、`time`、`width`、`height`、`gridStep`、`frame`、`grid`。未传 `--time` 时默认取视频开头约 1 秒处。
+输出 `frame.jpg`（原始分析帧）与 `frame-grid.jpg`（每 0.1 一条归一化坐标网格线）；传 `--rim-box` 时额外输出 `frame-marked.jpg`（网格 + 绿色篮筐框）。JSON 返回 `video`、`time`、`width`、`height`、`gridStep`、`frame`、`grid`，有 `--rim-box` 时还返回 `marked`。未传 `--time` 时默认取视频开头约 1 秒处。手动标记至少要对 5 个不同时间点分别抽帧并标记。
 
 ### 按已有结果 JSON 重新剪辑
 
@@ -153,7 +194,7 @@ cd highlightmoment-cli
 
 ### 其他命令参数
 
-- `frame video [--out DIR] [--time S] [--rotate180] [--json]`
+- `frame video [--out DIR] [--time S] [--rotate180] [--rim-box x,y,w,h] [--json]`
 - `clip video --events RESULT.json --out DIR [--lead S] [--trail S] [--rotate180] [--log-file PATH] [--json]`
 - `status <jobId> [--json]`
 - `wait <jobId> [--timeout S] [--json]`
@@ -211,7 +252,7 @@ cd highlightmoment-cli
 - `events[].status` 取值：`confirmed`（确认进球）或 `ambiguous`（存疑事件，建议人工复核）。
 - `events[].clip` / `events[].thumb` 在对应导出关闭或失败时为 `null`；失败原因见 `warnings`（`CLIP_FAILED` / `THUMBNAIL_FAILED`）。
 - `warnings[]` 使用固定告警码：`PROVIDER_FALLBACK`、`FRAME_INFERENCE_FAILED`、`CALIBRATION_LOW_CONFIDENCE`、`THUMBNAIL_FAILED`、`CLIP_FAILED`、`PARTIAL_DECODE`。
-- 自动校准失败时会出现 `CALIBRATION_LOW_CONFIDENCE`，附带 `hint`、`frame`（带网格的校准帧）和 `rawFrame`（原始帧）；按上方「非篮下视角」流程处理，不要直接把 `goals: 0` 当作最终结果。
+- 自动校准失败时会出现 `CALIBRATION_LOW_CONFIDENCE`，附带 `hint`、`frame`（带网格的校准帧）和 `rawFrame`（原始帧）；按上方「手动标记篮筐规范」处理：只标铁圈、至少 5 张参考图、给用户确认后再重跑，不要直接把 `goals: 0` 当作最终结果。
 - `config.rimBox` 为手动传入的篮筐位置对象 `{x, y, width, height}`；未传 `--rim-box` 时为 `null`。
 - `summary.log` 指向本次运行的日志文件，排查问题或读取详细过程时优先查看。
 
@@ -254,7 +295,8 @@ cd highlightmoment-cli
 ## 注意事项
 
 - 第一版不含球员分组/ReID；只输出进球事件与切片。
-- 非篮下视角（侧视、斜视、遮挡）自动校准可能失败；优先按「非篮下视角」流程用 `frame` + `--rim-box` 手动标记篮筐，不要直接相信 0 进球结果。
+- 非篮下视角（侧视、斜视、遮挡）自动校准可能失败；优先按「手动标记篮筐规范」用 `frame` + `--rim-box` 手动标记篮筐（只标铁圈、至少 5 张图、用户确认），不要直接相信 0 进球结果。
 - 默认本地运行，不上传视频。
 - 参数或路径含空格/中文时始终使用引号；Windows PowerShell 中建议使用双引号。
+- 固定机位、单一主篮筐效果最好；画面倒置时加 `--rotate180`；自动校准失败时按手动标记流程处理并让用户确认。
 - 对齐 Swift App 识别结果的方法见 `tests/parity/README.md`。

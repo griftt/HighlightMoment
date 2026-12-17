@@ -172,8 +172,10 @@ def _record_calibration_failure(
                 error=str(exc),
             )
     hint = (
-        "Inspect the calibration frame grid, locate the rim, and re-run "
-        "analyze with --rim-box x,y,w,h using normalized 0-1 coordinates "
+        "Inspect the calibration frame grid, mark only the iron rim ring on "
+        "at least 5 reference frames, confirm the marked boxes with the user, "
+        "then re-run analyze with --rim-box x,y,w,h (median of the 5 boxes) "
+        "in normalized 0-1 coordinates "
         "(for example: --rim-box 0.42,0.18,0.16,0.10)."
     )
     warning = {

@@ -125,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
                 str(frame_out),
                 "--time",
                 "0.5",
+                "--rim-box",
+                "0.40,0.10,0.20,0.10",
                 "--json",
             ]
         )
@@ -132,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         assert frame["width"] == 1280 and frame["height"] == 720, frame
         assert Path(frame["frame"]).is_file()
         assert Path(frame["grid"]).is_file()
+        assert Path(frame["marked"]).is_file()
         print("reference frame extraction ok")
 
         events_path = tmp / "events.json"

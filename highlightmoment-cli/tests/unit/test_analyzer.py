@@ -491,6 +491,9 @@ def test_calibration_failure_emits_warning_and_grid_frame(tmp_path: Path, monkey
     assert len(warnings) == 1
     warning = warnings[0]
     assert "--rim-box" in warning["hint"]
+    assert "iron rim ring" in warning["hint"]
+    assert "5 reference frames" in warning["hint"]
+    assert "confirm" in warning["hint"]
     assert warning["frame"]
     frame_path = Path(warning["frame"])
     assert frame_path.is_file()

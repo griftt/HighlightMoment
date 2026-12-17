@@ -2,6 +2,15 @@
 
 按平台逐条执行；以下命令默认在 `highlightmoment-cli/` 目录内运行。
 
+## 视频要求（分析前检查）
+
+- **内容**：篮球比赛/训练录像，画面中必须能看到篮筐（铁圈）和篮球；不支持非篮球视频。
+- **机位**：固定机位最佳；同一段分析只支持一个主篮筐。移动机位、剧烈晃动或多篮筐会导致结果不可靠。
+- **分辨率/帧率**：建议 1280×720 及以上、≥15fps（30fps 最佳）；篮筐过小或模糊容易导致自动校准失败。
+- **格式**：MP4/MOV 等 OpenCV/ffmpeg 可解码格式（H.264/H.265 等）。
+- **画面方向**：画面必须正立。先抽一帧检查；如果上下颠倒，后续 `frame` 和 `analyze` 都加 `--rotate180`；已经正立的视频不要重复加。
+- **光线/遮挡**：避免严重逆光、过曝、过暗和篮筐长时间被遮挡。
+
 ## 1. 前置检查
 
 ### macOS
@@ -111,28 +120,44 @@ certutil -hashfile "%LOCALAPPDATA%\highlightmoment\models\yolo26s_3cls_mix_20261
 
 ## 6. 非篮下视角：手动标记篮筐位置
 
-如果视频不是篮下正对视角（例如侧视、斜视、篮筐被遮挡），自动校准可能失败。此时 `analyze` 的结果 JSON 会出现 `CALIBRATION_LOW_CONFIDENCE` 告警，并生成：
+如果视频不是篮下正对视角（例如侧视、斜视、篮筐被遮挡），或者画面上下颠倒，自动校准可能失败。此时 `analyze` 的结果 JSON 会出现 `CALIBRATION_LOW_CONFIDENCE` 告警，并生成：
 
 - `<out>/calibration_frame.jpg`：原始校准帧
 - `<out>/calibration_frame-grid.jpg`：带 0.0–1.0 归一化坐标网格的校准帧
 
 处理步骤：
 
-1. 打开告警里的 `frame` 图片；如果看不清篮筐，用 `frame` 命令换一个时间点抽帧：
+1. **确认方向**：先看告警里的校准帧；如果画面上下颠倒，后续命令都加 `--rotate180`（正立视频不要加）。
+
+2. **至少抽 5 张不同时间点的参考帧**（例如视频时长的 10%、30%、50%、70%、90%，跳过黑屏/片头/遮挡帧），每张用不同输出目录：
 
    ```bash
    # macOS
-   .venv/bin/python hm.py frame "/path/to/video.mp4" --out "/path/to/frame" --time 10 --json
+   .venv/bin/python hm.py frame "/path/to/video.mp4" --out "/path/to/frames/01" --time 10 --json
+   .venv/bin/python hm.py frame "/path/to/video.mp4" --out "/path/to/frames/02" --time 60 --json
 
    # Windows
-   .venv\Scripts\python.exe hm.py frame "C:\path\video.mp4" --out "C:\path\frame" --time 10 --json
+   .venv\Scripts\python.exe hm.py frame "C:\path\video.mp4" --out "C:\path\frames\01" --time 10 --json
+   .venv\Scripts\python.exe hm.py frame "C:\path\video.mp4" --out "C:\path\frames\02" --time 60 --json
    ```
 
-   输出 `frame.jpg` 与 `frame-grid.jpg`，网格间隔为 0.1。原点在左上角；如果分析时用了 `--rotate180`，按旋转后的画面量坐标。
+   每张会输出 `frame.jpg` 与 `frame-grid.jpg`（网格间隔 0.1，原点左上角）。如果分析时用了 `--rotate180`，按旋转后的画面量坐标。
 
-2. 在网格图上量出篮筐的左上角 `x,y` 和宽高 `w,h`（均为 0–1 归一化值）。例如篮筐中心在画面宽度 50%、高度 23% 附近，宽约 16%、高约 10%，可写为 `0.42,0.18,0.16,0.10`。
+3. **只标记铁圈**：在网格图上量出橙红色篮筐铁圈（不是篮板、篮网或支架）的左上角 `x,y` 和宽高 `w,h`（均为 0–1 归一化值）。例如铁圈中心在画面宽度 50%、高度 23% 附近，宽约 16%、高约 10%，可写为 `0.42,0.18,0.16,0.10`。至少标记 5 张图。
 
-3. 带 `--rim-box` 重跑分析（会跳过自动校准并锁定该位置）：
+4. **生成确认图并让用户确认**：对每张图加 `--rim-box` 生成带绿色框的 `frame-marked.jpg`，把 5 张确认图和坐标展示给用户，询问“请确认这 5 张图的篮筐位置是否正确？”。用户确认前不要开始正式分析；有偏差就重新标记并再次确认。
+
+   ```bash
+   # macOS
+   .venv/bin/python hm.py frame "/path/to/video.mp4" --out "/path/to/frames/01" --time 10 \
+     --rim-box 0.42,0.18,0.16,0.10 --json
+
+   # Windows
+   .venv\Scripts\python.exe hm.py frame "C:\path\video.mp4" --out "C:\path\frames\01" --time 10 ^
+     --rim-box 0.42,0.18,0.16,0.10 --json
+   ```
+
+5. **用 5 个框的中位数重跑分析**（会自动跳过自动校准并锁定该位置）：
 
    ```bash
    # macOS
@@ -144,7 +169,7 @@ certutil -hashfile "%LOCALAPPDATA%\highlightmoment\models\yolo26s_3cls_mix_20261
      --rim-box 0.42,0.18,0.16,0.10 --sensitivity highRecall --frame-skip 2 --json
    ```
 
-4. 检查结果 JSON 的 `config.rimBox` 是否与输入一致；如果事件仍明显不对，换更清晰的参考帧重新量坐标，或让用户确认篮筐位置。
+6. 检查结果 JSON 的 `config.rimBox` 是否与确认值一致；如果事件仍明显不对，换更清晰的参考帧重新标记，或让用户确认篮筐位置。
 
 ## 7. 常见错误
 

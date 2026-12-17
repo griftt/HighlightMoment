@@ -74,3 +74,22 @@ def test_export_reference_frame_rejects_out_of_range_time(tmp_path: Path):
     with pytest.raises(HMError) as exc:
         export_reference_frame(video, tmp_path / "out", time=99.0)
     assert exc.value.code.value == "INVALID_TIME_RANGE"
+
+
+def test_export_reference_frame_with_rim_box_writes_marked_image(tmp_path: Path):
+    from highlightmoment_cli.domain import BoundingBox
+    from highlightmoment_cli.video.reference_frame import export_reference_frame
+
+    video = tmp_path / "v.mp4"
+    make_video(video)
+    payload = export_reference_frame(
+        video,
+        tmp_path / "out",
+        time=0.5,
+        rim_box=BoundingBox(0.40, 0.10, 0.20, 0.10),
+    )
+    assert payload["marked"]
+    marked = Path(payload["marked"])
+    assert marked.is_file()
+    assert marked.name == "frame-marked.jpg"
+    assert cv2.imread(str(marked)) is not None

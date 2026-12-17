@@ -102,6 +102,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_frame.add_argument("--out", help="输出目录")
     p_frame.add_argument("--time", type=float, default=None, help="抽帧时间（秒）")
     p_frame.add_argument("--rotate180", action="store_true")
+    p_frame.add_argument(
+        "--rim-box",
+        default=None,
+        help="可选：在确认图上框出篮筐（归一化坐标 x,y,w,h）",
+    )
     _add_json(p_frame)
 
     p_clip = sub.add_parser("clip", help="根据结果 JSON 剪辑进球")
@@ -436,6 +441,7 @@ def _run_analyze(args: argparse.Namespace) -> int:
 
 
 def _run_frame(args: argparse.Namespace) -> int:
+    rim_box = parse_rim_box(args.rim_box) if args.rim_box is not None else None
     video_path = Path(args.video).resolve()
     if not video_path.exists():
         raise HMError(ErrorCode.VIDEO_NOT_FOUND, f"video not found: {video_path}")
@@ -460,12 +466,14 @@ def _run_frame(args: argparse.Namespace) -> int:
             time=args.time,
             rotate180=args.rotate180,
             logger=logger,
+            rim_box=rim_box,
         )
         logger.info(
             "frame",
             "frame saved",
             frame=result["frame"],
             grid=result["grid"],
+            marked=result.get("marked", ""),
             width=result["width"],
             height=result["height"],
         )

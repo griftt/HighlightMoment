@@ -295,3 +295,28 @@ def test_frame_command_rejects_out_of_range_time(tmp_path: Path, capsys):
     captured = capsys.readouterr()
     assert code == 2
     assert json.loads(captured.out)["error"]["code"] == "INVALID_TIME_RANGE"
+
+
+def test_frame_command_with_rim_box_writes_marked_image(tmp_path: Path, capsys):
+    import cv2
+    import numpy as np
+
+    video = tmp_path / "v.mp4"
+    writer = cv2.VideoWriter(
+        str(video), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (160, 90)
+    )
+    for i in range(20):
+        frame = np.full((90, 160, 3), i * 10 % 255, dtype=np.uint8)
+        writer.write(frame)
+    writer.release()
+
+    out = tmp_path / "frame_out"
+    code = cli.main([
+        "frame", str(video), "--out", str(out), "--time", "0.5",
+        "--rim-box", "0.40,0.10,0.20,0.10", "--json",
+    ])
+    captured = capsys.readouterr()
+    assert code == 0
+    payload = json.loads(captured.out)
+    assert Path(payload["marked"]).is_file()
+    assert cv2.imread(payload["marked"]) is not None
