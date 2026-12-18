@@ -25,7 +25,7 @@ def test_version_json():
     assert proc.returncode == 0
     payload = json.loads(proc.stdout)
     assert payload["name"] == "highlightmoment-cli"
-    assert payload["version"] == "0.1.0"
+    assert payload["version"] == "0.3.0"
 
 
 def test_invalid_argument_returns_code_2_with_json_error():

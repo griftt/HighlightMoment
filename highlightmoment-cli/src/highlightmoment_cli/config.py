@@ -57,6 +57,7 @@ class AnalysisConfig:
     initial_calibrated_box: Optional[BoundingBox] = None
     starting_event_index: int = 0
     emit_ambiguous_goals: bool = False
+    enable_locked_rim_roi: bool = False
     net_motion_verification: bool = False
     net_motion_threshold: float = 0.012
     net_motion_confirm_threshold: float = 0.02

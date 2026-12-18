@@ -321,3 +321,80 @@ def test_frame_command_with_rim_box_writes_marked_image(tmp_path: Path, capsys):
     payload = json.loads(captured.out)
     assert Path(payload["marked"]).is_file()
     assert cv2.imread(payload["marked"]) is not None
+
+
+def test_analyze_net_motion_verification_flag_defaults_off_and_can_enable(
+    tmp_path: Path, monkeypatch
+):
+    called = []
+
+    def fake_analyze_video(**kwargs):
+        called.append(kwargs)
+        return {
+            "schemaVersion": 1,
+            "video": {"path": str(kwargs["video_path"])},
+            "config": {},
+            "model": {"name": "test", "sha256": "x"},
+            "summary": {"goals": 0, "confirmed": 0, "ambiguous": 0, "elapsedSec": 0.1,
+                        "provider": "cpu", "log": str(kwargs["logger"].log_path)},
+            "events": [],
+            "warnings": [],
+        }
+
+    monkeypatch.setattr(cli, "ensure_model", lambda *a, **k: (tmp_path / "m.onnx", type("E", (), {"name": "test", "sha256": "x"})()))
+    monkeypatch.setattr(cli, "YoloOnnxInference", lambda *a, **k: type("I", (), {"provider": "cpu"})())
+    monkeypatch.setattr(cli, "analyze_video", fake_analyze_video)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+
+    code = cli.main(["analyze", str(video), "--out", str(tmp_path / "out1"), "--json"])
+    assert code == 0
+    assert called[-1]["config"].net_motion_verification is False
+    assert called[-1]["config"].net_motion_threshold == pytest.approx(0.012)
+    assert called[-1]["config"].net_motion_confirm_threshold == pytest.approx(0.02)
+
+    code = cli.main([
+        "analyze", str(video), "--out", str(tmp_path / "out2"),
+        "--net-motion-verification",
+        "--net-motion-threshold", "0.03",
+        "--net-motion-confirm-threshold", "0.05",
+        "--json",
+    ])
+    assert code == 0
+    assert called[-1]["config"].net_motion_verification is True
+    assert called[-1]["config"].net_motion_threshold == pytest.approx(0.03)
+    assert called[-1]["config"].net_motion_confirm_threshold == pytest.approx(0.05)
+
+
+def test_analyze_ball_tracker_flag_defaults_to_oc_sort_and_can_switch(
+    tmp_path: Path, monkeypatch
+):
+    called = []
+
+    def fake_analyze_video(**kwargs):
+        called.append(kwargs)
+        return {
+            "schemaVersion": 1,
+            "video": {"path": str(kwargs["video_path"])},
+            "config": {},
+            "model": {"name": "test", "sha256": "x"},
+            "summary": {"goals": 0, "confirmed": 0, "ambiguous": 0, "elapsedSec": 0.1,
+                        "provider": "cpu", "log": str(kwargs["logger"].log_path)},
+            "events": [],
+            "warnings": [],
+        }
+
+    monkeypatch.setattr(cli, "ensure_model", lambda *a, **k: (tmp_path / "m.onnx", type("E", (), {"name": "test", "sha256": "x"})()))
+    monkeypatch.setattr(cli, "YoloOnnxInference", lambda *a, **k: type("I", (), {"provider": "cpu"})())
+    monkeypatch.setattr(cli, "analyze_video", fake_analyze_video)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+
+    assert cli.main(["analyze", str(video), "--out", str(tmp_path / "o1"), "--json"]) == 0
+    assert called[-1]["config"].ball_tracker == "ocSort"
+
+    assert cli.main([
+        "analyze", str(video), "--out", str(tmp_path / "o2"),
+        "--ball-tracker", "legacy", "--json",
+    ]) == 0
+    assert called[-1]["config"].ball_tracker == "legacy"

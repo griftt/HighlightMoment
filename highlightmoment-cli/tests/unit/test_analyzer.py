@@ -70,6 +70,7 @@ def test_analyze_builds_result_and_clips(tmp_path: Path, monkeypatch):
 
     cfg = AnalysisConfig(
         calibration_frames=1,
+        frame_skip=1,
         initial_calibrated_box=BoundingBox(0.40, 0.10, 0.20, 0.05),
         event_cooldown=0.0,
         periodic_recalibration_interval=None,
@@ -138,6 +139,7 @@ def test_analyze_exports_clips_concurrently_while_reading(tmp_path: Path, monkey
     FakeInference.current_ts = 0.0
     cfg = AnalysisConfig(
         calibration_frames=1,
+        frame_skip=1,
         initial_calibrated_box=BoundingBox(0.40, 0.10, 0.20, 0.05),
         event_cooldown=0.0,
         periodic_recalibration_interval=None,
@@ -538,3 +540,49 @@ def test_manual_rim_box_skips_calibration_warning(tmp_path: Path, monkeypatch):
     assert result["config"]["rimBox"] == pytest.approx(
         {"x": 0.42, "y": 0.18, "width": 0.16, "height": 0.10}
     )
+
+
+def test_analyzer_applies_locked_rim_roi_only_for_distant_rim(tmp_path: Path, monkeypatch):
+    shapes = []
+
+    class ShapeInference(FakeInference):
+        def detect(self, frame, label_filter=None):
+            shapes.append(frame.shape)
+            return []
+
+    def run_with_box(box):
+        shapes.clear()
+        FakeReader.instances = []
+        FakeReader.script = [(0.0, []), (0.07, [])]
+
+        def fake_frames(self):
+            for ts, _objs in FakeReader.script:
+                FakeInference.current_ts = ts
+                yield ts, np.zeros((90, 160, 3), dtype=np.uint8)
+
+        monkeypatch.setattr(FakeReader, "frames", fake_frames)
+        monkeypatch.setattr(analyzer, "VideoReader", FakeReader)
+        FakeInference.script = {}
+        analyzer.analyze_video(
+            video_path=tmp_path / "v.mp4",
+            config=AnalysisConfig(
+                initial_calibrated_box=box,
+                periodic_recalibration_interval=None,
+            ),
+            inference=ShapeInference(),
+            out_dir=tmp_path / "out",
+            logger=HMLogger(tmp_path / "run.log"),
+            model_name="m",
+            model_sha256="x",
+            provider="cpu",
+            emit_clips=False,
+            emit_thumbs=False,
+        )
+        return list(shapes)
+
+    distant = run_with_box(BoundingBox(0.40, 0.20, 0.03, 0.02))
+    assert distant
+    assert all(shape[1] < 160 for shape in distant)
+    near = run_with_box(BoundingBox(0.40, 0.20, 0.20, 0.10))
+    assert near
+    assert all(shape == (90, 160, 3) for shape in near)

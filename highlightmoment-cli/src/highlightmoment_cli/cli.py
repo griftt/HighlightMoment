@@ -17,6 +17,9 @@ from . import doctor
 from . import jobs
 from .analyzer import analyze_video
 from .config import AnalysisConfig, ClipConfig
+from .decision import analyze_video_with_decision
+from .decision.config import DecisionConfig
+from .decision.service import resolve_api_key
 from .domain import BoundingBox
 from .errors import ErrorCode, HMError, exit_code_for
 from .logging_utils import create_console_logger, create_run_logger
@@ -63,9 +66,39 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument(
         "--rim-box",
         default=None,
-        help="手动指定篮筐位置（归一化坐标 x,y,w,h，0-1）",
+        help="可选：手动指定篮筐位置（归一化坐标 x,y,w,h，0-1）；不传时自动定位篮筐",
     )
     p_analyze.add_argument("--frame-skip", type=int, default=3)
+    p_analyze.add_argument(
+        "--ball-tracker",
+        choices=["ocSort", "legacy"],
+        default="ocSort",
+        help="篮球跟踪器，默认 ocSort（OC-SORT）",
+    )
+    p_analyze.add_argument(
+        "--locked-rim-roi",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="始终启用锁定篮筐 ROI 放大（远景小篮筐默认会自动启用）",
+    )
+    p_analyze.add_argument(
+        "--net-motion-verification",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="开启篮网运动复核（默认关闭，与 App/SDK 一致）",
+    )
+    p_analyze.add_argument(
+        "--net-motion-threshold",
+        type=float,
+        default=0.012,
+        help="篮网运动通过阈值（默认 0.012）",
+    )
+    p_analyze.add_argument(
+        "--net-motion-confirm-threshold",
+        type=float,
+        default=0.02,
+        help="篮网运动确认阈值（默认 0.02）",
+    )
     p_analyze.add_argument("--lead", type=float, default=4.0)
     p_analyze.add_argument("--trail", type=float, default=2.0)
     p_analyze.add_argument("--no-clip", action="store_true")
@@ -80,6 +113,45 @@ def build_parser() -> argparse.ArgumentParser:
         default="auto",
     )
     p_analyze.add_argument("--model", default=None)
+    p_analyze.add_argument(
+        "--decision-model",
+        default=None,
+        help="可选：启用 AI 复核（如 gemini-decision-2）；篮筐自动定位，也可用 --rim-box 覆盖",
+    )
+    p_analyze.add_argument(
+        "--decision-resolution",
+        choices=["high", "low"],
+        default="high",
+        help="Decision 模型视频分辨率，默认 high",
+    )
+    p_analyze.add_argument("--decision-sample-fps", type=float, default=8.0)
+    p_analyze.add_argument("--decision-trigger-margin-x", type=float, default=2.5)
+    p_analyze.add_argument("--decision-trigger-margin-y", type=float, default=3.0)
+    p_analyze.add_argument("--decision-crop-margin-x", type=float, default=4.0)
+    p_analyze.add_argument("--decision-crop-margin-y", type=float, default=5.0)
+    p_analyze.add_argument("--decision-cluster-gap", type=float, default=2.5)
+    p_analyze.add_argument("--decision-pre", type=float, default=3.0)
+    p_analyze.add_argument("--decision-post", type=float, default=3.0)
+    p_analyze.add_argument(
+        "--decision-clip-height",
+        type=int,
+        default=1080,
+        help="Decision 候选片段输出高度（默认 1080）",
+    )
+    p_analyze.add_argument(
+        "--decision-confirm-threshold",
+        type=float,
+        default=0.70,
+        help="高概率直接确认阈值（默认 0.70）；未达该值时需 outcome 为进球类且 >= review 阈值",
+    )
+    p_analyze.add_argument("--decision-review-threshold", type=float, default=0.45)
+    p_analyze.add_argument("--decision-concurrency", type=int, default=4)
+    p_analyze.add_argument("--decision-clip-workers", type=int, default=4)
+    p_analyze.add_argument("--decision-max-candidates", type=int, default=1000)
+    p_analyze.add_argument("--decision-cache-dir", default=None)
+    p_analyze.add_argument("--decision-api-key-file", default=None)
+    p_analyze.add_argument("--decision-timeout", type=float, default=180.0)
+    p_analyze.add_argument("--decision-max-attempts", type=int, default=3)
     p_analyze.add_argument("--no-download", action="store_true")
     p_analyze.add_argument(
         "--log-level",
@@ -259,6 +331,51 @@ def _start_background_analyze(args: argparse.Namespace) -> int:
 
 def _run_analyze(args: argparse.Namespace) -> int:
     rim_box = parse_rim_box(args.rim_box) if args.rim_box is not None else None
+    decision_config: Optional[DecisionConfig] = None
+    if getattr(args, "decision_model", None):
+        if args.decision_review_threshold > args.decision_confirm_threshold:
+            raise HMError(
+                ErrorCode.INVALID_ARGUMENT,
+                "decision review threshold must not exceed confirm threshold",
+            )
+        if args.decision_max_candidates < 1:
+            raise HMError(
+                ErrorCode.INVALID_ARGUMENT,
+                "decision max candidates must be >= 1",
+            )
+        if args.decision_sample_fps <= 0:
+            raise HMError(
+                ErrorCode.INVALID_ARGUMENT,
+                "decision sample fps must be > 0",
+            )
+        if args.decision_clip_height <= 0:
+            raise HMError(
+                ErrorCode.INVALID_ARGUMENT,
+                "decision clip height must be > 0",
+            )
+        resolve_api_key(None, args.decision_api_key_file)
+        decision_config = DecisionConfig(
+            model=args.decision_model,
+            resolution=args.decision_resolution,
+            sample_fps=args.decision_sample_fps,
+            trigger_margin_x=args.decision_trigger_margin_x,
+            trigger_margin_y=args.decision_trigger_margin_y,
+            crop_margin_x=args.decision_crop_margin_x,
+            crop_margin_y=args.decision_crop_margin_y,
+            cluster_gap=args.decision_cluster_gap,
+            pre_seconds=args.decision_pre,
+            post_seconds=args.decision_post,
+            clip_height=args.decision_clip_height,
+            confirm_threshold=args.decision_confirm_threshold,
+            review_threshold=args.decision_review_threshold,
+            concurrency=args.decision_concurrency,
+            clip_workers=args.decision_clip_workers,
+            max_candidates=args.decision_max_candidates,
+            api_timeout=args.decision_timeout,
+            max_attempts=args.decision_max_attempts,
+            cache_dir=args.decision_cache_dir,
+            api_key_file=args.decision_api_key_file,
+        )
     if getattr(args, "job", False) and not getattr(args, "job_id", None):
         return _start_background_analyze(args)
     job_id = getattr(args, "job_id", None)
@@ -323,6 +440,9 @@ def _run_analyze(args: argparse.Namespace) -> int:
             end=args.end,
             rotate180=args.rotate180,
             rim_box=args.rim_box or "auto",
+            net_motion_verification=args.net_motion_verification,
+            ball_tracker=args.ball_tracker,
+            decision_model=args.decision_model or "off",
             log=str(logger.log_path),
         )
 
@@ -333,6 +453,11 @@ def _run_analyze(args: argparse.Namespace) -> int:
             sensitivity=args.sensitivity,
             rotate180=args.rotate180,
             debug_mode=args.debug,
+            enable_locked_rim_roi=args.locked_rim_roi,
+            ball_tracker=args.ball_tracker,
+            net_motion_verification=args.net_motion_verification,
+            net_motion_threshold=args.net_motion_threshold,
+            net_motion_confirm_threshold=args.net_motion_confirm_threshold,
             initial_calibrated_box=rim_box,
             periodic_recalibration_interval=(
                 None if rim_box is not None else 60.0
@@ -368,32 +493,55 @@ def _run_analyze(args: argparse.Namespace) -> int:
                 if fraction - last_progress["value"] >= 0.02 or fraction >= 1.0:
                     last_progress["value"] = fraction
                     percent = int(round(max(0.0, min(1.0, fraction)) * 100))
-                    stage = "finalizing" if fraction >= 0.97 else "analyzing"
+                    if decision_config is not None:
+                        stage = "decision"
+                        activity = f"decision pipeline {percent}%"
+                    else:
+                        stage = "finalizing" if fraction >= 0.97 else "analyzing"
+                        activity = f"{stage} video {percent}%"
                     try:
                         jobs.update_job(
                             job_id,
                             progress=float(fraction),
                             stage=stage,
-                            activity=f"{stage} video {percent}%",
+                            activity=activity,
                         )
                     except Exception:  # noqa: BLE001
                         pass
 
-        result = analyze_video(
-            video_path=video_path,
-            config=config,
-            inference=inference,
-            out_dir=out_dir,
-            logger=logger,
-            model_name=entry.name,
-            model_sha256=entry.sha256,
-            provider=inference.provider,
-            emit_clips=not args.no_clip,
-            emit_thumbs=args.thumbs,
-            clip_config=clip_config,
-            progress_cb=progress_cb,
-            warnings=warnings,
-        )
+        if decision_config is not None:
+            result = analyze_video_with_decision(
+                video_path=video_path,
+                config=config,
+                inference=inference,
+                out_dir=out_dir,
+                logger=logger,
+                model_name=entry.name,
+                model_sha256=entry.sha256,
+                provider=inference.provider,
+                emit_clips=not args.no_clip,
+                emit_thumbs=args.thumbs,
+                clip_config=clip_config,
+                progress_cb=progress_cb,
+                warnings=warnings,
+                decision_config=decision_config,
+            )
+        else:
+            result = analyze_video(
+                video_path=video_path,
+                config=config,
+                inference=inference,
+                out_dir=out_dir,
+                logger=logger,
+                model_name=entry.name,
+                model_sha256=entry.sha256,
+                provider=inference.provider,
+                emit_clips=not args.no_clip,
+                emit_thumbs=args.thumbs,
+                clip_config=clip_config,
+                progress_cb=progress_cb,
+                warnings=warnings,
+            )
         result_path = out_dir / "result.json"
         tmp_result = out_dir / f"result.{os.getpid()}.tmp"
         try:

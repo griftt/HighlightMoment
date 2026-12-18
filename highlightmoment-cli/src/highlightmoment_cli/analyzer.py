@@ -22,6 +22,12 @@ from .domain import (
 )
 from .errors import ErrorCode, HMError, WarningCode
 from .logic.analysis_logic import AnalysisLogicService
+from .logic.rim_roi import (
+    compute_locked_rim_roi,
+    crop_roi,
+    map_objects_from_roi,
+    should_apply_locked_rim_roi,
+)
 from .logic.net_motion import (
     BallSighting,
     NetMotionGate,
@@ -38,7 +44,6 @@ from .video.thumbs import save_thumbnail
 
 DENSE_INTERVAL = 1.0 / 32.0
 SAMPLE_RETENTION_SECONDS = 3.0
-INITIAL_PRESET_DENSE_SECONDS = 1.5
 MAX_CONSECUTIVE_INFERENCE_FAILURES = 5
 
 
@@ -267,6 +272,30 @@ def analyze_video(
     )
 
     label_filter = set(config.target_labels)
+    oriented_aspect = max(0.1, meta.width / max(1, meta.height))
+    active_roi: Optional[BoundingBox] = None
+    last_roi_logged: Optional[BoundingBox] = None
+
+    def refresh_locked_rim_roi() -> None:
+        nonlocal active_roi, last_roi_logged
+        rim_box = logic.locked_rim_box
+        if rim_box is not None and should_apply_locked_rim_roi(
+            rim_box, oriented_aspect, config.enable_locked_rim_roi
+        ):
+            active_roi = compute_locked_rim_roi(rim_box, oriented_aspect)
+            if active_roi != last_roi_logged:
+                last_roi_logged = active_roi
+                _log_info(
+                    logger,
+                    "locked rim roi enabled",
+                    x=round(active_roi.x, 4),
+                    y=round(active_roi.y, 4),
+                    width=round(active_roi.width, 4),
+                    height=round(active_roi.height, 4),
+                )
+        else:
+            active_roi = None
+
     if logic.is_calibrated and logic.locked_rim_box is not None:
         label_filter = set(config.object_labels)
         _log_info(
@@ -275,10 +304,7 @@ def analyze_video(
             x=round(logic.locked_rim_box.x, 4),
             y=round(logic.locked_rim_box.y, 4),
         )
-
-    initial_dense_until = -1.0
-    if config.initial_calibrated_box is not None and logic.is_calibrated:
-        initial_dense_until = start_time + INITIAL_PRESET_DENSE_SECONDS
+        refresh_locked_rim_roi()
 
     sparse_interval = max(0.0, max(1, config.frame_skip) / 30.0 - 0.004)
     last_infer_timestamp = -100.0
@@ -514,6 +540,7 @@ def analyze_video(
                 x=round(event.box.x, 4),
                 y=round(event.box.y, 4),
             )
+            refresh_locked_rim_roi()
             return
         if isinstance(event, DetectedEvent):
             if config.net_motion_verification:
@@ -542,7 +569,6 @@ def analyze_video(
                 if (
                     not logic.is_calibrated
                     or logic.should_use_dense_sampling
-                    or timestamp <= initial_dense_until
                 )
                 else sparse_interval
             )
@@ -573,8 +599,19 @@ def analyze_video(
             if due_for_periodic_check:
                 frame_label_filter = config.target_labels | config.object_labels
 
+            frame_roi = None if due_for_periodic_check else active_roi
+            inference_frame = frame
+            roi_rect: Optional[tuple[int, int, int, int]] = None
+            if frame_roi is not None:
+                inference_frame, roi_rect = crop_roi(frame, frame_roi)
             try:
-                objects = inference.detect(frame, label_filter=frame_label_filter)
+                objects = inference.detect(
+                    inference_frame, label_filter=frame_label_filter
+                )
+                if roi_rect is not None:
+                    objects = map_objects_from_roi(
+                        objects, roi_rect, frame.shape[1], frame.shape[0]
+                    )
             except Exception as exc:  # noqa: BLE001
                 consecutive_inference_failures += 1
                 warnings.append(

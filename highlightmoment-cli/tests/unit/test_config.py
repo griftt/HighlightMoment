@@ -22,6 +22,7 @@ def test_default_values():
     assert cfg.periodic_recalibration_interval == pytest.approx(60.0)
     assert cfg.rotate180 is False
     assert cfg.emit_ambiguous_goals is False
+    assert cfg.enable_locked_rim_roi is False
     assert cfg.net_motion_verification is False
     assert cfg.net_motion_threshold == pytest.approx(0.012)
     assert cfg.net_motion_confirm_threshold == pytest.approx(0.02)
