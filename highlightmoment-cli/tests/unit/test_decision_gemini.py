@@ -179,8 +179,8 @@ def test_client_sends_expected_payload():
     assert json.loads(json.dumps(captured["payload"]))["questions"] == gemini.QUESTIONS
 
 
-def test_questions_use_v3_goal_criteria():
-    assert gemini.PROMPT_VERSION == "2026-12-18-v3"
+def test_questions_use_v4_silent_goal_criteria():
+    assert gemini.PROMPT_VERSION == "2026-12-19-v4"
     criteria = set(gemini.QUESTIONS["outcome"]["criteria"])
     assert criteria == {
         "made_swish_or_clean",
@@ -192,4 +192,5 @@ def test_questions_use_v3_goal_criteria():
     instructions = gemini.QUESTIONS["is_goal"]["instructions"]
     assert "打板" in instructions
     assert "球网" in instructions
-    assert "声音" in instructions
+    assert "无声" in instructions
+    assert "声音" not in instructions

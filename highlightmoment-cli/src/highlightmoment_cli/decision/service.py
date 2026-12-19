@@ -14,7 +14,13 @@ from ..output.schema import build_result
 from ..video.reader import probe_video
 from ..video.thumbs import save_thumbnail
 from .cache import DecisionCache, cache_key, file_sha256
-from .clips import ClipResult, cut_candidate_clips
+from .clips import (
+    ClipResult,
+    clip_path_for,
+    cut_clip,
+    cut_review_clips,
+    should_use_rim_roi,
+)
 from .config import DecisionConfig, classify
 from .gemini import (
     PROMPT_VERSION,
@@ -140,7 +146,7 @@ def _evaluate_candidate(
 ) -> CandidateDecision:
     decision = CandidateDecision(candidate=candidate, clip_result=clip_result)
     review_path = clip_result.decision_path or clip_result.path
-    if clip_result.error or clip_result.path is None or review_path is None:
+    if clip_result.error or review_path is None:
         decision.status = "error"
         decision.error = clip_result.error or "clip missing"
         return decision
@@ -330,19 +336,26 @@ def analyze_video_with_decision(
     # Phase 1: lightweight rim-ROI candidate scan.
     _log(logger, "info", "candidate scan started", stage="scanning")
     scan_stats: dict = {}
-    last_scan_report = {"percent": -1}
+    last_scan_report = {"percent": -1, "at": -1e9}
 
     def scan_progress(fraction: float) -> None:
         _update_progress(progress_cb, 0.35 * fraction)
         percent = int(round(fraction * 100))
-        if percent >= last_scan_report["percent"] + 5 or percent >= 100:
-            last_scan_report["percent"] = percent
+        now = time.monotonic()
+        if (
+            percent >= last_scan_report["percent"] + 1
+            or percent >= 100
+            or now - last_scan_report["at"] >= 2.0
+        ):
+            reported = max(last_scan_report["percent"], percent)
+            last_scan_report["percent"] = reported
+            last_scan_report["at"] = now
             _log(
                 logger,
                 "info",
-                f"scanning candidates {percent}%",
+                f"scanning candidates {reported}%",
                 stage="scanning",
-                percent=percent,
+                percent=reported,
             )
 
     candidates = scan_candidates(
@@ -401,7 +414,21 @@ def analyze_video_with_decision(
             count=len(candidates),
             workers=decision_config.clip_workers,
         )
-        clip_results = cut_candidate_clips(
+        def cut_progress(done: int, total: int) -> None:
+            fraction = done / max(1, total)
+            _update_progress(progress_cb, 0.35 + 0.15 * fraction)
+            percent = int(round(fraction * 100))
+            _log(
+                logger,
+                "info",
+                f"cutting candidates {percent}%",
+                stage="cutting",
+                done=done,
+                total=total,
+                percent=percent,
+            )
+
+        clip_results = cut_review_clips(
             video_path,
             candidates,
             clips_dir,
@@ -410,8 +437,12 @@ def analyze_video_with_decision(
             post=decision_config.post_seconds,
             rotate180=config.rotate180,
             height=decision_config.clip_height,
+            rim_box=rim_box,
+            frame_width=meta.width,
+            frame_height=meta.height,
             workers=decision_config.clip_workers,
             logger=logger,
+            progress_cb=cut_progress,
         )
         cut_failures = sum(1 for item in clip_results.values() if item.error)
         _log(
@@ -519,12 +550,106 @@ def analyze_video_with_decision(
 
     # Phase 4: export confirmed events only (review candidates are diagnostic).
     selected = [item for item in decisions if item.status == "confirmed"]
+    final_clips: dict[int, Path] = {}
+    final_clip_errors: dict[int, str] = {}
+    if selected and emit_clips:
+        _log(
+            logger,
+            "info",
+            "cutting confirmed clips",
+            stage="exporting",
+            count=len(selected),
+            workers=decision_config.clip_workers,
+        )
+
+        def cut_confirmed(item: CandidateDecision) -> tuple[int, Optional[Path], Optional[str]]:
+            candidate = item.candidate
+            existing = item.clip_result.path
+            if existing is not None and Path(existing).exists():
+                return candidate.index, Path(existing), None
+            output = clip_path_for(
+                clips_dir,
+                candidate.index,
+                candidate.timestamp,
+                decision_config.pre_seconds,
+                decision_config.post_seconds,
+                config.rotate180,
+                height=decision_config.clip_height,
+            )
+            try:
+                path = cut_clip(
+                    video_path,
+                    candidate.timestamp,
+                    output,
+                    duration=duration,
+                    pre=decision_config.pre_seconds,
+                    post=decision_config.post_seconds,
+                    rotate180=config.rotate180,
+                    height=decision_config.clip_height,
+                )
+                return candidate.index, path, None
+            except HMError as exc:
+                return candidate.index, None, exc.message
+            except Exception as exc:  # noqa: BLE001
+                return candidate.index, None, f"{type(exc).__name__}: {exc}"
+
+        total_confirmed = len(selected)
+        with ThreadPoolExecutor(
+            max_workers=max(1, int(decision_config.clip_workers))
+        ) as pool:
+            futures = {
+                pool.submit(cut_confirmed, item): item for item in selected
+            }
+            confirmed_done = 0
+            for future in as_completed(futures):
+                try:
+                    candidate_index, path, error = future.result()
+                except Exception as exc:  # noqa: BLE001
+                    candidate_index = futures[future].candidate.index
+                    path = None
+                    error = f"{type(exc).__name__}: {exc}"
+                confirmed_done += 1
+                if path is not None:
+                    final_clips[candidate_index] = path
+                elif error is not None:
+                    final_clip_errors[candidate_index] = error
+                fraction = confirmed_done / max(1, total_confirmed)
+                _update_progress(progress_cb, 0.95 + 0.03 * fraction)
+                _log(
+                    logger,
+                    "info",
+                    f"exporting confirmed clips {confirmed_done}/{total_confirmed}",
+                    stage="exporting",
+                    done=confirmed_done,
+                    total=total_confirmed,
+                    percent=int(round(fraction * 100)),
+                )
+        _log(
+            logger,
+            "info",
+            "confirmed clips ready",
+            stage="exporting",
+            count=len(final_clips),
+            failed=len(final_clip_errors),
+        )
     events_out: list[dict] = []
     thumb_jobs: list[tuple[dict, Path]] = []
     for offset, item in enumerate(selected):
         index = config.starting_event_index + offset + 1
         candidate = item.candidate
         clip_result = item.clip_result
+        clip_path = final_clips.get(candidate.index) if emit_clips else None
+        if emit_clips and candidate.index in final_clip_errors:
+            warnings.append(
+                {
+                    "code": WarningCode.CLIP_FAILED.value,
+                    "message": (
+                        f"clip failed for #{index}: "
+                        f"{final_clip_errors[candidate.index]}"
+                    ),
+                    "index": index,
+                }
+            )
         clip_start = (
             clip_result.start
             if clip_result.start is not None
@@ -535,6 +660,8 @@ def analyze_video_with_decision(
             if clip_result.end is not None
             else min(duration, candidate.timestamp + decision_config.post_seconds)
         )
+        if clip_path is not None:
+            item.clip_result = replace(item.clip_result, path=clip_path)
         event_dict = {
             "index": index,
             "timestamp": candidate.timestamp,
@@ -542,11 +669,7 @@ def analyze_video_with_decision(
             "end": clip_end,
             "confidence": item.probability,
             "status": "confirmed",
-            "clip": (
-                str(clip_result.path)
-                if emit_clips and clip_result.path is not None
-                else None
-            ),
+            "clip": str(clip_path) if clip_path is not None else None,
             "thumb": None,
             "evidence": {
                 "probability": item.probability,
@@ -572,8 +695,19 @@ def analyze_video_with_decision(
             probability=item.probability,
             outcome=item.outcome,
         )
+        if clip_path is not None:
+            _log(
+                logger,
+                "info",
+                "clip exported",
+                stage="exporting",
+                index=index,
+                path=str(clip_path),
+            )
 
     if thumb_jobs:
+        total_thumbs = len(thumb_jobs)
+
         def make_thumb(event_dict: dict, output: Path) -> None:
             try:
                 save_thumbnail(
@@ -592,8 +726,39 @@ def analyze_video_with_decision(
                     }
                 )
 
-        with ThreadPoolExecutor(max_workers=min(4, len(thumb_jobs))) as pool:
-            list(pool.map(lambda job: make_thumb(*job), thumb_jobs))
+        with ThreadPoolExecutor(max_workers=min(4, total_thumbs)) as pool:
+            futures = {
+                pool.submit(make_thumb, event_dict, output): event_dict
+                for event_dict, output in thumb_jobs
+            }
+            thumbs_done = 0
+            for future in as_completed(futures):
+                event_dict = futures[future]
+                try:
+                    future.result()
+                except Exception:  # noqa: BLE001
+                    pass
+                thumbs_done += 1
+                if event_dict.get("thumb"):
+                    _log(
+                        logger,
+                        "info",
+                        "thumbnail exported",
+                        stage="exporting",
+                        index=event_dict["index"],
+                        path=event_dict["thumb"],
+                    )
+                fraction = thumbs_done / max(1, total_thumbs)
+                _update_progress(progress_cb, 0.98 + 0.015 * fraction)
+                _log(
+                    logger,
+                    "info",
+                    f"exporting thumbnails {thumbs_done}/{total_thumbs}",
+                    stage="exporting",
+                    done=thumbs_done,
+                    total=total_thumbs,
+                    percent=int(round(fraction * 100)),
+                )
 
     _update_progress(progress_cb, 1.0)
     elapsed = time.perf_counter() - start_clock
@@ -658,6 +823,11 @@ def analyze_video_with_decision(
             "height": decision_config.clip_height,
             "crf": 26,
             "audio": "aac 64k mono",
+            "reviewMode": (
+                "roi_2x"
+                if should_use_rim_roi(rim_box, meta.width, meta.height)
+                else "full_1.5x"
+            ),
         },
         "usage": usage,
         "candidates": [item.to_dict() for item in decisions],

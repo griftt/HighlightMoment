@@ -1,0 +1,734 @@
+//
+//  GoalDecisionAnalysisService.swift
+//  VideoAnalysisSDK
+//
+//  AI 决策模式分析服务（复刻 highlightmoment-cli 流程）：
+//  1. 篮筐定位：直接复用系统现有 AnalysisLogicService 校准逻辑
+//  2. 轻量候选扫描：8fps 裁篮筐周边检 basketball，2.5s 聚类去重（不做本地进球判定）
+//  3. 送审素材准备：按策略 Capabilities 用原生 AVFoundation 导出 ROI/慢放 MP4 或关键帧拼图
+//  4. 策略裁决：并发调用 GoalDecisionStrategy（SHA256 缓存 + 重试 + 致命错误熔断）
+//  5. 统一阈值分类：仅 confirmed 对外发事件与导出交付切片；review/rejected 不对外展示
+//
+
+import AVFoundation
+import CoreGraphics
+import Foundation
+import ImageIO
+
+public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
+    private let inferenceService: InferenceServiceProtocol
+    private let analysisConfig: VideoAnalysisConfig
+    private let decisionConfig: GoalDecisionConfig
+    private let strategy: any GoalDecisionStrategy
+    private let clipService: VideoClipServiceProtocol?
+    private let cache: GoalDecisionCache
+
+    private var callbacks: VideoAnalysisCallbacks?
+    private let stateLock = NSLock()
+    private var _isRunning = false
+    private var _isPaused = false
+    private var activeTask: Task<Void, Never>?
+
+    public var isRunning: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _isRunning
+    }
+
+    public var isPaused: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return _isPaused
+    }
+
+    public init(
+        inferenceService: InferenceServiceProtocol,
+        analysisConfig: VideoAnalysisConfig,
+        decisionConfig: GoalDecisionConfig = .default,
+        strategy: any GoalDecisionStrategy,
+        clipService: VideoClipServiceProtocol? = nil,
+        cache: GoalDecisionCache? = nil
+    ) {
+        self.inferenceService = inferenceService
+        self.analysisConfig = analysisConfig
+        self.decisionConfig = decisionConfig
+        self.strategy = strategy
+        self.clipService = clipService
+        self.cache = cache ?? GoalDecisionCache(directory: decisionConfig.cacheDirectory)
+    }
+
+    // MARK: - VideoAnalysisServiceProtocol
+
+    public func startAnalysis(videoURL: URL, callbacks: VideoAnalysisCallbacks) {
+        stateLock.lock()
+        if _isRunning {
+            stateLock.unlock()
+            return
+        }
+        _isRunning = true
+        _isPaused = false
+        self.callbacks = callbacks
+        stateLock.unlock()
+
+        activeTask = Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            await self.runPipeline(videoURL: videoURL)
+        }
+    }
+
+    public func stop() {
+        stateLock.lock()
+        _isRunning = false
+        _isPaused = false
+        let task = activeTask
+        activeTask = nil
+        stateLock.unlock()
+        task?.cancel()
+        clipService?.cancelAll()
+    }
+
+    public func pause() {
+        stateLock.lock()
+        if _isRunning { _isPaused = true }
+        stateLock.unlock()
+    }
+
+    public func resume() {
+        stateLock.lock()
+        if _isRunning { _isPaused = false }
+        stateLock.unlock()
+    }
+
+    // MARK: - Static Candidate Geometry & Clustering Helpers
+
+    public static func expandAndClamp(_ rim: CGRect, marginX: CGFloat, marginY: CGFloat) -> CGRect {
+        let x1 = max(0.0, rim.origin.x - marginX * rim.width)
+        let y1 = max(0.0, rim.origin.y - marginY * rim.height)
+        let x2 = min(1.0, rim.maxX + marginX * rim.width)
+        let y2 = min(1.0, rim.maxY + marginY * rim.height)
+        return CGRect(x: x1, y: y1, width: max(1e-5, x2 - x1), height: max(1e-5, y2 - y1))
+    }
+
+    /// 合并间隔 <= clusterGap 的命中，保留最靠近篮筐中心的时刻
+    public static func clusterHits(
+        _ hits: [(timestamp: TimeInterval, confidence: Double, distance: Double)],
+        clusterGap: TimeInterval
+    ) -> [GoalCandidate] {
+        guard !hits.isEmpty else { return [] }
+        let ordered = hits.sorted { $0.timestamp < $1.timestamp }
+        var result: [GoalCandidate] = []
+        var cluster: [(timestamp: TimeInterval, confidence: Double, distance: Double)] = []
+
+        func flush() {
+            guard let best = cluster.min(by: { $0.distance < $1.distance }) else { return }
+            result.append(
+                GoalCandidate(
+                    index: result.count + 1,
+                    timestamp: (best.timestamp * 1000).rounded() / 1000,
+                    confidence: (best.confidence * 10000).rounded() / 10000,
+                    distance: (best.distance * 100000).rounded() / 100000
+                )
+            )
+        }
+
+        for hit in ordered {
+            if let last = cluster.last, hit.timestamp - last.timestamp > clusterGap {
+                flush()
+                cluster.removeAll(keepingCapacity: true)
+            }
+            cluster.append(hit)
+        }
+        flush()
+        return result
+    }
+
+    // MARK: - Core Pipeline
+
+    private func resetRunningState() {
+        stateLock.lock()
+        _isRunning = false
+        _isPaused = false
+        stateLock.unlock()
+    }
+
+    private func runPipeline(videoURL: URL) async {
+        let clockStart = Date()
+        defer { resetRunningState() }
+
+        do {
+            notifyLog("🤖 启动 AI 决策模式 (策略: \(strategy.id), 阈值: \(decisionConfig.confirmThreshold))")
+            let asset = AVAsset(url: videoURL)
+            guard let track = asset.tracks(withMediaType: .video).first else {
+                throw VideoAnalysisError.readerCreationFailed("找不到视频轨道")
+            }
+
+            let videoDuration = asset.duration.seconds
+            let startTime = analysisConfig.startTime ?? 0.0
+            let endTime = analysisConfig.endTime ?? videoDuration
+            guard startTime >= 0, startTime < endTime, endTime <= videoDuration + 0.05 else {
+                throw VideoAnalysisError.invalidTimeRange
+            }
+
+            // 阶段 1 & 2：复用系统 AnalysisLogicService 完成篮筐校准，随后执行 8fps 轻量篮球候选扫描
+            let (rimBox, candidates, scannedFrames) = try scanWithSystemCalibration(
+                asset: asset,
+                track: track,
+                startTime: startTime,
+                endTime: min(endTime, videoDuration)
+            )
+            guard isRunning else { return }
+
+            let limitedCandidates = Array(candidates.prefix(decisionConfig.maxCandidates))
+            notifyLog("🎯 轻量候选扫描完成：扫描 \(scannedFrames) 帧，得到 \(limitedCandidates.count) 个候选")
+            notifyProgress(0.35)
+
+            // 阶段 3 & 4：原生 AVFoundation 准备素材 + 策略并发裁决
+            let workDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("VideoAnalysisSDK-Decision-\(UUID().uuidString.prefix(8))", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: workDir) }
+
+            let evaluated = try await evaluateCandidates(
+                asset: asset,
+                rimBox: rimBox,
+                candidates: limitedCandidates,
+                workDirectory: workDir
+            )
+            guard isRunning else { return }
+
+            // 阶段 5：仅 confirmed 对外输出（review/rejected 不对外展示）
+            let confirmedItems = evaluated.filter { $0.status == .confirmed }
+            let reviewCount = evaluated.filter { $0.status == .review }.count
+            let rejectedCount = evaluated.filter { $0.status == .rejected }.count
+            let errorCount = evaluated.filter { $0.status == .error }.count
+            notifyLog(
+                "✅ AI 裁决完成：确认进球 \(confirmedItems.count)（忽略 review=\(reviewCount), rejected=\(rejectedCount), error=\(errorCount)）"
+            )
+
+            var emittedEvents: [AnalysisEvent] = [.calibrated(box: rimBox)]
+            let startingIdx = analysisConfig.startingEventIndex
+            for (offset, item) in confirmedItems.enumerated() {
+                guard isRunning else { return }
+                let eventIndex = startingIdx + offset + 1
+                var meta: [String: Any] = [
+                    "strategy": strategy.id,
+                    "probability": item.answer?.probability ?? 0.0,
+                    "reviewMode": item.reviewMode.rawValue,
+                    "cached": item.cached,
+                ]
+                if let outcome = item.answer?.outcome {
+                    meta["outcome"] = outcome.rawValue
+                }
+                let event = AnalysisEvent.eventDetected(
+                    timestamp: item.candidate.timestamp,
+                    metadata: meta,
+                    verdict: .made,
+                    evidence: nil
+                )
+                emittedEvents.append(event)
+                notifyEvent(event)
+
+                if let clipService {
+                    await exportDeliverableClip(
+                        clipService: clipService,
+                        sourceURL: videoURL,
+                        timestamp: item.candidate.timestamp,
+                        index: eventIndex,
+                        rimBox: rimBox
+                    )
+                }
+                let frac = Double(offset + 1) / Double(max(1, confirmedItems.count))
+                notifyProgress(0.90 + 0.10 * frac)
+            }
+
+            notifyProgress(1.0)
+            let elapsed = Date().timeIntervalSince(clockStart)
+            notifyCompletion(
+                AnalysisResult(events: emittedEvents, totalFrames: scannedFrames, duration: elapsed)
+            )
+        } catch is CancellationError {
+            notifyLog("🛑 AI 决策分析已取消")
+        } catch {
+            notifyError(error)
+        }
+    }
+
+    // MARK: - Phase 1 (Reuse System Calibration) & Phase 2 (Lightweight Ball Candidate Scan)
+
+    private func scanWithSystemCalibration(
+        asset: AVAsset,
+        track: AVAssetTrack,
+        startTime: TimeInterval,
+        endTime: TimeInterval
+    ) throws -> (rimBox: CGRect, candidates: [GoalCandidate], scannedFrames: Int) {
+        let logicService = AnalysisLogicService(
+            config: analysisConfig,
+            targetLabels: analysisConfig.targetLabels,
+            objectLabels: analysisConfig.objectLabels
+        )
+        let baseOrientation = orientationFromTrack(track)
+        let orientation = analysisConfig.rotate180 ? flip180(baseOrientation) : baseOrientation
+
+        if let presetRim = logicService.lockedRimBox {
+            notifyEvent(.calibrated(box: presetRim))
+            notifyLog("🔗 已直接复用预设篮筐坐标")
+        }
+
+        let naturalSize = track.naturalSize
+        let decodeW = naturalSize.height > naturalSize.width ? 720 : 1280
+        let decodeH = naturalSize.height > naturalSize.width ? 1280 : 720
+        let outputSettings: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+            kCVPixelBufferWidthKey as String: decodeW,
+            kCVPixelBufferHeightKey as String: decodeH,
+        ]
+
+        // 阶段 1：复用系统 AnalysisLogicService 完成篮筐校准
+        let lockedRim: CGRect
+        var scannedFrames = 0
+        if let presetRim = logicService.lockedRimBox {
+            lockedRim = presetRim
+        } else {
+            inferenceService.updateLabelFilter(analysisConfig.targetLabels)
+            inferenceService.updateRegionOfInterest(nil)
+            let calReader = try AVAssetReader(asset: asset)
+            calReader.timeRange = CMTimeRange(
+                start: CMTime(seconds: startTime, preferredTimescale: 600),
+                duration: CMTime(seconds: min(60.0, endTime - startTime), preferredTimescale: 600)
+            )
+            let calOutput = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
+            calOutput.alwaysCopiesSampleData = false
+            calReader.add(calOutput)
+            guard calReader.startReading() else {
+                throw VideoAnalysisError.readerCreationFailed(calReader.error?.localizedDescription ?? "无法启动校准读取器")
+            }
+            var foundRim: CGRect?
+            var calFrames = 0
+            var calDetections = 0
+            let calInterval = 1.0 / max(1.0, decisionConfig.sampleFPS)
+            var lastCalTime: TimeInterval = -100.0
+            while isRunning && foundRim == nil {
+                while isPaused && isRunning { Thread.sleep(forTimeInterval: 0.1) }
+                guard isRunning else { break }
+                let nextBuf: CMSampleBuffer? = autoreleasepool { calOutput.copyNextSampleBuffer() }
+                guard let sampleBuffer = nextBuf else { break }
+                let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+                if pts - lastCalTime < calInterval - 0.002 { continue }
+                lastCalTime = pts
+                guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { continue }
+                calFrames += 1
+                let objects = inferenceService.performInference(pixelBuffer: pixelBuffer, orientation: orientation)
+                calDetections += objects.count
+                if let event = logicService.processFrame(objects: objects, timestamp: pts) {
+                    switch event {
+                    case .calibrating:
+                        notifyEvent(event)
+                    case .calibrated(let box):
+                        notifyEvent(event)
+                        notifyLog("📍 系统篮筐校准完成，从起点开始 8fps 轻量篮球候选扫描")
+                        foundRim = box
+                    default:
+                        break
+                    }
+                }
+            }
+            let calStatus = calReader.status.rawValue
+            let calErr = calReader.error?.localizedDescription ?? "none"
+            calReader.cancelReading()
+            guard let rim = foundRim else {
+                throw VideoAnalysisError.unknown(
+                    "系统自动篮筐校准失败 (frames=\(calFrames), detections=\(calDetections), status=\(calStatus), err=\(calErr))，请检查视频画面或手动传入篮筐位置"
+                )
+            }
+            lockedRim = rim
+        }
+
+        // 阶段 2：从 startTime 完整执行 8fps 轻量篮球候选扫描（不漏开头几秒，与 CLI 完全一致）
+        let triggerZone = Self.expandAndClamp(
+            lockedRim,
+            marginX: decisionConfig.triggerMarginX,
+            marginY: decisionConfig.triggerMarginY
+        )
+        let cropROI = Self.expandAndClamp(
+            lockedRim,
+            marginX: decisionConfig.cropMarginX,
+            marginY: decisionConfig.cropMarginY
+        )
+        inferenceService.updateLabelFilter(analysisConfig.objectLabels)
+        inferenceService.updateRegionOfInterest(cropROI)
+        defer {
+            inferenceService.updateLabelFilter(nil)
+            inferenceService.updateRegionOfInterest(nil)
+        }
+
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = CMTimeRange(
+            start: CMTime(seconds: startTime, preferredTimescale: 600),
+            duration: CMTime(seconds: endTime - startTime, preferredTimescale: 600)
+        )
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        guard reader.startReading() else {
+            throw VideoAnalysisError.readerCreationFailed(reader.error?.localizedDescription ?? "无法启动扫描读取器")
+        }
+
+        let sampleInterval = 1.0 / max(1.0, decisionConfig.sampleFPS)
+        let totalSpan = max(0.001, endTime - startTime)
+        var lastSampleTime: TimeInterval = -100.0
+        var hits: [(timestamp: TimeInterval, confidence: Double, distance: Double)] = []
+
+        while isRunning {
+            while isPaused && isRunning {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            guard isRunning else { break }
+
+            let nextBuffer: CMSampleBuffer? = autoreleasepool { output.copyNextSampleBuffer() }
+            guard let sampleBuffer = nextBuffer else { break }
+
+            let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+            if pts - lastSampleTime < sampleInterval - 0.002 {
+                continue
+            }
+            lastSampleTime = pts
+
+            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { continue }
+            scannedFrames += 1
+
+            let objects = inferenceService.performInference(pixelBuffer: pixelBuffer, orientation: orientation)
+            let lowercaseBallLabels = Set(analysisConfig.objectLabels.map { $0.lowercased() })
+            for obj in objects where lowercaseBallLabels.contains(obj.label.lowercased()) && Double(obj.confidence) >= decisionConfig.ballConfidenceThreshold {
+                let cx = obj.boundingBox.centerX
+                let cy = obj.boundingBox.centerY
+                if triggerZone.contains(CGPoint(x: cx, y: cy)) {
+                    let dx = Double(cx - lockedRim.midX)
+                    let dy = Double(cy - lockedRim.midY)
+                    let dist = (dx * dx + dy * dy).squareRoot()
+                    hits.append((timestamp: pts, confidence: Double(obj.confidence), distance: dist))
+                }
+            }
+
+            let progress = min(1.0, max(0.0, (pts - startTime) / totalSpan))
+            notifyProgress(0.35 * progress)
+        }
+
+        reader.cancelReading()
+
+        let candidates = Self.clusterHits(hits, clusterGap: decisionConfig.clusterGap)
+        return (lockedRim, candidates, scannedFrames)
+    }
+
+    // MARK: - Phase 3 & 4: Media Preparation + Strategy Evaluation with Concurrency, Cache & Retries
+
+    private struct EvaluatedCandidate: Sendable {
+        let candidate: GoalCandidate
+        let reviewMode: GoalDecisionReviewMode
+        let answer: GoalDecisionAnswer?
+        let status: GoalDecisionStatus
+        let cached: Bool
+        let error: String?
+    }
+
+    private func evaluateCandidates(
+        asset: AVAsset,
+        rimBox: CGRect,
+        candidates: [GoalCandidate],
+        workDirectory: URL
+    ) async throws -> [EvaluatedCandidate] {
+        guard !candidates.isEmpty else { return [] }
+        let maxConc = min(decisionConfig.concurrency, strategy.capabilities.maxConcurrency)
+        let preferredMedia = strategy.capabilities.preferredMedia
+        let requiresOutcome = strategy.capabilities.supportsOutcomeClassification
+        let total = candidates.count
+
+        let fatalBox = FatalErrorBox()
+        var results: [Int: EvaluatedCandidate] = [:]
+        var completed = 0
+
+        try await withThrowingTaskGroup(of: EvaluatedCandidate.self) { group in
+            var iterator = candidates.makeIterator()
+
+            func enqueueNext() {
+                guard !fatalBox.isSet, isRunning, let cand = iterator.next() else { return }
+                group.addTask { [weak self] in
+                    guard let self else {
+                        return EvaluatedCandidate(
+                            candidate: cand,
+                            reviewMode: .full1_5x,
+                            answer: nil,
+                            status: .error,
+                            cached: false,
+                            error: "service deallocated"
+                        )
+                    }
+                    return await self.evaluateOneCandidate(
+                        asset: asset,
+                        rimBox: rimBox,
+                        candidate: cand,
+                        preferredMedia: preferredMedia,
+                        requiresOutcome: requiresOutcome,
+                        workDirectory: workDirectory,
+                        fatalBox: fatalBox
+                    )
+                }
+            }
+
+            for _ in 0..<maxConc {
+                enqueueNext()
+            }
+
+            for try await item in group {
+                results[item.candidate.index] = item
+                completed += 1
+                notifyProgress(0.35 + 0.55 * (Double(completed) / Double(total)))
+                if let fatal = fatalBox.error {
+                    group.cancelAll()
+                    throw fatal
+                }
+                enqueueNext()
+            }
+        }
+
+        if let fatal = fatalBox.error {
+            throw fatal
+        }
+        return candidates.compactMap { results[$0.index] }
+    }
+
+    private func evaluateOneCandidate(
+        asset: AVAsset,
+        rimBox: CGRect,
+        candidate: GoalCandidate,
+        preferredMedia: GoalDecisionMediaKind,
+        requiresOutcome: Bool,
+        workDirectory: URL,
+        fatalBox: FatalErrorBox
+    ) async -> EvaluatedCandidate {
+        if fatalBox.isSet || !isRunning {
+            return EvaluatedCandidate(
+                candidate: candidate,
+                reviewMode: .full1_5x,
+                answer: nil,
+                status: .error,
+                cached: false,
+                error: "aborted"
+            )
+        }
+
+        let built: (media: GoalDecisionMedia, reviewMode: GoalDecisionReviewMode)
+        do {
+            built = try await GoalDecisionMediaBuilder.buildMedia(
+                asset: asset,
+                candidate: candidate,
+                rimBox: rimBox,
+                rotate180: analysisConfig.rotate180,
+                config: decisionConfig,
+                preferredMedia: preferredMedia,
+                workDirectory: workDirectory
+            )
+        } catch {
+            return EvaluatedCandidate(
+                candidate: candidate,
+                reviewMode: .full1_5x,
+                answer: nil,
+                status: .error,
+                cached: false,
+                error: "准备送审素材失败: \(error.localizedDescription)"
+            )
+        }
+
+        let cacheKey: String?
+        if let digest = try? GoalDecisionCache.digest(for: built.media) {
+            cacheKey = GoalDecisionCache.makeKey(
+                mediaDigest: digest,
+                strategyFingerprint: strategy.cacheFingerprint
+            )
+        } else {
+            cacheKey = nil
+        }
+
+        if let key = cacheKey, let cachedAnswer = cache.get(key: key) {
+            let status = decisionConfig.classify(
+                probability: cachedAnswer.probability,
+                outcome: cachedAnswer.outcome,
+                requiresMadeOutcome: requiresOutcome
+            )
+            return EvaluatedCandidate(
+                candidate: candidate,
+                reviewMode: built.reviewMode,
+                answer: cachedAnswer,
+                status: status,
+                cached: true,
+                error: nil
+            )
+        }
+
+        let request = GoalDecisionRequest(
+            candidate: candidate,
+            rimBox: rimBox,
+            reviewMode: built.reviewMode,
+            media: built.media,
+            timeout: decisionConfig.requestTimeout
+        )
+
+        var lastError: Error?
+        for attempt in 0..<decisionConfig.maxAttempts {
+            if fatalBox.isSet || !isRunning { break }
+            do {
+                let answer = try await strategy.evaluate(request)
+                if let key = cacheKey {
+                    cache.put(key: key, answer: answer)
+                }
+                let status = decisionConfig.classify(
+                    probability: answer.probability,
+                    outcome: answer.outcome,
+                    requiresMadeOutcome: requiresOutcome
+                )
+                return EvaluatedCandidate(
+                    candidate: candidate,
+                    reviewMode: built.reviewMode,
+                    answer: answer,
+                    status: status,
+                    cached: false,
+                    error: nil
+                )
+            } catch let error as GoalDecisionError {
+                if error.isFatal {
+                    fatalBox.set(error)
+                    return EvaluatedCandidate(
+                        candidate: candidate,
+                        reviewMode: built.reviewMode,
+                        answer: nil,
+                        status: .error,
+                        cached: false,
+                        error: error.localizedDescription
+                    )
+                }
+                lastError = error
+                if !error.isRetryable || attempt + 1 >= decisionConfig.maxAttempts {
+                    break
+                }
+                let backoffNs = UInt64(pow(2.0, Double(attempt)) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: backoffNs)
+            } catch {
+                lastError = error
+                if attempt + 1 >= decisionConfig.maxAttempts { break }
+                let backoffNs = UInt64(pow(2.0, Double(attempt)) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: backoffNs)
+            }
+        }
+
+        return EvaluatedCandidate(
+            candidate: candidate,
+            reviewMode: built.reviewMode,
+            answer: nil,
+            status: .error,
+            cached: false,
+            error: lastError?.localizedDescription ?? "未知决策错误"
+        )
+    }
+
+    private func exportDeliverableClip(
+        clipService: VideoClipServiceProtocol,
+        sourceURL: URL,
+        timestamp: TimeInterval,
+        index: Int,
+        rimBox: CGRect
+    ) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            clipService.exportClip(from: sourceURL, at: timestamp, index: index) { [weak self] result in
+                if case .success(let rawClip) = result {
+                    let enriched = ClipResult(
+                        url: rawClip.url,
+                        index: rawClip.index,
+                        timestamp: rawClip.timestamp,
+                        duration: rawClip.duration,
+                        fileSize: rawClip.fileSize,
+                        sourceVideoURL: sourceURL,
+                        leadTime: rawClip.leadTime,
+                        trailTime: rawClip.trailTime,
+                        rimBox: rimBox,
+                        rotate180: self?.analysisConfig.rotate180 ?? false,
+                        verdict: .made,
+                        evidence: nil
+                    )
+                    self?.notifyClipCreated(enriched)
+                } else if case .failure(let error) = result {
+                    self?.notifyLog("⚠️ 导出确认进球 #\(index) 切片失败: \(error.localizedDescription)")
+                }
+                continuation.resume()
+            }
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func orientationFromTrack(_ track: AVAssetTrack) -> CGImagePropertyOrientation {
+        let t = track.preferredTransform
+        if t.a == 0 && t.b == 1.0 && t.c == -1.0 && t.d == 0 { return .right }
+        if t.a == 0 && t.b == -1.0 && t.c == 1.0 && t.d == 0 { return .left }
+        if t.a == -1.0 && t.b == 0 && t.c == 0 && t.d == -1.0 { return .down }
+        return .up
+    }
+
+    private func flip180(_ orientation: CGImagePropertyOrientation) -> CGImagePropertyOrientation {
+        switch orientation {
+        case .up: return .down
+        case .down: return .up
+        case .left: return .right
+        case .right: return .left
+        case .upMirrored: return .downMirrored
+        case .downMirrored: return .upMirrored
+        case .leftMirrored: return .rightMirrored
+        case .rightMirrored: return .leftMirrored
+        }
+    }
+
+    private func notifyLog(_ msg: String) {
+        DispatchQueue.main.async { self.callbacks?.onLog?(msg) }
+    }
+
+    private func notifyProgress(_ value: Double) {
+        let clamped = max(0.0, min(1.0, value))
+        DispatchQueue.main.async { self.callbacks?.onProgress?(clamped) }
+    }
+
+    private func notifyEvent(_ event: AnalysisEvent) {
+        DispatchQueue.main.async { self.callbacks?.onEvent?(event) }
+    }
+
+    private func notifyClipCreated(_ clip: ClipResult) {
+        DispatchQueue.main.async { self.callbacks?.onClipCreated?(clip) }
+    }
+
+    private func notifyCompletion(_ result: AnalysisResult) {
+        DispatchQueue.main.async { self.callbacks?.onCompletion?(result) }
+    }
+
+    private func notifyError(_ error: Error) {
+        DispatchQueue.main.async { self.callbacks?.onError?(error) }
+    }
+}
+
+private final class FatalErrorBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _error: Error?
+
+    var isSet: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return _error != nil
+    }
+
+    var error: Error? {
+        lock.lock()
+        defer { lock.unlock() }
+        return _error
+    }
+
+    func set(_ error: Error) {
+        lock.lock()
+        if _error == nil { _error = error }
+        lock.unlock()
+    }
+}

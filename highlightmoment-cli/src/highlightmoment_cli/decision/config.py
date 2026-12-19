@@ -14,7 +14,7 @@ from .scanner import (
     DEFAULT_TRIGGER_MARGIN_Y,
 )
 
-DEFAULT_CONFIRM_THRESHOLD = 0.70
+DEFAULT_CONFIRM_THRESHOLD = 0.85
 DEFAULT_REVIEW_THRESHOLD = 0.45
 DEFAULT_CONCURRENCY = 4
 DEFAULT_MAX_CANDIDATES = 1000
@@ -58,15 +58,13 @@ def classify(
 ) -> str:
     """Map a Decision 2 answer to confirmed / review / rejected.
 
-    A made-goal outcome confirms at the review threshold; any outcome confirms
-    at the high-probability override threshold.
+    Only explicit made-goal outcomes confirm at or above confirm_threshold;
+    any other candidate at or above review_threshold is routed to review.
     """
     if probability is None:
         return "error"
-    if probability >= confirm_threshold:
+    if probability >= confirm_threshold and outcome in MADE_OUTCOMES:
         return "confirmed"
     if probability >= review_threshold:
-        if outcome in MADE_OUTCOMES:
-            return "confirmed"
         return "review"
     return "rejected"

@@ -17,8 +17,9 @@ from highlightmoment_cli.errors import ErrorCode, HMError
     ("prob", "outcome", "expected"),
     [
         (0.9, "made_swish_or_clean", "confirmed"),
-        (0.7, "rim_or_board_miss", "confirmed"),
-        (0.69, "made_bank_or_bounce", "confirmed"),
+        (0.85, "made_bank_or_bounce", "confirmed"),
+        (0.9, "rim_or_board_miss", "review"),
+        (0.84, "made_bank_or_bounce", "review"),
         (0.6, "rim_or_board_miss", "review"),
         (0.45, "grazed_or_passed_outside", "review"),
         (0.44, "made_swish_or_clean", "rejected"),
@@ -27,12 +28,13 @@ from highlightmoment_cli.errors import ErrorCode, HMError
     ],
 )
 def test_classify_thresholds(prob, outcome, expected):
-    assert classify(prob, outcome, 0.70, 0.45) == expected
+    assert classify(prob, outcome, 0.85, 0.45) == expected
 
 
-def test_classify_accepts_missing_outcome():
-    assert classify(0.9, None, 0.70, 0.45) == "confirmed"
-    assert classify(0.6, None, 0.70, 0.45) == "review"
+def test_classify_routes_missing_outcome_to_review():
+    assert classify(0.9, None, 0.85, 0.45) == "review"
+    assert classify(0.6, None, 0.85, 0.45) == "review"
+    assert classify(0.4, None, 0.85, 0.45) == "rejected"
 
 
 class _FakeInference:
@@ -103,7 +105,7 @@ def _setup(monkeypatch, tmp_path, candidates, answers, **config_overrides):
             )
         return results
 
-    monkeypatch.setattr(service, "cut_candidate_clips", fake_cut)
+    monkeypatch.setattr(service, "cut_review_clips", fake_cut)
     client = _FakeClient(answers)
     config = AnalysisConfig(
         initial_calibrated_box=BoundingBox(0.4, 0.2, 0.1, 0.05)
@@ -169,7 +171,7 @@ def test_analyze_video_with_decision_exports_only_confirmed(tmp_path, monkeypatc
     assert result["summary"]["errors"] == 1
     decision = result["decision"]
     assert decision["model"] == "gemini-decision-2"
-    assert decision["thresholds"] == {"confirm": 0.70, "review": 0.45}
+    assert decision["thresholds"] == {"confirm": 0.85, "review": 0.45}
     assert decision["scan"]["frames"] == 100
     assert decision["scan"]["hits"] == 7
     assert decision["scan"]["candidates"] == 4
@@ -385,3 +387,76 @@ def test_sum_usage_reads_total_input_tokens():
     assert usage["apiCalls"] == 1
     assert usage["inputTokens"] == 2163
     assert usage["totalTokens"] == 2163
+
+
+def test_analyze_video_with_decision_cuts_deliverable_clips_lazily(
+    tmp_path, monkeypatch
+):
+    candidates = [
+        Candidate(timestamp=10.0, confidence=0.9, distance=0.1),
+        Candidate(timestamp=20.0, confidence=0.8, distance=0.2),
+        Candidate(timestamp=30.0, confidence=0.7, distance=0.3),
+    ]
+    answers = {
+        "cand_001_review.mp4": _answer(0.95, "made_goal"),
+        "cand_002_review.mp4": _answer(0.10, "rim_miss_or_rebound"),
+        "cand_003_review.mp4": _answer(0.96, "made_goal"),
+    }
+    video, config, client, decision_config, _ = _setup(
+        monkeypatch, tmp_path, candidates, answers
+    )
+
+    def fake_review_cut(video_arg, cands, clips_dir_arg, **kwargs):
+        clips_dir_arg = Path(clips_dir_arg)
+        clips_dir_arg.mkdir(parents=True, exist_ok=True)
+        results = {}
+        for candidate in cands:
+            review = clips_dir_arg / f"cand_{candidate.index:03d}_review.mp4"
+            review.write_bytes(f"review-{candidate.index}".encode())
+            results[candidate.index] = ClipResult(
+                index=candidate.index,
+                timestamp=candidate.timestamp,
+                path=None,
+                start=max(0.0, candidate.timestamp - 3.0),
+                end=min(60.0, candidate.timestamp + 3.0),
+                decision_path=review,
+            )
+        return results
+
+    monkeypatch.setattr(service, "cut_review_clips", fake_review_cut)
+    cut_calls = []
+
+    def fake_final_cut(video_arg, timestamp, output, **kwargs):
+        cut_calls.append(timestamp)
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        Path(output).write_bytes(b"clip")
+        return Path(output)
+
+    monkeypatch.setattr(service, "cut_clip", fake_final_cut)
+
+    result = service.analyze_video_with_decision(
+        video_path=video,
+        config=config,
+        inference=_FakeInference(),
+        out_dir=tmp_path / "out",
+        logger=None,
+        model_name="yolo",
+        model_sha256="sha",
+        provider="cpu",
+        emit_clips=True,
+        emit_thumbs=False,
+        decision_config=decision_config,
+        api_key="unused",
+        cache=DecisionCache(tmp_path / "cache"),
+        client=client,
+    )
+    assert cut_calls == [10.0, 30.0]
+    assert [event["timestamp"] for event in result["events"]] == [10.0, 30.0]
+    assert all(Path(event["clip"]).is_file() for event in result["events"])
+    statuses = {
+        item["index"]: (item["status"], item["clip"])
+        for item in result["decision"]["candidates"]
+    }
+    assert statuses[1][0] == "confirmed" and statuses[1][1] is not None
+    assert statuses[2] == ("rejected", None)
+    assert statuses[3][0] == "confirmed" and statuses[3][1] is not None

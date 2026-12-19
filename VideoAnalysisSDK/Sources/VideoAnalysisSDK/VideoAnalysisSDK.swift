@@ -72,7 +72,55 @@ public final class VideoAnalysisSDK {
         return try createInferenceService(modelURL: modelURL, config: config)
     }
     
-    // MARK: - 视频分析服务创建
+    // MARK: - 视频分析服务创建（支持本地模式 / AI 决策模式自由切换）
+
+    /// 按指定模式创建视频分析服务（保留原有本地模式，并支持无缝切换到 AI 决策模式）
+    public static func createVideoAnalysisService(
+        model: MLModel,
+        config: VideoAnalysisConfig,
+        mode: GoalDetectionMode,
+        clipConfig: VideoClipConfig? = nil
+    ) -> VideoAnalysisServiceProtocol {
+        let inferenceService = createInferenceService(
+            model: model,
+            config: config.inferenceConfig
+        )
+        let clipService = clipConfig.map { createVideoClipService(config: $0) }
+        switch mode {
+        case .local:
+            return VideoAnalysisService(
+                inferenceService: inferenceService,
+                config: config,
+                clipService: clipService
+            )
+        case .aiDecision(let strategy, let decisionConfig):
+            return GoalDecisionAnalysisService(
+                inferenceService: inferenceService,
+                analysisConfig: config,
+                decisionConfig: decisionConfig,
+                strategy: strategy,
+                clipService: clipService
+            )
+        }
+    }
+
+    /// 从文件加载模型并按指定模式创建视频分析服务
+    public static func createVideoAnalysisService(
+        modelURL: URL,
+        config: VideoAnalysisConfig,
+        mode: GoalDetectionMode,
+        clipConfig: VideoClipConfig? = nil
+    ) throws -> VideoAnalysisServiceProtocol {
+        let model = try loadCachedModel(contentsOf: modelURL)
+        return createVideoAnalysisService(
+            model: model,
+            config: config,
+            mode: mode,
+            clipConfig: clipConfig
+        )
+    }
+
+    // MARK: - 视频分析服务创建（默认本地模式，完全向后兼容）
     
     /// 创建视频分析服务（不带剪辑功能）
     public static func createVideoAnalysisService(

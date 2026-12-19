@@ -4,6 +4,7 @@ import pytest
 
 from highlightmoment_cli.decision import clips
 from highlightmoment_cli.decision.scanner import Candidate
+from highlightmoment_cli.domain import BoundingBox
 from highlightmoment_cli.errors import ErrorCode, HMError
 
 
@@ -227,3 +228,152 @@ def test_cut_candidate_clips_creates_review_clip(tmp_path: Path, monkeypatch):
     assert results[1].decision_path.name.endswith("_review.mp4")
     assert results[1].decision_path.exists()
     assert review_calls == [(results[1].path, results[1].decision_path)]
+
+
+def test_review_clip_window_handles_center_and_edges():
+    assert clips.review_clip_window(10.0, 60.0) == pytest.approx((8.0, 4.0))
+    assert clips.review_clip_window(0.5, 60.0) == pytest.approx((1.0, 2.5))
+    assert clips.review_clip_window(59.5, 60.0) == pytest.approx((57.5, 2.5))
+
+
+def test_cut_review_clip_from_source_args(tmp_path: Path, monkeypatch):
+    captured = {}
+
+    def fake_run(args, **kwargs):
+        captured["args"] = args
+        output = Path(args[-1])
+        output.write_bytes(b"review")
+        return type("Proc", (), {"returncode": 0, "stderr": ""})()
+
+    monkeypatch.setattr(clips.subprocess, "run", fake_run)
+    video = tmp_path / "game.mp4"
+    video.write_bytes(b"x")
+    output = tmp_path / "review.mp4"
+
+    result = clips.cut_review_clip_from_source(
+        video, 10.0, output, duration=60.0, rotate180=True
+    )
+    assert result == output
+    assert output.read_bytes() == b"review"
+    args = captured["args"]
+    assert args[args.index("-ss") + 1] == "8.000"
+    assert args[args.index("-t") + 1] == "4.000"
+    assert args[args.index("-vf") + 1] == "hflip,vflip,scale=-2:1080,setpts=1.5*PTS"
+    assert "-an" in args
+    assert "-i" in args and args.index("-ss") < args.index("-i")
+
+
+def test_cut_review_clips_reports_progress(tmp_path: Path, monkeypatch):
+    video = tmp_path / "game.mp4"
+    video.write_bytes(b"x")
+
+    def fake_review(video_arg, timestamp, output, **kwargs):
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        Path(output).write_bytes(b"review")
+        return output
+
+    monkeypatch.setattr(clips, "cut_review_clip_from_source", fake_review)
+    seen = []
+    results = clips.cut_review_clips(
+        video,
+        [
+            Candidate(timestamp=10.0, confidence=0.8, distance=0.1, index=1),
+            Candidate(timestamp=20.0, confidence=0.7, distance=0.2, index=2),
+        ],
+        tmp_path / "clips",
+        duration=30.0,
+        workers=2,
+        progress_cb=lambda done, total: seen.append((done, total)),
+    )
+    assert sorted(seen) == [(1, 2), (2, 2)]
+    assert results[1].path is None
+    assert results[1].decision_path is not None
+    assert results[1].decision_path.name.endswith("_review.mp4")
+    assert results[1].decision_path.exists()
+
+
+def test_should_use_rim_roi_only_for_distant_small_rim():
+    far_rim = BoundingBox(0.45, 0.35, 0.028, 0.013)
+    near_rim = BoundingBox(0.48, 0.05, 0.088, 0.070)
+    assert clips.should_use_rim_roi(far_rim, 1920, 1080) is True
+    assert clips.should_use_rim_roi(near_rim, 1920, 1080) is False
+    assert clips.should_use_rim_roi(None, 1920, 1080) is False
+    assert clips.should_use_rim_roi(far_rim, 0, 1080) is False
+
+
+def test_compute_rim_roi_crop_clamps_and_handles_resolutions():
+    far_rim = BoundingBox(0.4497, 0.3506, 0.0276, 0.0125)
+    x0, y0, w, h = clips.compute_rim_roi_crop(far_rim, 1920, 1080)
+    assert w == h == 486
+    assert 0 <= x0 <= 1920 - w
+    assert 0 <= y0 <= 1080 - h
+
+    # Low-resolution video must never produce crop > short side
+    x0_lo, y0_lo, w_lo, h_lo = clips.compute_rim_roi_crop(far_rim, 640, 360)
+    assert w_lo == h_lo <= 360
+    assert w_lo % 2 == 0
+    assert 0 <= x0_lo <= 640 - w_lo
+    assert 0 <= y0_lo <= 360 - h_lo
+
+
+def test_cut_review_clip_from_source_uses_roi_2x_for_distant_rim(
+    tmp_path: Path, monkeypatch
+):
+    captured = {}
+
+    def fake_run(args, **kwargs):
+        captured["args"] = args
+        Path(args[-1]).write_bytes(b"review-roi")
+        return type("Proc", (), {"returncode": 0, "stderr": ""})()
+
+    monkeypatch.setattr(clips.subprocess, "run", fake_run)
+    video = tmp_path / "game.mp4"
+    video.write_bytes(b"x")
+    output = tmp_path / "review_roi.mp4"
+    far_rim = BoundingBox(0.4497, 0.3506, 0.0276, 0.0125)
+
+    clips.cut_review_clip_from_source(
+        video,
+        10.0,
+        output,
+        duration=60.0,
+        rim_box=far_rim,
+        frame_width=1920,
+        frame_height=1080,
+    )
+    args = captured["args"]
+    assert args[args.index("-ss") + 1] == "8.500"
+    assert args[args.index("-t") + 1] == "3.500"
+    vf = args[args.index("-vf") + 1]
+    assert vf.startswith("crop=486:486:")
+    assert "scale=720:720:flags=lanczos" in vf
+    assert vf.endswith("setpts=2*PTS")
+    assert args[args.index("-crf") + 1] == "24"
+    assert "-an" in args
+
+
+def test_cut_review_clips_tags_roi_filename_for_distant_rim(
+    tmp_path: Path, monkeypatch
+):
+    video = tmp_path / "game.mp4"
+    video.write_bytes(b"x")
+
+    def fake_review(video_arg, timestamp, output, **kwargs):
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        Path(output).write_bytes(b"review")
+        return output
+
+    monkeypatch.setattr(clips, "cut_review_clip_from_source", fake_review)
+    far_rim = BoundingBox(0.45, 0.35, 0.028, 0.013)
+    results = clips.cut_review_clips(
+        video,
+        [Candidate(timestamp=10.0, confidence=0.8, distance=0.1, index=1)],
+        tmp_path / "clips",
+        duration=30.0,
+        rim_box=far_rim,
+        frame_width=1920,
+        frame_height=1080,
+        workers=1,
+    )
+    assert results[1].decision_path is not None
+    assert results[1].decision_path.name.endswith("_review_roi.mp4")
