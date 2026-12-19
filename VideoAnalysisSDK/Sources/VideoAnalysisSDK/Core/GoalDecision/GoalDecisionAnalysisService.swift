@@ -109,10 +109,11 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
         return CGRect(x: x1, y: y1, width: max(1e-5, x2 - x1), height: max(1e-5, y2 - y1))
     }
 
-    /// 合并间隔 <= clusterGap 的命中，保留最靠近篮筐中心的时刻
+    /// 合并间隔 <= clusterGap 且总跨度 <= maxClusterSpan 的命中，保留最靠近篮筐中心的时刻
     public static func clusterHits(
         _ hits: [(timestamp: TimeInterval, confidence: Double, distance: Double)],
-        clusterGap: TimeInterval
+        clusterGap: TimeInterval,
+        maxClusterSpan: TimeInterval = 3.5
     ) -> [GoalCandidate] {
         guard !hits.isEmpty else { return [] }
         let ordered = hits.sorted { $0.timestamp < $1.timestamp }
@@ -132,7 +133,9 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
         }
 
         for hit in ordered {
-            if let last = cluster.last, hit.timestamp - last.timestamp > clusterGap {
+            if let last = cluster.last, let first = cluster.first,
+               hit.timestamp - last.timestamp > clusterGap
+                || (maxClusterSpan > 0 && hit.timestamp - first.timestamp > maxClusterSpan) {
                 flush()
                 cluster.removeAll(keepingCapacity: true)
             }
@@ -414,7 +417,11 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
 
         reader.cancelReading()
 
-        let candidates = Self.clusterHits(hits, clusterGap: decisionConfig.clusterGap)
+        let candidates = Self.clusterHits(
+            hits,
+            clusterGap: decisionConfig.clusterGap,
+            maxClusterSpan: decisionConfig.maxClusterSpan
+        )
         return (lockedRim, candidates, scannedFrames)
     }
 

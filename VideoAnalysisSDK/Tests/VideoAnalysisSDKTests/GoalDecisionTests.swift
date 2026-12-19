@@ -63,6 +63,18 @@ final class GoalDecisionTests: XCTestCase {
         XCTAssertEqual(cands[0].timestamp, 10.5, accuracy: 1e-3)
         XCTAssertEqual(cands[1].index, 2)
         XCTAssertEqual(cands[1].timestamp, 15.0, accuracy: 1e-3)
+
+        // Adjacent hits within clusterGap=2.5s but total span > maxClusterSpan=3.5s must split
+        let chain: [(TimeInterval, Double, Double)] = [
+            (1.0, 0.8, 0.05),
+            (2.8, 0.8, 0.02),
+            (4.6, 0.8, 0.01),
+            (6.4, 0.8, 0.03),
+        ]
+        let split = GoalDecisionAnalysisService.clusterHits(chain, clusterGap: 2.5, maxClusterSpan: 3.5)
+        XCTAssertEqual(split.count, 2)
+        XCTAssertEqual(split[0].timestamp, 2.8, accuracy: 1e-3)
+        XCTAssertEqual(split[1].timestamp, 4.6, accuracy: 1e-3)
     }
 
     func testCachePersistsAndIsolatesByFingerprint() throws {
@@ -485,5 +497,77 @@ final class GoalDecisionTests: XCTestCase {
                 XCTAssertEqual(clips, goals.count)
             }
         }
+    }
+
+    func testTC05_MineFullVideoE2E() throws {
+        guard ProcessInfo.processInfo.environment["RUN_MINE_FULL_E2E"] == "1" else {
+            throw XCTSkip("Set RUN_MINE_FULL_E2E=1 to run full-length TC05 (mine) E2E test")
+        }
+        let keyPath = ProcessInfo.processInfo.environment["GEMINI_KEY_FILE"]
+            ?? (NSHomeDirectory() + "/gemini_key.txt")
+        let apiKey = try String(contentsOfFile: keyPath, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let pkgURL = URL(fileURLWithPath: "/Users/grifftwu/IdeaProjects/HighlightMoment/models/yolo26s_3cls_mix_20261213.mlpackage")
+        let modelURL = try MLModel.compileModel(at: pkgURL)
+        defer { try? FileManager.default.removeItem(at: modelURL) }
+
+        let videoURL = URL(fileURLWithPath: "/Users/grifftwu/Desktop/篮球/1213/TC05_near_top_4k100_mine.MP4")
+        let outDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VideoAnalysisSDK-E2E-mine-full-\(UUID().uuidString.prefix(6))", isDirectory: true)
+        let cacheDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("VideoAnalysisSDK-E2E-Cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outDir) }
+
+        var analysisConfig = VideoAnalysisConfig()
+        analysisConfig.startTime = 0.0
+        analysisConfig.endTime = 439.6
+
+        let service = try VideoAnalysisSDK.createVideoAnalysisService(
+            modelURL: modelURL,
+            config: analysisConfig,
+            mode: .aiDecision(
+                strategy: GeminiDecision2Strategy(apiKey: apiKey),
+                config: GoalDecisionConfig(confirmThreshold: 0.85, concurrency: 4, cacheDirectory: cacheDir)
+            ),
+            clipConfig: VideoClipConfig(leadTime: 3.0, trailTime: 3.0, outputDirectory: outDir)
+        )
+
+        let exp = expectation(description: "TC05 mine full")
+        var goals: [(ts: TimeInterval, p: Double, outcome: String)] = []
+        var clips = 0
+        var runError: Error?
+
+        service.startAnalysis(
+            videoURL: videoURL,
+            callbacks: VideoAnalysisCallbacks(
+                onLog: { msg in
+                    if msg.contains("🎯") || msg.contains("✅") || msg.contains("启动") || msg.contains("📍") {
+                        print("[mine_full] \(msg)")
+                    }
+                },
+                onEvent: { ev in
+                    if case .eventDetected(let ts, let meta, let verdict, _) = ev {
+                        XCTAssertEqual(verdict, .made)
+                        let p = (meta?["probability"] as? Double) ?? 0
+                        let o = (meta?["outcome"] as? String) ?? "nil"
+                        goals.append((ts, p, o))
+                        print(String(format: "[mine_full] GOAL t=%.2fs p=%.4f outcome=%@", ts, p, o))
+                    }
+                },
+                onClipCreated: { _ in clips += 1 },
+                onCompletion: { res in
+                    print(String(format: "[mine_full] DONE frames=%d elapsed=%.1fs goals=%d clips=%d", res.totalFrames, res.duration, goals.count, clips))
+                    exp.fulfill()
+                },
+                onError: { err in
+                    runError = err
+                    exp.fulfill()
+                }
+            )
+        )
+        wait(for: [exp], timeout: 600.0)
+        XCTAssertNil(runError, "mine_full error: \(String(describing: runError))")
+        XCTAssertEqual(clips, goals.count)
     }
 }
