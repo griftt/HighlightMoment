@@ -27,6 +27,7 @@ export GEMINI_API_KEY="..."   # 或使用 --decision-api-key-file /path/to/key.t
 - 缺少 API Key 会报 `INVALID_ARGUMENT`；致命 API 错误（如 Key 无效、额度/账单不足）会以 `MODEL_INFERENCE_FAILED` 退出，不会静默返回 0 进球。
 - `--lead` / `--trail` 在 AI 检测模式下不生效，改用 `--decision-pre` / `--decision-post`（默认各 3 秒）；切片放在 `<out>/decision_clips/`。
 - `--decision-max-candidates` 默认 1000；超长视频候选超过上限时只保留前 N 个，并在 `decision.scan.truncated` 标记。
+- **快节奏集锦 / 室外夜场 / 短视频**（进球密集、球速快或运动模糊）：建议显式加上 `--decision-sample-fps 15 --decision-cluster-gap 1.5`，避免 8fps 漏采或间隔过宽合并连续进球；常规长比赛保持默认 `8fps` / `2.5s` 以控制耗时与 API 成本。
 - `--no-clip` 仍会为 AI 检测切出候选片段，但事件 `clip` 字段为 `null`。
 
 ## 进度页 / 确认页

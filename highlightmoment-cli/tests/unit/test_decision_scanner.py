@@ -53,6 +53,18 @@ def test_cluster_hits_empty():
     assert cluster_hits([]) == []
 
 
+def test_cluster_hits_splits_chained_hits_by_max_span():
+    hits = [
+        (10.0, 0.8, 0.12),
+        (11.8, 0.7, 0.25),
+        (13.8, 0.9, 0.08),
+        (15.6, 0.6, 0.20),
+    ]
+    # Adjacent gaps are all <= 2.0s, but total span exceeds 3.5s.
+    candidates = cluster_hits(hits, cluster_gap=2.5, max_cluster_span=3.5)
+    assert [c.timestamp for c in candidates] == [10.0, 13.8]
+
+
 class _FakeReader:
     def __init__(self, frames, duration=20.0):
         self._frames = frames

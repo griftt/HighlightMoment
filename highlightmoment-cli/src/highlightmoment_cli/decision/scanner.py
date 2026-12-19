@@ -16,6 +16,7 @@ DEFAULT_TRIGGER_MARGIN_Y = 3.0
 DEFAULT_CROP_MARGIN_X = 4.0
 DEFAULT_CROP_MARGIN_Y = 5.0
 DEFAULT_CLUSTER_GAP = 2.5
+DEFAULT_MAX_CLUSTER_SPAN = 3.5
 BALL_CONFIDENCE_THRESHOLD = 0.15
 
 
@@ -59,8 +60,13 @@ def crop_frame(
 def cluster_hits(
     hits: list[tuple[float, float, float]],
     cluster_gap: float = DEFAULT_CLUSTER_GAP,
+    max_cluster_span: float = DEFAULT_MAX_CLUSTER_SPAN,
 ) -> list[Candidate]:
-    """Merge hits within cluster_gap; keep the hit closest to the rim center."""
+    """Merge hits within cluster_gap and max_cluster_span; keep nearest to rim.
+
+    The max_cluster_span cap prevents long chains of adjacent hits (e.g. rapid
+    shots or highlights) from collapsing multiple goals into one candidate.
+    """
     if not hits:
         return []
     ordered = sorted(hits, key=lambda item: item[0])
@@ -80,7 +86,10 @@ def cluster_hits(
         )
 
     for hit in ordered:
-        if cluster and hit[0] - cluster[-1][0] > cluster_gap:
+        if cluster and (
+            hit[0] - cluster[-1][0] > cluster_gap
+            or (max_cluster_span > 0 and hit[0] - cluster[0][0] > max_cluster_span)
+        ):
             flush()
             cluster = []
         cluster.append(hit)

@@ -143,8 +143,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument(
         "--decision-confirm-threshold",
         type=float,
-        default=0.70,
-        help="高概率直接确认阈值（默认 0.70）；未达该值时需 outcome 为进球类且 >= review 阈值",
+        default=0.85,
+        help="进球确认阈值（默认 0.85，需同时满足 outcome 为进球类）；未达该值或非进球类但 >= review 阈值时归为 review",
     )
     p_analyze.add_argument("--decision-review-threshold", type=float, default=0.45)
     p_analyze.add_argument("--decision-concurrency", type=int, default=4)

@@ -47,7 +47,7 @@ description: 本地篮球进球检测与精彩片段剪辑命令行工具（macO
    - 如果用户没有明确选择模式，推荐 AI 检测并询问是否启用；不要默认上传候选片段。用户选择后，后续步骤都按该模式执行。
    - **检测前先预估时间**：运行 `hm.py estimate <video> ... --json`（参数与即将执行的 `analyze` 保持一致：AI 检测模式加 `--decision-model`，有 `--start` / `--end` / `--frame-skip` 也一并传入），把返回的 `estimate.text`（如“约 30–44 分钟”）和候选数范围告诉用户，然后再执行 `analyze`。
    - 向用户报告即将执行的命令、输出目录、预计检测时间，以及是否使用 `--rim-box` / `--rotate180`。
-   - 如果用户选择 AI 检测，优先使用环境变量 `GEMINI_API_KEY` 或 `--decision-api-key-file`，**不要把 Key 写进命令、日志或回复**；加 `--decision-model gemini-decision-2`。AI 检测模式会自动定位篮筐，无需先手动标记 `--rim-box`。先向用户说明会上传无音轨的慢放候选送审片段（远景小篮筐自动启用篮筐 ROI 放大 `720×720` / `2.0×` 慢放，近景保持 `1080p` / `1.5×` 慢放）及预估候选数/耗时，再执行。
+   - 如果用户选择 AI 检测，优先使用环境变量 `GEMINI_API_KEY` 或 `--decision-api-key-file`，**不要把 Key 写进命令、日志或回复**；加 `--decision-model gemini-decision-2`。若是**短视频、快节奏集锦或室外夜场**（进球密集、球速快），额外加 `--decision-sample-fps 15 --decision-cluster-gap 1.5`；常规长比赛保持默认即可。AI 检测模式会自动定位篮筐，无需先手动标记 `--rim-box`。先向用户说明会上传无音轨的慢放候选送审片段（远景小篮筐自动启用篮筐 ROI 放大 `720×720` / `2.0×` 慢放，近景保持 `1080p` / `1.5×` 慢放）及预估候选数/耗时，再执行。
    - 分析会自动生成 `<out>/progress.html` 实时进度页（显示当前阶段、进度和已检测到的片段）；把路径告诉用户即可，**不要读取 HTML 内容**，避免增加 token 消耗。
    - 运行期间持续把 `stderr` 的进度转述给用户，至少覆盖这些阶段：
      - `opening video` / `video ready`：正在读取视频并检查元数据；
