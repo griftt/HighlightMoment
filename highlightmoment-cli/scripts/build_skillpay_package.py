@@ -24,7 +24,7 @@ TOP_LEVEL_FILES = (
     "requirements.txt",
     "requirements-dev.txt",
 )
-INCLUDE_DIRS = ("src", "models", "scripts", "tests")
+INCLUDE_DIRS = ("src", "models", "scripts", "tests", "references")
 EXCLUDED_DIRS = {".venv", "__pycache__", ".pytest_cache", ".git", "dist"}
 EXCLUDED_NAMES = {".DS_Store"}
 EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".onnx", ".zip"}

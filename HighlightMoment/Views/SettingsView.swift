@@ -14,6 +14,7 @@ struct SettingsView: View {
     @EnvironmentObject var localization: LocalizationManager
     @State private var showAdvancedOptions = false
     @State private var revealGeminiKey = false
+    @State private var revealDecisionKey = false
     @State private var isTestingGemini = false
     @State private var isLoadingGeminiModels = false
     @State private var availableGeminiModels: [String] = [
@@ -242,6 +243,12 @@ struct SettingsView: View {
                     }
                 }
                 
+                // 2.5 AI 服务商与密钥（独立配置：一个厂家只填一次，全 App 通用）
+                aiProvidersSettingsCard
+
+                // 2.6 进球检测引擎（只选择模式与策略，不再重复填 Key）
+                goalDecisionSettingsCard
+
                 // 3. 进球人识别与分组引擎
                 geminiSettingsCard
 
@@ -529,6 +536,267 @@ struct SettingsView: View {
             RoundedRectangle(cornerRadius: 16)
                 .stroke(Color.white.opacity(0.08), lineWidth: 1)
         )
+    }
+
+    // MARK: - AI 服务商与密钥（独立配置：一个厂家一份 Key，全 App 通用）
+
+    @State private var revealOpenAIKey = false
+
+    private var configuredProviderBadge: String {
+        var names: [String] = []
+        if !settings.effectiveGoalDecisionGeminiAPIKey.isEmpty { names.append("Gemini") }
+        if !settings.effectiveGoalDecisionOpenAIAPIKey.isEmpty { names.append("OpenAI 兼容") }
+        return names.isEmpty ? "未配置" : "已配置：\(names.joined(separator: " / "))"
+    }
+
+    private var aiProvidersSettingsCard: some View {
+        settingsCard(
+            icon: "key.fill",
+            iconColor: .neonBlue,
+            title: "AI 服务商与密钥",
+            badge: configuredProviderBadge
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("每个厂家只需配置一次 Key，下方「进球检测」与「进球人识别与分组」自动共用。")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                // Google Gemini
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(settings.effectiveGoalDecisionGeminiAPIKey.isEmpty ? Color.white.opacity(0.25) : Color.neonGreen)
+                            .frame(width: 7, height: 7)
+                        Text("Google Gemini")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white)
+                        Text("支持 Decision 2 视频判球 / Flash 分组")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                    HStack(spacing: 8) {
+                        Group {
+                            if revealDecisionKey {
+                                TextField("Gemini API Key", text: $settings.geminiAPIKey)
+                            } else {
+                                SecureField("Gemini API Key", text: $settings.geminiAPIKey)
+                            }
+                        }
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12, design: .monospaced))
+
+                        Button {
+                            revealDecisionKey.toggle()
+                        } label: {
+                            Image(systemName: revealDecisionKey ? "eye.slash" : "eye")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                                .frame(width: 24, height: 24)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    TextField("Base URL（默认 https://generativelanguage.googleapis.com）", text: $settings.geminiBaseURL)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
+
+                Divider().background(Color.white.opacity(0.08))
+
+                // OpenAI 兼容
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(settings.effectiveGoalDecisionOpenAIAPIKey.isEmpty ? Color.white.opacity(0.25) : Color.neonGreen)
+                            .frame(width: 7, height: 7)
+                        Text("OpenAI 兼容接口")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white)
+                        Text("GPT-4o / Qwen-VL / 豆包 / 硅基流动 / 自建网关")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+                    HStack(spacing: 8) {
+                        Group {
+                            if revealOpenAIKey {
+                                TextField("OpenAI 兼容 API Key", text: $settings.openAIAPIKey)
+                            } else {
+                                SecureField("OpenAI 兼容 API Key", text: $settings.openAIAPIKey)
+                            }
+                        }
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12, design: .monospaced))
+
+                        Button {
+                            revealOpenAIKey.toggle()
+                        } label: {
+                            Image(systemName: revealOpenAIKey ? "eye.slash" : "eye")
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                                .frame(width: 24, height: 24)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    TextField("Base URL（默认 https://api.openai.com/v1）", text: $settings.openAIBaseURL)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
+    }
+
+    // MARK: - 进球检测引擎（只选模式、策略与参数，密钥统一来自上方）
+
+    private var activeGoalDecisionKeyBinding: Binding<String> {
+        settings.goalDecisionStrategy == "openai_compatible"
+            ? $settings.openAIAPIKey
+            : $settings.geminiAPIKey
+    }
+
+    private var activeGoalDecisionProviderName: String {
+        settings.goalDecisionStrategy == "openai_compatible" ? "OpenAI 兼容" : "Google Gemini"
+    }
+
+    private var activeGoalDecisionModelBinding: Binding<String> {
+        settings.goalDecisionStrategy == "openai_compatible"
+            ? $settings.goalDecisionOpenAIModel
+            : $settings.goalDecisionGeminiModel
+    }
+
+    private var activeGoalDecisionEndpointBinding: Binding<String> {
+        settings.goalDecisionStrategy == "openai_compatible"
+            ? $settings.openAIBaseURL
+            : $settings.goalDecisionGeminiEndpoint
+    }
+
+    private var activeGoalDecisionKeyConfigured: Bool {
+        if settings.goalDecisionStrategy == "openai_compatible" {
+            return !settings.effectiveGoalDecisionOpenAIAPIKey.isEmpty
+        }
+        return !settings.effectiveGoalDecisionGeminiAPIKey.isEmpty
+    }
+
+    private var goalDecisionSettingsCard: some View {
+        settingsCard(
+            icon: "wand.and.stars",
+            iconColor: .brandOrange,
+            title: "进球检测引擎",
+            badge: settings.goalDecisionSummaryLabel
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("在原有本地穿框算法与 AI 决策模型（复刻 CLI 流程）之间一键切换")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Picker("", selection: $settings.goalDetectionMode) {
+                        Text("本地算法").tag("local")
+                        Text("AI 决策（推荐远景）").tag("ai_decision")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+
+                if settings.isAIDecisionMode {
+                    Divider().background(Color.white.opacity(0.08))
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("模型策略（开放接口，可按支持能力自动准备素材）")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        Picker("", selection: $settings.goalDecisionStrategy) {
+                            Text("Gemini Decision 2（视频）").tag("gemini-decision-2")
+                            Text("OpenAI 兼容 VLM（拼图）").tag("openai_compatible")
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                    }
+
+                    // 密钥状态指示（不在业务卡片重复填 Key）
+                    HStack(spacing: 6) {
+                        Image(systemName: activeGoalDecisionKeyConfigured ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(activeGoalDecisionKeyConfigured ? .neonGreen : .brandOrange)
+                        Text(
+                            activeGoalDecisionKeyConfigured
+                                ? "已绑定上方「AI 服务商与密钥」中的 \(activeGoalDecisionProviderName) 密钥"
+                                : "尚未配置 \(activeGoalDecisionProviderName) 密钥，请先在上方「AI 服务商与密钥」填写。"
+                        )
+                        .font(.caption)
+                        .foregroundColor(activeGoalDecisionKeyConfigured ? .secondary : .brandOrange)
+                    }
+
+                    // 模型名（Decision 2 的专用 Endpoint 仅高级代理需要，默认自动使用）
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("模型名称")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundColor(.white.opacity(0.85))
+                            TextField("模型名称", text: activeGoalDecisionModelBinding)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 12, design: .monospaced))
+                        }
+                        .frame(maxWidth: 260)
+
+                        if settings.goalDecisionStrategy == "gemini-decision-2" {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Decision 接口地址（可选反代）")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.85))
+                                TextField("https://generativelanguage.googleapis.com/v1beta/decisions", text: $settings.goalDecisionGeminiEndpoint)
+                                    .textFieldStyle(.roundedBorder)
+                                    .font(.system(size: 11, design: .monospaced))
+                            }
+                        }
+                    }
+
+                    // 确认阈值滑块
+                    sliderRow(
+                        icon: "checkmark.seal.fill",
+                        iconColor: .brandOrange,
+                        title: "确认进球阈值",
+                        valueText: String(format: "%.2f", settings.goalDecisionConfirmThreshold),
+                        value: $settings.goalDecisionConfirmThreshold,
+                        range: 0.50...0.98,
+                        step: 0.01,
+                        tint: .brandOrange,
+                        minLabel: "0.50",
+                        maxLabel: "0.98"
+                    )
+
+                    // 并发数
+                    HStack {
+                        Label {
+                            Text("并发请求数")
+                                .font(.system(size: 13))
+                                .foregroundColor(.white.opacity(0.85))
+                        } icon: {
+                            Image(systemName: "arrow.triangle.branch")
+                                .foregroundColor(.neonBlue)
+                        }
+                        Spacer()
+                        Text("\(settings.goalDecisionConcurrency)")
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundColor(.white)
+                        Stepper("", value: $settings.goalDecisionConcurrency, in: 1...8)
+                            .labelsHidden()
+                    }
+
+                    if !activeGoalDecisionKeyConfigured {
+                        EmptyView()
+                    }
+
+                    Text("说明：篮筐定位继续复用系统校准；远景小篮筐（宽 < 6%）自动裁剪放大为 720×720 并 2.0× 慢放静音，近景保持 1080p 1.5× 慢放静音。仅上传几秒局部无声送审素材，不上传完整录像或现场原声；仅确认进球会导出，存疑与拒绝项自动隐藏。")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("默认使用本地双阶段穿框状态机离线运行，零上传、零费用；远景正面机位或复杂场地推荐切换到「AI 决策」。")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
     }
 
     // MARK: - 进球人识别与分组引擎设置（纯本地 / Gemini / OpenAI 兼容一键切换）

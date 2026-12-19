@@ -25,7 +25,7 @@ def test_version_json():
     assert proc.returncode == 0
     payload = json.loads(proc.stdout)
     assert payload["name"] == "highlightmoment-cli"
-    assert payload["version"] == "0.3.0"
+    assert payload["version"] == "0.4.0"
 
 
 def test_invalid_argument_returns_code_2_with_json_error():
@@ -69,4 +69,18 @@ def test_docs_describe_manual_rim_box_workflow():
     assert "每一步" in skill
     assert "--rotate180" in skill
     assert "铁圈" in install
-    assert "默认 `highRecall`" in skill
+    reference = (ROOT / "references" / "cli-reference.md").read_text(encoding="utf-8")
+    manual = (ROOT / "references" / "manual-rim-box.md").read_text(encoding="utf-8")
+    assert "默认 `highRecall`" in reference
+    assert "frame-marked.jpg" in manual
+    assert "5 张" in manual
+    assert "铁圈" in manual
+
+
+def test_docs_describe_estimate_and_progress_page():
+    skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+    assert "hm.py estimate" in skill
+    assert "预估检测时间" in skill
+    assert "progress.html" in skill
+    assert "progressHtml" in skill
+    assert "不要读取 HTML 内容" in skill

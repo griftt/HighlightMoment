@@ -10,6 +10,7 @@ import SwiftUI
 struct ImportStepOutputView: View {
     @EnvironmentObject var localization: LocalizationManager
     @ObservedObject var session: ImportSession
+    @ObservedObject private var settings = SettingsService.shared
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -61,6 +62,8 @@ struct ImportStepOutputView: View {
                     )
                     mergeToggle
                 }
+
+                goalEngineQuickSwitch
 
                 if let warning = rimWarning {
                     warningCard(warning)
@@ -143,6 +146,47 @@ struct ImportStepOutputView: View {
     }
 
     // MARK: - 同场归并
+
+    private var goalEngineQuickSwitch: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: settings.isAIDecisionMode ? "wand.and.stars" : "cpu")
+                        .foregroundColor(.brandOrange)
+                    Text("进球检测引擎")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.9))
+                }
+                Spacer()
+                Picker("", selection: $settings.goalDetectionMode) {
+                    Text("本地算法").tag("local")
+                    Text("AI 决策").tag("ai_decision")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 190)
+            }
+
+            if settings.isAIDecisionMode {
+                let hasKey = settings.makeGoalDecisionStrategy() != nil
+                Text(
+                    hasKey
+                        ? "当前策略：\(settings.goalDecisionSummaryLabel)（阈值 \(String(format: "%.2f", settings.goalDecisionConfirmThreshold))，仅上传无声慢放局部素材）"
+                        : "⚠️ 尚未配置 AI 决策 API Key，请先前往「设置 → 进球检测引擎」填写。"
+                )
+                .font(.caption)
+                .foregroundColor(hasKey ? .secondary : .brandOrange)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color.white.opacity(0.04))
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.07), lineWidth: 1)
+        )
+    }
 
     private var mergeToggle: some View {
         Toggle(isOn: $session.mergeAsSameGame) {

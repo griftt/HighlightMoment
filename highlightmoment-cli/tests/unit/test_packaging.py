@@ -25,6 +25,9 @@ def test_build_skillpay_package(tmp_path: Path) -> None:
     with zipfile.ZipFile(output) as archive:
         names = archive.namelist()
         assert "SKILL.md" in names
+        assert "references/cli-reference.md" in names
+        assert "references/ai-detection.md" in names
+        assert "references/manual-rim-box.md" in names
         assert "hm.py" in names
         assert "src/highlightmoment_cli/cli.py" in names
         assert "models/manifest.json" in names

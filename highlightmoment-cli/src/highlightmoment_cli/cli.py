@@ -22,9 +22,11 @@ from .decision.config import DecisionConfig
 from .decision.service import resolve_api_key
 from .domain import BoundingBox
 from .errors import ErrorCode, HMError, exit_code_for
+from .estimate import estimate_analysis_time
 from .logging_utils import create_console_logger, create_run_logger
 from .models.registry import ensure_model, load_manifest
 from .models.yolo_onnx import YoloOnnxInference
+from .output.progress_html import ProgressDashboard
 from .video.clipper import export_clips
 from .video.reader import probe_video
 from .video.reference_frame import export_reference_frame
@@ -116,7 +118,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument(
         "--decision-model",
         default=None,
-        help="可选：启用 AI 复核（如 gemini-decision-2）；篮筐自动定位，也可用 --rim-box 覆盖",
+        help="可选：启用 AI 检测（如 gemini-decision-2）；篮筐自动定位，也可用 --rim-box 覆盖",
     )
     p_analyze.add_argument(
         "--decision-resolution",
@@ -168,6 +170,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("--job", action="store_true")
     p_analyze.add_argument("--job-id", default=None, help=argparse.SUPPRESS)
     _add_json(p_analyze)
+
+    p_estimate = sub.add_parser("estimate", help="预估视频检测时间")
+    p_estimate.add_argument("video")
+    p_estimate.add_argument("--start", type=float, default=None)
+    p_estimate.add_argument("--end", type=float, default=None)
+    p_estimate.add_argument("--frame-skip", type=int, default=3)
+    p_estimate.add_argument(
+        "--decision-model",
+        default=None,
+        help="按 AI 检测模式估算（传入模型名，如 gemini-decision-2）",
+    )
+    p_estimate.add_argument("--decision-sample-fps", type=float, default=8.0)
+    p_estimate.add_argument("--decision-concurrency", type=int, default=4)
+    p_estimate.add_argument("--decision-clip-workers", type=int, default=4)
+    _add_json(p_estimate)
 
     p_frame = sub.add_parser("frame", help="提取参考帧并绘制归一化坐标网格")
     p_frame.add_argument("video")
@@ -394,9 +411,18 @@ def _run_analyze(args: argparse.Namespace) -> int:
     log_level = "debug" if args.debug else args.log_level
     log_file = Path(args.log_file).resolve() if args.log_file else None
     logger = None
-    log_callback = None
-    if job_id:
-        def _job_record_callback(level: str, module: str, message: str, fields: dict) -> None:
+    dashboard = ProgressDashboard(
+        out_dir / "progress.html",
+        video=video_path,
+        out_dir=out_dir,
+        mode="decision" if decision_config is not None else "local",
+        model=args.decision_model if decision_config is not None else None,
+        log_path=log_file,
+    )
+    dashboard.start()
+
+    def _record_callback(level: str, module: str, message: str, fields: dict) -> None:
+        if job_id:
             stage = fields.get("stage")
             if not isinstance(stage, str) or not stage:
                 stage = module
@@ -412,8 +438,9 @@ def _run_analyze(args: argparse.Namespace) -> int:
                 jobs.update_job(job_id, stage=stage, activity=activity)
             except Exception:  # noqa: BLE001
                 pass
+        dashboard.handle_record(level, module, message, fields)
 
-        log_callback = _job_record_callback
+    log_callback = _record_callback
     try:
         try:
             logger = create_run_logger(
@@ -429,6 +456,7 @@ def _run_analyze(args: argparse.Namespace) -> int:
                 f"cannot create log file: {exc}",
                 cause=exc,
             ) from exc
+        dashboard.log_path = logger.log_path
         logger.info(
             "cli",
             "analyze started",
@@ -542,6 +570,9 @@ def _run_analyze(args: argparse.Namespace) -> int:
                 progress_cb=progress_cb,
                 warnings=warnings,
             )
+        summary = result.get("summary")
+        if isinstance(summary, dict):
+            summary["progressHtml"] = str(dashboard.path)
         result_path = out_dir / "result.json"
         tmp_result = out_dir / f"result.{os.getpid()}.tmp"
         try:
@@ -564,6 +595,7 @@ def _run_analyze(args: argparse.Namespace) -> int:
             goals=result.get("summary", {}).get("goals"),
             events=len(result.get("events", [])),
         )
+        dashboard.finish(result)
         if job_id:
             jobs.update_job(
                 job_id,
@@ -575,17 +607,68 @@ def _run_analyze(args: argparse.Namespace) -> int:
             )
         _emit(result, args.json)
         return 0
+    except KeyboardInterrupt:
+        dashboard.finish_cancelled()
+        raise
     except HMError as err:
+        dashboard.finish_error(f"{err.code.value}: {err.message}")
         if logger is not None:
             logger.error("cli", f"{err.code.value}: {err.message}", exc=err)
         raise
     except Exception as exc:
+        dashboard.finish_error(f"{type(exc).__name__}: {exc}")
         if logger is not None:
             logger.error("cli", "unexpected error", exc=exc)
         raise
     finally:
         if logger is not None:
             logger.close()
+
+
+def _run_estimate(args: argparse.Namespace) -> int:
+    video_path = Path(args.video).resolve()
+    if not video_path.exists():
+        raise HMError(ErrorCode.VIDEO_NOT_FOUND, f"video not found: {video_path}")
+    meta = probe_video(video_path)
+    duration = float(meta.duration)
+    start_time = 0.0 if args.start is None else float(args.start)
+    end_time = duration if args.end is None else float(args.end)
+    if (
+        start_time < 0
+        or end_time <= start_time
+        or end_time > duration + 1e-3
+    ):
+        raise HMError(
+            ErrorCode.INVALID_TIME_RANGE,
+            f"invalid time range: start={start_time}, end={end_time}, "
+            f"duration={duration}",
+        )
+    analyzed_duration = max(0.001, end_time - start_time)
+    mode = "decision" if args.decision_model else "local"
+    width = int(getattr(meta, "width", 0) or 0) or None
+    height = int(getattr(meta, "height", 0) or 0) or None
+    estimate = estimate_analysis_time(
+        analyzed_duration,
+        mode=mode,
+        frame_skip=args.frame_skip,
+        sample_fps=args.decision_sample_fps,
+        concurrency=args.decision_concurrency,
+        clip_workers=args.decision_clip_workers,
+        width=width,
+        height=height,
+    )
+    payload = {
+        "video": str(video_path),
+        "duration": round(duration, 3),
+        "analyzedDuration": round(analyzed_duration, 3),
+        "width": width,
+        "height": height,
+        "mode": mode,
+        "model": args.decision_model,
+        **estimate,
+    }
+    _emit(payload, args.json)
+    return 0
 
 
 def _run_frame(args: argparse.Namespace) -> int:
@@ -890,6 +973,8 @@ def _run(args: argparse.Namespace) -> int:
         return 0
     if args.command == "analyze":
         return _run_analyze(args)
+    if args.command == "estimate":
+        return _run_estimate(args)
     if args.command == "frame":
         return _run_frame(args)
     if args.command == "clip":

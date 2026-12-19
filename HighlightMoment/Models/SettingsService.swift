@@ -41,6 +41,22 @@ class SettingsService: ObservableObject {
     @AppStorage("ui.autoScrollToLatest") var autoScrollToLatest: Bool = true
     @AppStorage("ui.hasSeenOnboarding") var hasSeenOnboarding: Bool = false
 
+    // MARK: - AI 进球决策引擎配置（与原有本地进球算法自由切换）
+    /// "local" | "ai_decision"
+    @AppStorage("goal.detection.mode") var goalDetectionMode: String = "local"
+    /// "gemini-decision-2" | "openai_compatible"
+    @AppStorage("goal.decision.strategy") var goalDecisionStrategy: String = "gemini-decision-2"
+    /// 留空时自动复用下方 ai.gemini.apiKey
+    @AppStorage("goal.decision.gemini.apiKey") var goalDecisionGeminiAPIKey: String = ""
+    @AppStorage("goal.decision.gemini.model") var goalDecisionGeminiModel: String = GeminiDecision2Strategy.defaultModel
+    @AppStorage("goal.decision.gemini.endpoint") var goalDecisionGeminiEndpoint: String = GeminiDecision2Strategy.defaultEndpoint.absoluteString
+    /// 留空时自动复用下方 ai.openai.apiKey
+    @AppStorage("goal.decision.openai.apiKey") var goalDecisionOpenAIAPIKey: String = ""
+    @AppStorage("goal.decision.openai.model") var goalDecisionOpenAIModel: String = "gpt-4o-mini"
+    @AppStorage("goal.decision.openai.endpoint") var goalDecisionOpenAIEndpoint: String = "https://api.openai.com/v1/chat/completions"
+    @AppStorage("goal.decision.confirmThreshold") var goalDecisionConfirmThreshold: Double = 0.85
+    @AppStorage("goal.decision.concurrency") var goalDecisionConcurrency: Int = 4
+
     // MARK: - 进球人识别与分组引擎配置
     /// "builtIn" | "gemini" | "openai_compatible"
     @AppStorage("ai.shooter.engine") var shooterEngine: String = "builtIn"
@@ -84,6 +100,15 @@ class SettingsService: ObservableObject {
         if openAIBaseURL == "https://api.deepseek.com" {
             openAIBaseURL = "https://api.openai.com/v1"
         }
+        // 兼容旧配置：如果用户之前只在 goal.decision.* 里填过 Key，自动合并到统一的厂家 Key
+        if geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !goalDecisionGeminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            geminiAPIKey = goalDecisionGeminiAPIKey
+        }
+        if openAIAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !goalDecisionOpenAIAPIKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            openAIAPIKey = goalDecisionOpenAIAPIKey
+        }
     }
 
     /// 返回当前生效的本地端侧分组策略
@@ -96,6 +121,72 @@ class SettingsService: ObservableObject {
             return .maskDebackground
         default:
             return stored
+        }
+    }
+
+    var isAIDecisionMode: Bool {
+        goalDetectionMode == "ai_decision"
+    }
+
+    var effectiveGoalDecisionGeminiAPIKey: String {
+        geminiAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var effectiveGoalDecisionOpenAIAPIKey: String {
+        openAIAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var effectiveGoalDecisionOpenAIEndpoint: String {
+        let base = openAIBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if !base.isEmpty {
+            if base.hasSuffix("/chat/completions") { return base }
+            return "\(base)/chat/completions"
+        }
+        return goalDecisionOpenAIEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var goalDecisionSummaryLabel: String {
+        guard isAIDecisionMode else { return "本地算法" }
+        switch goalDecisionStrategy {
+        case "openai_compatible":
+            return "AI 决策 · \(goalDecisionOpenAIModel)"
+        default:
+            return "AI 决策 · \(goalDecisionGeminiModel)"
+        }
+    }
+
+    func makeGoalDecisionConfig() -> GoalDecisionConfig {
+        GoalDecisionConfig(
+            confirmThreshold: goalDecisionConfirmThreshold,
+            reviewThreshold: 0.45,
+            concurrency: max(1, min(8, goalDecisionConcurrency))
+        )
+    }
+
+    func makeGoalDecisionStrategy() -> (any GoalDecisionStrategy)? {
+        switch goalDecisionStrategy {
+        case "openai_compatible":
+            let key = effectiveGoalDecisionOpenAIAPIKey
+            let urlStr = effectiveGoalDecisionOpenAIEndpoint
+            guard !key.isEmpty, let url = URL(string: urlStr) else { return nil }
+            return OpenAICompatibleVLMStrategy(
+                endpointURL: url,
+                apiKey: key,
+                model: goalDecisionOpenAIModel.trimmingCharacters(in: .whitespacesAndNewlines),
+                maxConcurrency: max(1, min(8, goalDecisionConcurrency))
+            )
+        default:
+            let key = effectiveGoalDecisionGeminiAPIKey
+            let urlStr = goalDecisionGeminiEndpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+            let url = URL(string: urlStr) ?? GeminiDecision2Strategy.defaultEndpoint
+            guard !key.isEmpty else { return nil }
+            return GeminiDecision2Strategy(
+                apiKey: key,
+                model: goalDecisionGeminiModel.trimmingCharacters(in: .whitespacesAndNewlines),
+                endpointURL: url,
+                maxConcurrency: max(1, min(8, goalDecisionConcurrency))
+            )
         }
     }
 
@@ -150,5 +241,13 @@ class SettingsService: ObservableObject {
         geminiFallbackMode = GeminiShooterConfig.FallbackMode.allClips.rawValue
         openAIModel = "gpt-4o-mini"
         openAIBaseURL = "https://api.openai.com/v1"
+        goalDetectionMode = "local"
+        goalDecisionStrategy = "gemini-decision-2"
+        goalDecisionGeminiModel = GeminiDecision2Strategy.defaultModel
+        goalDecisionGeminiEndpoint = GeminiDecision2Strategy.defaultEndpoint.absoluteString
+        goalDecisionOpenAIModel = "gpt-4o-mini"
+        goalDecisionOpenAIEndpoint = "https://api.openai.com/v1/chat/completions"
+        goalDecisionConfirmThreshold = 0.85
+        goalDecisionConcurrency = 4
     }
 }

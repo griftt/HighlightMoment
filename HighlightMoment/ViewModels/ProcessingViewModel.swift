@@ -198,6 +198,9 @@ class ProcessingViewModel: ObservableObject {
         let netMotionVerification = settings.netMotionVerification
         let groupBySession = settings.clipGroupBySession
         let includeTimestamp = settings.clipFilenameIncludeTimestamp
+        let useAIDecision = settings.isAIDecisionMode
+        let decisionStrategy = useAIDecision ? settings.makeGoalDecisionStrategy() : nil
+        let decisionConfig = settings.makeGoalDecisionConfig()
         let frozenConfig = taskConfig
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -251,10 +254,21 @@ class ProcessingViewModel: ObservableObject {
                     rotate180: item.rotate180
                 )
                 
+                let detectionMode: GoalDetectionMode
+                if useAIDecision {
+                    guard let strategy = decisionStrategy else {
+                        throw VideoAnalysisError.unknown("已启用 AI 决策模式，但尚未配置有效的 API Key。请前往「设置 → 进球检测引擎」填写。")
+                    }
+                    detectionMode = .aiDecision(strategy: strategy, config: decisionConfig)
+                } else {
+                    detectionMode = .local
+                }
+
                 let service = try VideoAnalysisSDK.createVideoAnalysisService(
                     modelName: "best",
                     bundle: .main,
                     config: sdkConfig,
+                    mode: detectionMode,
                     clipConfig: clipConfig
                 )
                 

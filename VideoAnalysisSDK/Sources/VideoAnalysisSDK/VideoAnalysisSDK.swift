@@ -120,6 +120,26 @@ public final class VideoAnalysisSDK {
         )
     }
 
+    /// 从Bundle加载模型并按指定模式创建视频分析服务
+    public static func createVideoAnalysisService(
+        modelName: String,
+        bundle: Bundle = .main,
+        config: VideoAnalysisConfig,
+        mode: GoalDetectionMode,
+        clipConfig: VideoClipConfig? = nil
+    ) throws -> VideoAnalysisServiceProtocol {
+        guard let modelURL = bundle.url(forResource: modelName, withExtension: "mlmodelc") ??
+                              bundle.url(forResource: modelName, withExtension: "mlpackage") else {
+            throw VideoAnalysisError.modelNotFound(modelName)
+        }
+        return try createVideoAnalysisService(
+            modelURL: modelURL,
+            config: config,
+            mode: mode,
+            clipConfig: clipConfig
+        )
+    }
+
     // MARK: - 视频分析服务创建（默认本地模式，完全向后兼容）
     
     /// 创建视频分析服务（不带剪辑功能）
