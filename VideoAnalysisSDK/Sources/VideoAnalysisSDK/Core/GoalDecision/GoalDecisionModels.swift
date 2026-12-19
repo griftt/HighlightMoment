@@ -193,6 +193,8 @@ public struct GoalDecisionConfig: Sendable, Equatable {
     public var cropMarginY: CGFloat
     /// 候选命中聚类间隔（秒）
     public var clusterGap: TimeInterval
+    /// 单个候选聚类最大时间跨度（秒），防止连续快攻/补篮吞掉多个进球
+    public var maxClusterSpan: TimeInterval
     /// 篮球最低检测置信度
     public var ballConfidenceThreshold: Double
     /// 候选时间窗口前置秒数（用于切送审窗口基准）
@@ -225,6 +227,7 @@ public struct GoalDecisionConfig: Sendable, Equatable {
         cropMarginX: CGFloat = 4.0,
         cropMarginY: CGFloat = 5.0,
         clusterGap: TimeInterval = 2.5,
+        maxClusterSpan: TimeInterval = 3.5,
         ballConfidenceThreshold: Double = 0.15,
         preSeconds: TimeInterval = 3.0,
         postSeconds: TimeInterval = 3.0,
@@ -243,6 +246,7 @@ public struct GoalDecisionConfig: Sendable, Equatable {
         self.cropMarginX = cropMarginX
         self.cropMarginY = cropMarginY
         self.clusterGap = clusterGap
+        self.maxClusterSpan = maxClusterSpan
         self.ballConfidenceThreshold = ballConfidenceThreshold
         self.preSeconds = preSeconds
         self.postSeconds = postSeconds

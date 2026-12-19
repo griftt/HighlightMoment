@@ -234,7 +234,7 @@ public enum GoalDecisionMediaBuilder {
         let videoComposition = AVMutableVideoComposition()
         videoComposition.renderSize = renderSize
         let nominalFPS = max(15.0, min(60.0, Double(videoTrack.nominalFrameRate)))
-        let outFPS = max(15, Int((nominalFPS / slowFactor).rounded()))
+        let outFPS = max(15, min(30, Int((nominalFPS / slowFactor).rounded())))
         videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(outFPS))
 
         let instruction = AVMutableVideoCompositionInstruction()
