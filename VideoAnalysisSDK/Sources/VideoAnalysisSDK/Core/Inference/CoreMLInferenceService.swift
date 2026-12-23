@@ -78,7 +78,7 @@ public final class CoreMLInferenceService: InferenceServiceProtocol {
 
         // 如果没有解析到，使用默认类别名称
         if classNames.isEmpty {
-            classNames = [0: "basketball", 1: "rim", 2: "person"]
+            classNames = [0: "basketball", 1: "rim", 2: "person", 3: "hoop"]
         }
 
         if config.debugMode {

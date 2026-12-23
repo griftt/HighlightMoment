@@ -14,6 +14,14 @@ public enum DetectionSensitivity: String, CaseIterable, Codable, Sendable {
     case highRecall
 }
 
+/// 机位模式（固定机位 vs 动态机位每帧追踪篮筐）
+public enum CameraMode: String, CaseIterable, Codable, Sendable {
+    /// 固定机位：开局校准锁定篮筐，检测阶段默认只识球，每 60s 静默微调一次
+    case fixed
+    /// 动态机位：检测阶段每帧都识别篮筐（rim 优先，连续丢框用 hoop 上半部兜底），允许大范围移动/切镜跳变
+    case dynamic
+}
+
 /// 视频分析配置
 public struct VideoAnalysisConfig {
     
@@ -78,6 +86,9 @@ public struct VideoAnalysisConfig {
     @available(*, deprecated, message: "双阶段穿框状态机已不再使用该参数，请改用 sensitivity 控制判定严格度")
     public var requireBelowZone: Bool
     
+    /// 机位模式（固定机位 / 动态机位每帧追踪篮筐）
+    public var cameraMode: CameraMode
+
     /// 进球判定灵敏度模式（strict / balanced / highRecall）
     public var sensitivity: DetectionSensitivity
 
@@ -123,6 +134,9 @@ public struct VideoAnalysisConfig {
     /// 目标标签（篮筐、球门等）
     public var targetLabels: Set<String>
 
+    /// 动态机位下用于连续丢框兜底的整框标签（铁圈+篮网）
+    public var hoopFallbackLabels: Set<String>
+
     /// 对象标签（篮球、足球等）
     public var objectLabels: Set<String>
 
@@ -152,10 +166,12 @@ public struct VideoAnalysisConfig {
         expansionFactor: CGFloat = 0.10,
         closeProximityThreshold: CGFloat = 0.15,
         requireBelowZone: Bool = true,
-        targetLabels: Set<String> = ["rim", "1", "hoop", "basket", "class_1"],
+        targetLabels: Set<String> = ["rim", "1", "basket", "class_1"],
+        hoopFallbackLabels: Set<String> = ["hoop", "3", "class_3"],
         objectLabels: Set<String> = ["ball", "0", "basketball", "sport ball", "class_0"],
         debugMode: Bool = false,
         maxLogCount: Int = 1000,
+        cameraMode: CameraMode = .fixed,
         sensitivity: DetectionSensitivity = .balanced,
         ballTracker: BallTrackerKind = .ocSort,
         periodicRecalibrationInterval: TimeInterval? = 60.0,
@@ -184,9 +200,11 @@ public struct VideoAnalysisConfig {
         self.closeProximityThreshold = closeProximityThreshold
         self.requireBelowZone = requireBelowZone
         self.targetLabels = targetLabels
+        self.hoopFallbackLabels = hoopFallbackLabels
         self.objectLabels = objectLabels
         self.debugMode = debugMode
         self.maxLogCount = maxLogCount
+        self.cameraMode = cameraMode
         self.sensitivity = sensitivity
         self.ballTracker = ballTracker
         self.periodicRecalibrationInterval = periodicRecalibrationInterval

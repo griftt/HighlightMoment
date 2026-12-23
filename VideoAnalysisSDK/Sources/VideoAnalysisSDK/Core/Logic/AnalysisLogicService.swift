@@ -47,22 +47,64 @@ public class AnalysisLogicService {
         }
     }
     
+    public enum RimSource: String, Sendable {
+        case none
+        case hoop
+        case rimFallback
+    }
+
     private let config: VideoAnalysisConfig
     private let ballTracker: any BallTracker
     
     // 校准状态
     private(set) var isCalibrated = false
     private var calibrationBuffer: [CGRect] = []
+    private var calibrationHoopBuffer: [CGRect] = []
     private var targetBox: CGRect?
     private var targetZone: CGRect?        // 篮筐口核心区（阶段1）
     private var proximityZone: CGRect?     // 筐口邻近区（阶段1 放宽候选）
     private var belowTargetZone: CGRect?   // 篮网下方穿越区（阶段2）
     private var pendingRecalibrationBox: CGRect?
+    private var pendingRecalibrationHoopBox: CGRect?
     public private(set) var needsFollowupRimCheck: Bool = false
+
+    // 动态机位（每帧识筐：hoop 原生分区优先，无网时 rim 兜底）追踪状态
+    private let hoopFallbackLabels: Set<String>
+    private var currentHoopBox: CGRect?
+    private var consecutiveHoopMisses: Int = 0
+    private var consecutiveTotalMisses: Int = 0
+    private var pendingJumpBox: CGRect?
+    private var pendingJumpTimestamp: TimeInterval = -10.0
+    private let rimFallbackMissThreshold = 3
+    private let dynamicSnapAfterMisses = 4
+    private let dynamicJumpThreshold: CGFloat = 0.12
+    private let dynamicJumpConfirmRadius: CGFloat = 0.06
+    private let dynamicJumpPendingExpiry: TimeInterval = 0.60
+    private let dynamicHoopEMAAlpha: CGFloat = 0.35
+    private let dynamicRimEMAAlpha: CGFloat = 0.30
+    public private(set) var lastRimSource: RimSource = .none
+    /// 本帧是否发生了大幅跳变（切镜 / 快速摇镜）并立即重置了篮筐位置
+    public private(set) var didSnapDynamicRim: Bool = false
 
     /// 当前锁定的篮筐归一化区域（左上角原点 0~1）
     public var lockedRimBox: CGRect? {
         targetBox
+    }
+
+    /// 当前阶段 2 篮网穿越区（供测试与调试观测）
+    internal var currentBelowTargetZone: CGRect? {
+        belowTargetZone
+    }
+
+    /// 根据 4 类模型实测统计（438 对验证集样本：`rim_w/hoop_w=1.000`, `rim_h/hoop_h p50=0.360`, `top offset=0.021`）
+    /// 从 hoop（铁圈+篮网）框上半部估算纯铁圈框
+    public static func estimateRimBox(fromHoop hoopBox: CGRect) -> CGRect {
+        CGRect(
+            x: hoopBox.origin.x,
+            y: hoopBox.origin.y + hoopBox.height * 0.02,
+            width: hoopBox.width,
+            height: max(0.005, hoopBox.height * 0.36)
+        )
     }
     
     // 自适应逐帧采样窗口
@@ -137,13 +179,14 @@ public class AnalysisLogicService {
     
     public init(
         config: VideoAnalysisConfig,
-        targetLabels: Set<String> = ["rim", "hoop", "basket"],
+        targetLabels: Set<String> = ["rim", "basket"],
         objectLabels: Set<String> = ["ball", "basketball"]
     ) {
         self.config = config
         self.ballTracker = BallTrackerFactory.make(config.ballTracker)
-        self.targetLabels = targetLabels
-        self.objectLabels = objectLabels
+        self.targetLabels = Set(targetLabels.map { $0.lowercased() })
+        self.hoopFallbackLabels = Set(config.hoopFallbackLabels.map { $0.lowercased() })
+        self.objectLabels = Set(objectLabels.map { $0.lowercased() })
 
         if let presetBox = config.initialCalibratedBox, presetBox.width > 0.005, presetBox.height > 0.005 {
             updateZones(for: presetBox)
@@ -182,37 +225,53 @@ public class AnalysisLogicService {
         }
     }
     
-    // MARK: - 校准逻辑
-    
+    // MARK: - 校准逻辑（全模式统一：hoop 原生分区优先，无网或旧 3 类模型时 rim 兜底）
+
     private func processCalibration(objects: [DetectedObject]) -> AnalysisEvent? {
-        let targets = objects.filter { targetLabels.contains($0.label.lowercased()) }
-        
-        if config.debugMode && calibrationBuffer.count % 5 == 0 {
-            let allLabels = objects.map { $0.label }.joined(separator: ", ")
-            log("🔍 帧检测: 总对象=\(objects.count) [\(allLabels)], 目标对象=\(targets.count)")
+        let requiredSamples = config.cameraMode == .dynamic
+            ? min(config.calibrationFrames, 3)
+            : config.calibrationFrames
+        let hoopMinConf = max(config.inferenceConfig.confidenceThreshold, 0.25)
+        let rimMinConf = max(config.inferenceConfig.confidenceThreshold, config.cameraMode == .dynamic ? 0.20 : 0.0)
+
+        let hoops = objects.filter {
+            hoopFallbackLabels.contains($0.label.lowercased()) && $0.confidence >= hoopMinConf
         }
-        
-        if let bestTarget = targets.max(by: { $0.confidence < $1.confidence }) {
-            calibrationBuffer.append(bestTarget.boundingBox.rect)
-            
+        if let bestHoop = hoops.max(by: { $0.confidence < $1.confidence }) {
+            calibrationHoopBuffer.append(bestHoop.boundingBox.rect)
+            calibrationBuffer.append(Self.estimateRimBox(fromHoop: bestHoop.boundingBox.rect))
+            lastRimSource = .hoop
             if config.debugMode && calibrationBuffer.count % 5 == 0 {
-                log("✅ 校准样本 \(calibrationBuffer.count)/\(config.calibrationFrames): \(bestTarget.label) (置信度: \(String(format: "%.2f", bestTarget.confidence)))")
+                log("✅ 校准样本 \(calibrationBuffer.count)/\(requiredSamples): \(bestHoop.label) (置信度: \(String(format: "%.2f", bestHoop.confidence)))")
             }
-            
-            if calibrationBuffer.count < config.calibrationFrames {
-                return .calibrating(
-                    currentSamples: calibrationBuffer.count,
-                    targetSamples: config.calibrationFrames
-                )
+        } else {
+            let rims = objects.filter {
+                targetLabels.contains($0.label.lowercased()) && $0.confidence >= rimMinConf
+            }
+            if config.debugMode && calibrationBuffer.count % 5 == 0 {
+                let allLabels = objects.map { $0.label }.joined(separator: ", ")
+                log("🔍 帧检测: 总对象=\(objects.count) [\(allLabels)], rim=\(rims.count)")
+            }
+            if let bestRim = rims.max(by: { $0.confidence < $1.confidence }) {
+                calibrationBuffer.append(bestRim.boundingBox.rect)
+                lastRimSource = .rimFallback
+                if config.debugMode && calibrationBuffer.count % 5 == 0 {
+                    log("✅ 校准样本 \(calibrationBuffer.count)/\(requiredSamples): \(bestRim.label) (兜底, 置信度: \(String(format: "%.2f", bestRim.confidence)))")
+                }
+            } else {
+                return nil
             }
         }
-        
-        if calibrationBuffer.count >= config.calibrationFrames {
-            finalizeCalibration()
-            return .calibrated(box: self.targetBox ?? .zero)
+
+        if calibrationBuffer.count < requiredSamples {
+            return .calibrating(
+                currentSamples: calibrationBuffer.count,
+                targetSamples: requiredSamples
+            )
         }
-        
-        return nil
+
+        finalizeCalibration()
+        return .calibrated(box: self.targetBox ?? .zero)
     }
     
     private func finalizeCalibration() {
@@ -224,19 +283,32 @@ public class AnalysisLogicService {
             }
             return sorted[mid]
         }
-        
-        let medX = median(calibrationBuffer.map { $0.origin.x })
-        let medY = median(calibrationBuffer.map { $0.origin.y })
-        let medW = median(calibrationBuffer.map { $0.size.width })
-        let medH = median(calibrationBuffer.map { $0.size.height })
-        
-        let lockedBox = CGRect(x: medX, y: medY, width: medW, height: medH)
-        updateZones(for: lockedBox)
+
+        // 至少半数样本来自 hoop 时使用原生 hoop 分区，避免偶发 1 帧噪点覆盖大量 rim 样本
+        if !calibrationHoopBuffer.isEmpty && calibrationHoopBuffer.count * 2 >= calibrationBuffer.count {
+            let medHoop = CGRect(
+                x: median(calibrationHoopBuffer.map { $0.origin.x }),
+                y: median(calibrationHoopBuffer.map { $0.origin.y }),
+                width: median(calibrationHoopBuffer.map { $0.size.width }),
+                height: median(calibrationHoopBuffer.map { $0.size.height })
+            )
+            updateZones(forHoop: medHoop)
+            self.lastRimSource = .hoop
+        } else {
+            let medX = median(calibrationBuffer.map { $0.origin.x })
+            let medY = median(calibrationBuffer.map { $0.origin.y })
+            let medW = median(calibrationBuffer.map { $0.size.width })
+            let medH = median(calibrationBuffer.map { $0.size.height })
+            let lockedBox = CGRect(x: medX, y: medY, width: medW, height: medH)
+            updateZones(for: lockedBox)
+            self.lastRimSource = .rimFallback
+        }
         
         self.isCalibrated = true
         self.calibrationBuffer.removeAll()
+        self.calibrationHoopBuffer.removeAll()
         
-        if config.debugMode {
+        if config.debugMode, let lockedBox = self.targetBox {
             log("✅ 校准完成")
             log("   篮筐位置: (\(String(format: "%.3f", lockedBox.midX)), \(String(format: "%.3f", lockedBox.midY))) 尺寸: \(String(format: "%.3f", lockedBox.width))×\(String(format: "%.3f", lockedBox.height))")
             log("   篮筐口核心区: x=[\(String(format: "%.3f", targetZone!.minX)), \(String(format: "%.3f", targetZone!.maxX))], y=[\(String(format: "%.3f", targetZone!.minY)), \(String(format: "%.3f", targetZone!.maxY))]")
@@ -245,6 +317,7 @@ public class AnalysisLogicService {
     }
     
     private func updateZones(for lockedBox: CGRect) {
+        self.currentHoopBox = nil
         let params = SensitivityParams.from(config.sensitivity)
         self.targetBox = lockedBox
         
@@ -278,51 +351,306 @@ public class AnalysisLogicService {
             height: netHeight
         )
     }
+
+    /// 基于真实 hoop（铁圈+篮网）框直接划分阶段 1 / 阶段 2 区域：
+    /// - 阶段 1 以 hoop 上沿 0%~36% 对应的铁圈口为准；
+    /// - 阶段 2 直接贴合 hoop 下半部真实篮网（38%~100%）并下延 35% 接住出网球，不再靠铁圈厚度 × 3.5 硬猜。
+    private func updateZones(forHoop hoopBox: CGRect) {
+        self.currentHoopBox = hoopBox
+        let rimBox = Self.estimateRimBox(fromHoop: hoopBox)
+        let params = SensitivityParams.from(config.sensitivity)
+        self.targetBox = rimBox
+
+        let entryHorizontalInset = rimBox.width * params.entryInsetRatio
+        let entryAboveHeight = max(config.targetZoneHeight, rimBox.height * 2.0)
+        self.targetZone = CGRect(
+            x: rimBox.minX + entryHorizontalInset,
+            y: rimBox.minY - entryAboveHeight,
+            width: max(rimBox.width - entryHorizontalInset * 2, rimBox.width * 0.5),
+            height: entryAboveHeight + rimBox.height * 1.06
+        )
+
+        let proximityMargin = rimBox.width * params.entryProximityFactor
+        self.proximityZone = CGRect(
+            x: rimBox.minX - proximityMargin,
+            y: rimBox.minY - entryAboveHeight,
+            width: rimBox.width + proximityMargin * 2,
+            height: entryAboveHeight + rimBox.height * 2.0
+        )
+
+        let netHorizontalMargin = hoopBox.width * 0.28
+        let netTop = rimBox.maxY + rimBox.height * 0.05
+        let netBottom = hoopBox.maxY + hoopBox.height * 0.35
+        let netHeight = max(config.targetZoneBelowHeight, netBottom - netTop)
+        self.belowTargetZone = CGRect(
+            x: hoopBox.minX - netHorizontalMargin,
+            y: netTop,
+            width: hoopBox.width + netHorizontalMargin * 2,
+            height: netHeight
+        )
+    }
     
-    /// 低频静默检查篮筐位置是否因机位碰歪发生偏移，连续两帧确认后再平滑更新
+    /// 低频静默检查篮筐位置是否因机位碰歪发生偏移（hoop 优先，无网或旧 3 类模型时 rim 兜底），连续两帧确认后再平滑更新
     public func checkPeriodicRimRecalibration(objects: [DetectedObject], timestamp: TimeInterval) {
         guard isCalibrated, let currentRim = self.targetBox else { return }
         let minConf = max(config.inferenceConfig.confidenceThreshold, 0.40)
-        let targets = objects.filter { targetLabels.contains($0.label.lowercased()) && $0.confidence >= minConf }
-        guard let best = targets.max(by: { $0.confidence < $1.confidence }) else {
-            pendingRecalibrationBox = nil
-            needsFollowupRimCheck = false
-            return
+        let hoops = objects.filter { hoopFallbackLabels.contains($0.label.lowercased()) && $0.confidence >= minConf }
+        let candidateRim: CGRect
+        let candidateHoop: CGRect?
+        if let bestHoop = hoops.max(by: { $0.confidence < $1.confidence }) {
+            candidateHoop = bestHoop.boundingBox.rect
+            candidateRim = Self.estimateRimBox(fromHoop: bestHoop.boundingBox.rect)
+        } else {
+            let targets = objects.filter { targetLabels.contains($0.label.lowercased()) && $0.confidence >= minConf }
+            guard let best = targets.max(by: { $0.confidence < $1.confidence }) else {
+                pendingRecalibrationBox = nil
+                pendingRecalibrationHoopBox = nil
+                needsFollowupRimCheck = false
+                return
+            }
+            candidateHoop = nil
+            candidateRim = best.boundingBox.rect
         }
-        let candidate = best.boundingBox.rect
-        let shift = hypot(candidate.midX - currentRim.midX, candidate.midY - currentRim.midY)
+        let shift = hypot(candidateRim.midX - currentRim.midX, candidateRim.midY - currentRim.midY)
         // 偏移 < 0.8% 视为稳定无变化；偏移 > 20% 视为异常误检
         guard shift >= 0.008 && shift <= 0.20 else {
             pendingRecalibrationBox = nil
+            pendingRecalibrationHoopBox = nil
             needsFollowupRimCheck = false
             return
         }
         if let pending = pendingRecalibrationBox {
-            let diffFromPending = hypot(candidate.midX - pending.midX, candidate.midY - pending.midY)
+            let diffFromPending = hypot(candidateRim.midX - pending.midX, candidateRim.midY - pending.midY)
             if diffFromPending <= 0.015 {
-                let smoothed = CGRect(
-                    x: currentRim.origin.x * 0.25 + candidate.origin.x * 0.75,
-                    y: currentRim.origin.y * 0.25 + candidate.origin.y * 0.75,
-                    width: currentRim.width * 0.25 + candidate.width * 0.75,
-                    height: currentRim.height * 0.25 + candidate.height * 0.75
-                )
-                updateZones(for: smoothed)
+                if let newHoop = candidateHoop ?? pendingRecalibrationHoopBox {
+                    let baseHoop = currentHoopBox ?? newHoop
+                    let smoothedHoop = CGRect(
+                        x: baseHoop.origin.x * 0.25 + newHoop.origin.x * 0.75,
+                        y: baseHoop.origin.y * 0.25 + newHoop.origin.y * 0.75,
+                        width: baseHoop.width * 0.25 + newHoop.width * 0.75,
+                        height: baseHoop.height * 0.25 + newHoop.height * 0.75
+                    )
+                    updateZones(forHoop: smoothedHoop)
+                    lastRimSource = .hoop
+                    logCallback?("🔄 [\(String(format: "%.0f", timestamp))s] 检测到机位轻微偏移(hoop)，已自动微调篮筐位置 -> (\(String(format: "%.3f", targetBox?.midX ?? 0)), \(String(format: "%.3f", targetBox?.midY ?? 0)))")
+                } else {
+                    let smoothed = CGRect(
+                        x: currentRim.origin.x * 0.25 + candidateRim.origin.x * 0.75,
+                        y: currentRim.origin.y * 0.25 + candidateRim.origin.y * 0.75,
+                        width: currentRim.width * 0.25 + candidateRim.width * 0.75,
+                        height: currentRim.height * 0.25 + candidateRim.height * 0.75
+                    )
+                    updateZones(for: smoothed)
+                    lastRimSource = .rimFallback
+                    logCallback?("🔄 [\(String(format: "%.0f", timestamp))s] 检测到机位轻微偏移(rim兜底)，已自动微调篮筐位置 -> (\(String(format: "%.3f", smoothed.midX)), \(String(format: "%.3f", smoothed.midY)))")
+                }
                 pendingRecalibrationBox = nil
+                pendingRecalibrationHoopBox = nil
                 needsFollowupRimCheck = false
-                logCallback?("🔄 [\(String(format: "%.0f", timestamp))s] 检测到机位轻微偏移，已自动微调篮筐位置 -> (\(String(format: "%.3f", smoothed.midX)), \(String(format: "%.3f", smoothed.midY)))")
             } else {
-                pendingRecalibrationBox = candidate
+                pendingRecalibrationBox = candidateRim
+                pendingRecalibrationHoopBox = candidateHoop
                 needsFollowupRimCheck = true
             }
         } else {
-            pendingRecalibrationBox = candidate
+            pendingRecalibrationBox = candidateRim
+            pendingRecalibrationHoopBox = candidateHoop
             needsFollowupRimCheck = true
         }
     }
     
+    // MARK: - 动态机位每帧篮筐追踪（hoop 原生分区优先，无网时 rim 兜底）
+
+    private func updateDynamicRim(objects: [DetectedObject], timestamp: TimeInterval) {
+        didSnapDynamicRim = false
+        guard isCalibrated, let currentRim = self.targetBox else { return }
+
+        // 清理超时的跳变候选，避免相隔很久的两次单帧误检凑成一次跳变
+        if pendingJumpBox != nil && (timestamp - pendingJumpTimestamp > dynamicJumpPendingExpiry) {
+            pendingJumpBox = nil
+        }
+
+        let hoopMinConf = max(config.inferenceConfig.confidenceThreshold, 0.25)
+        let hoops = objects.filter {
+            hoopFallbackLabels.contains($0.label.lowercased()) && $0.confidence >= hoopMinConf
+        }
+
+        if let bestHoop = selectBestDynamicCandidate(
+            from: hoops,
+            currentRim: currentRim,
+            boxTransform: Self.estimateRimBox(fromHoop:)
+        ) {
+            let wasLostLong = consecutiveTotalMisses >= dynamicSnapAfterMisses
+            consecutiveHoopMisses = 0
+            consecutiveTotalMisses = 0
+            applyDynamicHoopCandidate(
+                bestHoop.boundingBox.rect,
+                timestamp: timestamp,
+                wasLostLong: wasLostLong
+            )
+            return
+        }
+
+        consecutiveHoopMisses += 1
+
+        // 连续丢 hoop 达到阈值时，启用纯铁圈 rim 兜底（兼容无网/破网篮筐）
+        if consecutiveHoopMisses >= rimFallbackMissThreshold {
+            let rimMinConf = max(config.inferenceConfig.confidenceThreshold, 0.20)
+            let rims = objects.filter {
+                targetLabels.contains($0.label.lowercased()) && $0.confidence >= rimMinConf
+            }
+            if let bestRim = selectBestDynamicCandidate(
+                from: rims,
+                currentRim: currentRim,
+                boxTransform: { $0 }
+            ) {
+                let wasLostLong = consecutiveTotalMisses >= dynamicSnapAfterMisses
+                consecutiveTotalMisses = 0
+                applyDynamicRimFallbackCandidate(
+                    bestRim.boundingBox.rect,
+                    timestamp: timestamp,
+                    wasLostLong: wasLostLong
+                )
+                return
+            }
+        }
+
+        // hoop 与 rim 均未命中：累计全丢帧数并清空未确认的跳变候选
+        consecutiveTotalMisses += 1
+        pendingJumpBox = nil
+    }
+
+    private func selectBestDynamicCandidate(
+        from candidates: [DetectedObject],
+        currentRim: CGRect,
+        boxTransform: (CGRect) -> CGRect
+    ) -> DetectedObject? {
+        guard !candidates.isEmpty else { return nil }
+        if candidates.count == 1 { return candidates[0] }
+        let near = candidates.filter {
+            let rect = boxTransform($0.boundingBox.rect)
+            return hypot(rect.midX - currentRim.midX, rect.midY - currentRim.midY) < dynamicJumpThreshold
+        }
+        let bestOverall = candidates.max(by: { $0.confidence < $1.confidence })
+        if let bestNear = near.max(by: { $0.confidence < $1.confidence }) {
+            // 仅当远处的检测置信度显著更高（如切镜后新篮筐很清晰）时才允许考虑跳变
+            if let overall = bestOverall,
+               overall.confidence > bestNear.confidence + 0.18 {
+                return overall
+            }
+            return bestNear
+        }
+        return bestOverall
+    }
+
+    private func applyDynamicHoopCandidate(
+        _ hoopCandidate: CGRect,
+        timestamp: TimeInterval,
+        wasLostLong: Bool
+    ) {
+        guard let currentRim = self.targetBox else { return }
+        let estimatedRim = Self.estimateRimBox(fromHoop: hoopCandidate)
+        let shift = hypot(estimatedRim.midX - currentRim.midX, estimatedRim.midY - currentRim.midY)
+
+        if shift < dynamicJumpThreshold {
+            let alpha = dynamicHoopEMAAlpha
+            let baseHoop = currentHoopBox ?? hoopCandidate
+            let smoothedHoop = CGRect(
+                x: baseHoop.origin.x * (1 - alpha) + hoopCandidate.origin.x * alpha,
+                y: baseHoop.origin.y * (1 - alpha) + hoopCandidate.origin.y * alpha,
+                width: baseHoop.width * (1 - alpha) + hoopCandidate.width * alpha,
+                height: baseHoop.height * (1 - alpha) + hoopCandidate.height * alpha
+            )
+            updateZones(forHoop: smoothedHoop)
+            pendingJumpBox = nil
+            lastRimSource = .hoop
+            return
+        }
+
+        if confirmLargeJump(rimAnchor: estimatedRim, timestamp: timestamp, wasLostLong: wasLostLong) {
+            updateZones(forHoop: hoopCandidate)
+            lastRimSource = .hoop
+            finalizeDynamicSnap(to: estimatedRim, sourceLabel: "hoop", timestamp: timestamp)
+        }
+    }
+
+    private func applyDynamicRimFallbackCandidate(
+        _ rimCandidate: CGRect,
+        timestamp: TimeInterval,
+        wasLostLong: Bool
+    ) {
+        guard let currentRim = self.targetBox else { return }
+        let shift = hypot(rimCandidate.midX - currentRim.midX, rimCandidate.midY - currentRim.midY)
+
+        if shift < dynamicJumpThreshold {
+            let alpha = dynamicRimEMAAlpha
+            let smoothed = CGRect(
+                x: currentRim.origin.x * (1 - alpha) + rimCandidate.origin.x * alpha,
+                y: currentRim.origin.y * (1 - alpha) + rimCandidate.origin.y * alpha,
+                width: currentRim.width * (1 - alpha) + rimCandidate.width * alpha,
+                height: currentRim.height * (1 - alpha) + rimCandidate.height * alpha
+            )
+            updateZones(for: smoothed)
+            pendingJumpBox = nil
+            lastRimSource = .rimFallback
+            return
+        }
+
+        if confirmLargeJump(rimAnchor: rimCandidate, timestamp: timestamp, wasLostLong: wasLostLong) {
+            updateZones(for: rimCandidate)
+            lastRimSource = .rimFallback
+            finalizeDynamicSnap(to: rimCandidate, sourceLabel: "rim兜底", timestamp: timestamp)
+        }
+    }
+
+    private func confirmLargeJump(
+        rimAnchor: CGRect,
+        timestamp: TimeInterval,
+        wasLostLong: Bool
+    ) -> Bool {
+        if wasLostLong {
+            return true
+        }
+        if let pending = pendingJumpBox,
+           timestamp - pendingJumpTimestamp <= dynamicJumpPendingExpiry,
+           hypot(rimAnchor.midX - pending.midX, rimAnchor.midY - pending.midY) <= dynamicJumpConfirmRadius {
+            return true
+        }
+        pendingJumpBox = rimAnchor
+        pendingJumpTimestamp = timestamp
+        return false
+    }
+
+    private func finalizeDynamicSnap(to rimBox: CGRect, sourceLabel: String, timestamp: TimeInterval) {
+        pendingJumpBox = nil
+        didSnapDynamicRim = true
+        // 切镜/大幅跳变后清掉旧的穿框候选与球轨迹，避免跨镜头误判进球
+        resetStageTwoState()
+        ballTracker.reset()
+        logCallback?("📍 [\(String(format: "%.1f", timestamp))s] 动态机位检测到篮筐大幅移动(\(sourceLabel))，已切换 -> (\(String(format: "%.3f", rimBox.midX)), \(String(format: "%.3f", rimBox.midY)))")
+    }
+
+    /// 供外部候选扫描（如 AI 决策动态机位模式）复用同一套 hoop 优先 / rim 兜底追踪逻辑。
+    /// 未完成初始定位时先执行 3 帧快速定位，定位完成后每帧动态更新并返回当前铁圈锚框。
+    internal func updateDynamicRimForExternalScan(
+        objects: [DetectedObject],
+        timestamp: TimeInterval
+    ) -> CGRect? {
+        self.currentTimestamp = timestamp
+        if !isCalibrated {
+            _ = processCalibration(objects: objects)
+            return self.targetBox
+        }
+        updateDynamicRim(objects: objects, timestamp: timestamp)
+        return self.targetBox
+    }
+
     // MARK: - 双阶段穿框事件检测
     
     private func processEventDetection(objects: [DetectedObject], timestamp: TimeInterval) -> AnalysisEvent? {
+        if config.cameraMode == .dynamic {
+            updateDynamicRim(objects: objects, timestamp: timestamp)
+        }
         guard let rim = self.targetBox,
               let rimEntryZone = self.targetZone,
               let nearRimZone = self.proximityZone,

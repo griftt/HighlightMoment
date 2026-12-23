@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import VideoAnalysisSDK
 #if os(macOS)
 import AppKit
 #endif
@@ -13,9 +14,10 @@ import AppKit
 struct ImportStepOrientationView: View {
     @EnvironmentObject var localization: LocalizationManager
     @ObservedObject var session: ImportSession
+    @ObservedObject private var settings = SettingsService.shared
 
-    /// 除预览外，内边距、标题、提示和开关至少需要的高度
-    private static let minimumBodyHeight: CGFloat = 380
+    /// 除预览外，内边距、标题、提示和配置选项至少需要的高度
+    private static let minimumBodyHeight: CGFloat = 520
 
     var body: some View {
         GeometryReader { proxy in
@@ -45,10 +47,105 @@ struct ImportStepOrientationView: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
 
+            cameraModeCard
+
+            goalEngineCard
+
             manualRimToggle
         }
         .padding(26)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: settings.cameraMode) { _, mode in
+            // 动态机位每帧自动追踪篮筐，切过去时自动关闭手动标记
+            if mode == CameraMode.dynamic.rawValue && session.manualRimEnabled {
+                session.manualRimEnabled = false
+            }
+        }
+    }
+
+    private var isDynamicCamera: Bool {
+        settings.cameraMode == CameraMode.dynamic.rawValue
+    }
+
+    private var cameraModeCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: isDynamicCamera ? "video.and.waveform" : "video.fill")
+                        .foregroundColor(.brandOrange)
+                    Text("机位模式")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                }
+                Spacer()
+                Picker("", selection: $settings.cameraMode) {
+                    Text("固定机位").tag(CameraMode.fixed.rawValue)
+                    Text("动态机位").tag(CameraMode.dynamic.rawValue)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 190)
+            }
+
+            Text(
+                isDynamicCamera
+                    ? "每帧识别篮筐（hoop 原生篮网分区优先，无网时 rim 兜底），允许手持追拍与切镜大幅跳变。"
+                    : "开局校准（hoop 优先 / rim 兜底）后锁定篮筐，适合三脚架固定机位。"
+            )
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.04))
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.07), lineWidth: 1)
+        )
+    }
+
+    private var goalEngineCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: settings.isAIDecisionMode ? "wand.and.stars" : "cpu")
+                        .foregroundColor(.brandOrange)
+                    Text("进球检测引擎")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                }
+                Spacer()
+                Picker("", selection: $settings.goalDetectionMode) {
+                    Text("本地算法").tag("local")
+                    Text("AI 决策").tag("ai_decision")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 190)
+            }
+
+            if settings.isAIDecisionMode {
+                let hasKey = settings.makeGoalDecisionStrategy() != nil
+                Text(
+                    hasKey
+                        ? (isDynamicCamera
+                            ? "当前策略：\(settings.goalDecisionSummaryLabel)（动态机位下全图每帧追踪，送审走全画面慢放）"
+                            : "当前策略：\(settings.goalDecisionSummaryLabel)（阈值 \(String(format: "%.2f", settings.goalDecisionConfirmThreshold))，仅上传无声慢放局部素材）")
+                        : "⚠️ 尚未配置 AI 决策 API Key，请先前往「设置 → 进球检测引擎」填写。"
+                )
+                .font(.caption)
+                .foregroundColor(hasKey ? .secondary : .brandOrange)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.04))
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.07), lineWidth: 1)
+        )
     }
 
     private var manualRimToggle: some View {
@@ -56,18 +153,24 @@ struct ImportStepOrientationView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Image(systemName: "scope")
-                        .foregroundColor(.brandOrange)
+                        .foregroundColor(isDynamicCamera ? .secondary : .brandOrange)
                     Text(localization.t("import_manual_rim_toggle"))
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(isDynamicCamera ? .secondary : .white)
                 }
-                Text(localization.t("import_manual_rim_desc"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    isDynamicCamera
+                        ? "动态机位每帧自动追踪篮筐，无需手动标记。"
+                        : localization.t("import_manual_rim_desc")
+                )
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .toggleStyle(SwitchToggleStyle(tint: .brandOrange))
+        .disabled(isDynamicCamera)
+        .opacity(isDynamicCamera ? 0.65 : 1.0)
         .padding(14)
         .background(Color.brandOrange.opacity(session.manualRimEnabled ? 0.08 : 0.02))
         .cornerRadius(12)

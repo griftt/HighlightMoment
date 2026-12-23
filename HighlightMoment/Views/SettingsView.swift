@@ -143,6 +143,36 @@ struct SettingsView: View {
                         Divider()
                             .background(Color.white.opacity(0.08))
 
+                        // 机位模式（固定机位 / 动态机位每帧追踪篮筐）
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 12) {
+                                Text("机位模式")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.85))
+
+                                Spacer()
+
+                                Picker("", selection: $settings.cameraMode) {
+                                    Text("固定机位").tag(CameraMode.fixed.rawValue)
+                                    Text("动态机位").tag(CameraMode.dynamic.rawValue)
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .frame(maxWidth: 220)
+                            }
+
+                            Text(
+                                settings.cameraMode == CameraMode.dynamic.rawValue
+                                    ? "检测阶段每帧识别篮筐（hoop 原生篮网分区优先，无网时 rim 兜底），支持手持摇镜与切镜大范围跳变。"
+                                    : "开局校准（hoop 优先 / rim 兜底）后锁定篮筐，检测阶段仅追踪篮球并每 60s 静默微调一次；适合三脚架固定机位。"
+                            )
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        }
+
+                        Divider()
+                            .background(Color.white.opacity(0.08))
+
                         // 进球判定冷却：连续进球间隔短时调低，避免后一球被吞
                         VStack(alignment: .leading, spacing: 5) {
                             sliderRow(

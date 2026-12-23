@@ -102,15 +102,23 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         notifyLog("     - 事件窗口: \(config.eventWindow)s")
         notifyLog("     - 事件冷却: \(config.eventCooldown)s")
         notifyLog("     - 目标区域高度: \(config.targetZoneHeight)")
+        notifyLog("     - 机位模式: \(config.cameraMode == .dynamic ? "动态机位（每帧识筐，hoop 原生分区优先 / rim 兜底）" : "固定机位（hoop 原生分区优先 / rim 兜底）")")
         notifyLog("     - 灵敏度模式: \(config.sensitivity.rawValue)")
         notifyLog("   • 调试模式: \(config.debugMode ? "开启" : "关闭")")
         notifyLog(String(repeating: "=", count: 60) + "\n")
         
-        // 若预设了初始校准框，直接切换为仅检测篮球目标；否则校准期仅检测篮筐
-        if let preset = config.initialCalibratedBox, preset.width > 0.005, preset.height > 0.005 {
+        // 动态机位：全程全图识别篮筐（rim + hoop）+ 篮球；
+        // 固定机位：若预设了初始校准框直接仅检测篮球，否则校准期仅检测篮筐。
+        if config.cameraMode == .dynamic {
+            let dynamicLabels = config.targetLabels
+                .union(config.hoopFallbackLabels)
+                .union(config.objectLabels)
+            inferenceService.updateLabelFilter(dynamicLabels)
+            inferenceService.updateRegionOfInterest(nil)
+        } else if let preset = config.initialCalibratedBox, preset.width > 0.005, preset.height > 0.005 {
             inferenceService.updateLabelFilter(config.objectLabels)
         } else {
-            inferenceService.updateLabelFilter(config.targetLabels)
+            inferenceService.updateLabelFilter(config.targetLabels.union(config.hoopFallbackLabels))
             inferenceService.updateRegionOfInterest(nil)
         }
 
@@ -202,13 +210,15 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         let orientedAspect = max(0.25, orientedWidth / max(1.0, orientedHeight))
 
         if let presetBox = logicService.lockedRimBox {
-            if Self.shouldApplyLockedRimROI(for: presetBox, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
+            if config.cameraMode == .fixed && Self.shouldApplyLockedRimROI(for: presetBox, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
                 let roi = computeLockedRimROI(for: presetBox, orientedAspect: orientedAspect)
                 inferenceService.updateRegionOfInterest(roi)
                 notifyLog("🔍 已启用远景篮筐局部高分 ROI 放大 (\(String(format: "%.2f", roi.width))×\(String(format: "%.2f", roi.height)))")
             }
             notifyEvent(.calibrated(box: presetBox))
-            notifyLog("🔗 已直接复用锁定的篮筐坐标，秒进检测状态")
+            notifyLog(config.cameraMode == .dynamic
+                ? "🔗 已载入初始篮筐坐标，动态模式下将继续每帧实时追踪"
+                : "🔗 已直接复用锁定的篮筐坐标，秒进检测状态")
         }
 
         let sparseInterval = max(0.0, Double(max(1, config.frameSkip)) / 30.0 - 0.004)
@@ -262,7 +272,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 lastInferTimestamp = timestamp
 
                 let dueForPeriodicCheck: Bool
-                if logicService.isCalibrated, let interval = config.periodicRecalibrationInterval, interval > 0 {
+                if config.cameraMode == .fixed, logicService.isCalibrated, let interval = config.periodicRecalibrationInterval, interval > 0 {
                     let waitInterval = logicService.needsFollowupRimCheck ? 2.0 : interval
                     dueForPeriodicCheck = (timestamp - lastRimCheckTime) >= waitInterval
                 } else {
@@ -271,7 +281,11 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
 
                 if dueForPeriodicCheck {
                     inferenceService.updateRegionOfInterest(nil)
-                    inferenceService.updateLabelFilter(config.targetLabels.union(config.objectLabels))
+                    inferenceService.updateLabelFilter(
+                        config.targetLabels
+                            .union(config.hoopFallbackLabels)
+                            .union(config.objectLabels)
+                    )
                 }
 
                 // 执行推理
@@ -310,8 +324,13 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 }
 
                 // 处理逻辑
-                if let event = logicService.processFrame(objects: objects, timestamp: timestamp) {
+                let event = logicService.processFrame(objects: objects, timestamp: timestamp)
+                if config.cameraMode == .dynamic, logicService.didSnapDynamicRim, let snappedBox = logicService.lockedRimBox {
+                    notifyEvent(.calibrated(box: snappedBox))
+                }
+                if let event {
                     if case .calibrated(let box) = event,
+                       config.cameraMode == .fixed,
                        Self.shouldApplyLockedRimROI(for: box, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
                         let roi = computeLockedRimROI(for: box, orientedAspect: orientedAspect)
                         inferenceService.updateRegionOfInterest(roi)
@@ -559,12 +578,24 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
 
         case .calibrated(let box):
             notifyEvent(event)
-            // 篮筐位置已锁定，后续仅检测篮球，不再检测篮筐
-            inferenceService.updateLabelFilter(config.objectLabels)
-            notifyLog("\n✅ 校准完成！")
-            notifyLog("   • 目标位置: x=\(String(format: "%.3f", box.origin.x)), y=\(String(format: "%.3f", box.origin.y))")
-            notifyLog("   • 目标大小: w=\(String(format: "%.3f", box.size.width)), h=\(String(format: "%.3f", box.size.height))")
-            notifyLog("   • 已锁定篮筐位置，后续仅检测篮球\n")
+            if config.cameraMode == .dynamic {
+                // 动态机位：保持 rim + hoop + 篮球 标签过滤，全程全图实时追踪
+                let dynamicLabels = config.targetLabels
+                    .union(config.hoopFallbackLabels)
+                    .union(config.objectLabels)
+                inferenceService.updateLabelFilter(dynamicLabels)
+                notifyLog("\n✅ 初始定位完成（动态机位）！")
+                notifyLog("   • 初始位置: x=\(String(format: "%.3f", box.origin.x)), y=\(String(format: "%.3f", box.origin.y))")
+                notifyLog("   • 初始大小: w=\(String(format: "%.3f", box.size.width)), h=\(String(format: "%.3f", box.size.height))")
+                notifyLog("   • 后续每帧继续识别篮筐（hoop 原生篮网分区优先，无网时 rim 兜底）\n")
+            } else {
+                // 固定机位：篮筐位置已锁定，后续仅检测篮球，不再检测篮筐
+                inferenceService.updateLabelFilter(config.objectLabels)
+                notifyLog("\n✅ 校准完成！")
+                notifyLog("   • 目标位置: x=\(String(format: "%.3f", box.origin.x)), y=\(String(format: "%.3f", box.origin.y))")
+                notifyLog("   • 目标大小: w=\(String(format: "%.3f", box.size.width)), h=\(String(format: "%.3f", box.size.height))")
+                notifyLog("   • 已锁定篮筐位置，后续仅检测篮球\n")
+            }
 
         case .eventDetected(let timestamp, let metadata, let verdict, let evidence):
             eventCount += 1
@@ -633,11 +664,8 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         if configEnabled { return true }
         let safeAspect = max(0.1, orientedAspect)
         let distantRimTrigger: CGFloat = 0.055
-        if safeAspect >= 1.0 {
-            return rimBox.width > 0 && rimBox.width < distantRimTrigger
-        } else {
-            return rimBox.height > 0 && rimBox.height < distantRimTrigger
-        }
+        // 铁圈本身是扁椭圆，竖屏下同样按宽度判断是否属于超远景小篮筐（避免误把正常高度 ~0.02 的近/中景铁圈裁成超小方框）
+        return rimBox.width > 0 && rimBox.width < distantRimTrigger
     }
 
     /// 计算围绕已锁定篮筐的等像素宽高比（1:1 正方形像素区）局部高分 ROI
@@ -667,9 +695,10 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 rw = min(1.0, max(defaultMinROISpan, rh / safeAspect))
             }
         } else {
-            if rimBox.height > 0 && rimBox.height < distantRimTrigger {
-                rh = min(defaultMinROISpan, max(distantMinROISpan, rimBox.height / targetRimSpanInROI))
-                rw = min(0.86, max(0.35, rh / safeAspect))
+            let rimSpan = rimBox.width > 0 ? rimBox.width : rimBox.height
+            if rimSpan > 0 && rimSpan < distantRimTrigger {
+                rw = min(defaultMinROISpan, max(distantMinROISpan, rimSpan / targetRimSpanInROI))
+                rh = min(0.86, max(0.35, rw * safeAspect))
             } else {
                 // 竖屏画面（如 9:16）：取 ~86%+ 宽度与对应的正方形像素高度
                 rw = min(1.0, max(0.86, rimBox.width * 7.5))

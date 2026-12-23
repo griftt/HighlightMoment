@@ -86,7 +86,8 @@ public enum GoalDecisionMediaBuilder {
         rotate180: Bool,
         config: GoalDecisionConfig,
         preferredMedia: GoalDecisionMediaKind,
-        workDirectory: URL
+        workDirectory: URL,
+        forceFullFrame: Bool = false
     ) async throws -> (media: GoalDecisionMedia, reviewMode: GoalDecisionReviewMode) {
         guard let videoTrack = asset.tracks(withMediaType: .video).first else {
             throw VideoAnalysisError.readerCreationFailed("找不到视频轨道")
@@ -94,7 +95,7 @@ public enum GoalDecisionMediaBuilder {
         let orientedSize = displaySize(for: videoTrack)
         let frameW = max(2, Int(orientedSize.width.rounded()))
         let frameH = max(2, Int(orientedSize.height.rounded()))
-        let useROI = shouldUseRimROI(
+        let useROI = !forceFullFrame && shouldUseRimROI(
             rimBox: rimBox,
             frameWidth: frameW,
             frameHeight: frameH,

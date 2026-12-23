@@ -23,13 +23,19 @@ yolo26s_<类别数>cls_<训练批次>_<日期>.mlpackage
 
 | 模型 | 训练数据 | val mAP50 | 状态 |
 |---|---|---|---|
-| `yolo26s_3cls_mix_20261213` | `~/Desktop/篮球/finetune-1213-mix`（430 训练 / 76 验证） | 新机位 0.885 / 篮底 0.978 / 混合 0.952 | **v0.5.2 起内置** |
+| `yolo26s_4cls_v2_20261222` | `~/Desktop/篮球/finetune-4cls-v2`（4,874 训练 incl. 800 近景裁剪放大 / 484 验证；4 类多尺度，640×640） | 总体 0.918（ball 0.756 / rim 0.961 / person 0.975 / hoop 0.981） | **当前分支内置**（`feat/yolo26s-4cls-multiangle`，仅替换 App，CLI 未换） |
+| `yolo26s_4cls_multiangle_20261222` | `~/Desktop/篮球/finetune-4cls-multiangle`（1,230 训练 / 196 验证；`finetune-1213-mix` + E-BARD 抽样） | 总体 0.914（ball 0.760 / rim 0.948 / person 0.966 / hoop 0.980） | 保留回退 |
+| `yolo26s_3cls_mix_20261213` | `~/Desktop/篮球/finetune-1213-mix`（430 训练 / 76 验证） | 新机位 0.885 / 篮底 0.978 / 混合 0.952 | v0.5.2 内置，保留回退 |
 | `yolo26s_3cls_legacy_20260305` | `~/Desktop/历史篮球/20260111bak2` | 篮底 val 0.988（旧口径，未在当前验证集复测） | v0.5.1 及之前的旧模型，保留回退 |
 
 校验值：
 
 | 文件 | sha256 |
 |---|---|
+| `yolo26s_4cls_v2_20261222.pt` | `39cd5a06c7c4280b3ed906036997537a92262f1ecd26cfd9b838446bddbe4a6f` |
+| `yolo26s_4cls_v2_20261222.mlpackage` 的 `weight.bin` | `85876e4e92e9f4296c82e1b6d04dcae0a85db2ac24b35110cc97a9770b699ec2` |
+| `yolo26s_4cls_multiangle_20261222.pt` | `d5a812bde7b205580fb10200657e0a16dd1358322bef7f047ee092f9b34874d1` |
+| `yolo26s_4cls_multiangle_20261222.mlpackage` 的 `weight.bin` | `5ec7dc4ec79a7556d9f35fb7e63168e5e0b0361bb60556033153ac2ff28d40b4` |
 | `yolo26s_3cls_mix_20261213.pt` | `5ae6c38e13a0f509701ac6dd2ae72506b2f5883e0a9d22a7e251bc20b6c40651` |
 | `yolo26s_3cls_mix_20261213.mlpackage` 的 `weight.bin` | `780ebb28603a92d9f2d71d73666b5452dc327a1079be32bd6acdb0af62c3ba09` |
 | `yolo26s_3cls_legacy_20260305.pt` | `30daffced957fda7ff3737f389bc5d35773e7b29cd36044e3e959301bb2b2abc` |

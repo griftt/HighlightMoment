@@ -192,6 +192,7 @@ class ProcessingViewModel: ObservableObject {
         taskConfig.clipTrailTime = settings.clipTrailSeconds
         taskConfig.maxConcurrentExports = settings.clipMaxConcurrent
         taskConfig.exportTimeout = settings.clipExportTimeout
+        let cameraMode = CameraMode(rawValue: settings.cameraMode) ?? .fixed
         let sensitivity = DetectionSensitivity(rawValue: settings.detectionSensitivity) ?? .highRecall
         let ballTrackerRaw = settings.ballTracker
         let emitAmbiguousGoals = settings.emitAmbiguousGoals
@@ -208,6 +209,7 @@ class ProcessingViewModel: ObservableObject {
             do {
                 let sdkConfig = self.convertToSDKConfig(
                     frozenConfig,
+                    cameraMode: cameraMode,
                     sensitivity: sensitivity,
                     ballTracker: ballTrackerRaw,
                     rotate180: item.rotate180,
@@ -371,6 +373,7 @@ class ProcessingViewModel: ObservableObject {
     
     private func convertToSDKConfig(
         _ config: DetectorConfig,
+        cameraMode: CameraMode = .fixed,
         sensitivity: DetectionSensitivity,
         ballTracker: String,
         rotate180: Bool,
@@ -397,10 +400,11 @@ class ProcessingViewModel: ObservableObject {
             eventCooldown: config.shotCooldown,
             debugMode: config.debugMode,
             maxLogCount: config.maxLogCount,
+            cameraMode: cameraMode,
             sensitivity: sensitivity,
             ballTracker: BallTrackerKind(rawValue: ballTracker) ?? .ocSort,
-            // 手动标注时关闭周期性重校准，避免斜角下误检把框挪走
-            periodicRecalibrationInterval: isManualRim ? nil : 60.0,
+            // 手动标注或动态机位（每帧识筐）时关闭周期性重校准
+            periodicRecalibrationInterval: (isManualRim || cameraMode == .dynamic) ? nil : 60.0,
             rotate180: rotate180,
             initialCalibratedBox: initialCalibratedBox,
             startingEventIndex: startingEventIndex,
@@ -546,10 +550,14 @@ class ProcessingViewModel: ObservableObject {
             
         case .calibrated(let box):
             DispatchQueue.main.async { [weak self] in
-                self?.calibratedRimBox = box
-                self?.sharedLockedRimBox = box
-                self?.currentStageKey = "dashboard_status_analyz"
-                self?.logs.append("✅ 校准完成，已锁定篮筐位置")
+                guard let self = self else { return }
+                let isInitialLock = (self.calibratedRimBox == nil)
+                self.calibratedRimBox = box
+                self.sharedLockedRimBox = box
+                self.currentStageKey = "dashboard_status_analyz"
+                if isInitialLock {
+                    self.logs.append("✅ 校准完成，已锁定篮筐位置")
+                }
             }
             
         case .custom(let name, let data):

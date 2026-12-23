@@ -17,24 +17,24 @@ struct FreeAngleGuidePage: View {
             HStack(spacing: 12) {
                 stepCard(
                     number: "1",
-                    title: isCN ? "固定机位" : "Fixed Mount",
+                    title: isCN ? "多角度自动识筐" : "Auto Multi-Angle",
                     detail: isCN
-                        ? "三脚架或立杆，任意位置；不要手持跟拍"
-                        : "Tripod or pole anywhere; no handheld panning"
+                        ? "侧面、斜角、近景均可自动识别篮筐（hoop 优先），默认无需手动标注"
+                        : "Side, angled, and close-up views auto-detect the hoop by default"
                 )
                 stepCard(
                     number: "2",
-                    title: isCN ? "开启手动标注" : "Manual Rim Mark",
+                    title: isCN ? "手持/切镜选动态" : "Dynamic Mode",
                     detail: isCN
-                        ? "导入向导 →「画面」→ 开启手动标注"
-                        : "Import wizard → Framing → enable manual marking"
+                        ? "导入向导 →「画面」→ 切到「动态机位」，每帧自动追踪篮筐并支持切镜"
+                        : "Import wizard → Framing → Dynamic mode tracks the hoop every frame"
                 )
                 stepCard(
                     number: "3",
-                    title: isCN ? "框住篮筐" : "Box the Rim",
+                    title: isCN ? "极端场景再手动" : "Manual Fallback",
                     detail: isCN
-                        ? "至少 3 帧只框篮筐，再开始分析"
-                        : "Box the rim on 3+ frames, then start"
+                        ? "仅在极暗、模糊或遮挡导致自动校准失败时，在固定机位下开启手动标筐"
+                        : "Only enable manual rim marking in fixed mode if dark or occluded"
                 )
             }
 
@@ -55,7 +55,7 @@ struct FreeAngleGuidePage: View {
                     .background(Color.brandOrange.opacity(0.16))
                     .cornerRadius(5)
 
-                Text(isCN ? "自由机位" : "Any Fixed Angle")
+                Text(isCN ? "自由与动态机位" : "Free & Dynamic Angles")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(.white)
 
@@ -73,8 +73,8 @@ struct FreeAngleGuidePage: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(isCN
-                     ? "条件允许时，仍优先篮下立柱机位"
-                     : "When possible, still prefer the hoop pole mount")
+                     ? "支持多角度固定机位与手持/切镜动态追踪；条件允许时仍优先固定机位"
+                     : "Supports multi-angle fixed & dynamic handheld/cuts; fixed mount remains most accurate")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }
@@ -132,8 +132,8 @@ struct FreeAngleGuidePage: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(isCN
-                     ? "整场保持机位不动 · 只框篮筐，不用框网 · 篮筐被遮挡时可能漏检"
-                     : "Keep the camera fixed · Box rim only, not the net · Occluded rim may miss")
+                     ? "动态机位同时支持本地算法与 AI 决策 · 倒置画面先开 180° 旋转 · 手动兜底时只框铁圈"
+                     : "Dynamic mode works with both Local & AI Decision · Enable 180° rotate if upside down · Box rim only when marking manually")
                     .font(.system(size: 11.5))
                     .foregroundColor(.white.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
