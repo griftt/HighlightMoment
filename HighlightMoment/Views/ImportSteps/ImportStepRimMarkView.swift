@@ -662,7 +662,9 @@ struct ImportStepRimMarkView: View {
     }
 
     private func dragGesture(imageFrame: CGRect, container: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: .local)
+        // 手势在 scaleEffect 内部，局部触发距离需按当前缩放倍数折算，避免放大后画小框不跟手
+        let minDistance = max(1, 4 / max(zoomScale, 1))
+        return DragGesture(minimumDistance: minDistance, coordinateSpace: .local)
             .onChanged { value in
                 if dragMode == nil {
                     // 放大后默认仍然是框选；按住 ⌥ 才切换成平移

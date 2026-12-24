@@ -16,6 +16,19 @@ struct SidebarUpdateBadge: View {
     @State private var isHovering = false
 
     var body: some View {
+        #if APP_STORE
+        HStack(spacing: 6) {
+            appLogo
+                .frame(width: 13, height: 13)
+            Text("v\(DistributionChannel.appVersion)")
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundColor(.white.opacity(0.65))
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(Color.white.opacity(0.05)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        #else
         Button(action: handleTap) {
             HStack(spacing: 6) {
                 leadingIcon
@@ -46,6 +59,7 @@ struct SidebarUpdateBadge: View {
         .help(helpText)
         .accessibilityLabel(helpText)
         .task { checker.checkIfNeeded() }
+        #endif
     }
 
     // MARK: - 子视图

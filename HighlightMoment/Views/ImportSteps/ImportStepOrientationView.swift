@@ -73,14 +73,14 @@ struct ImportStepOrientationView: View {
                 HStack(spacing: 8) {
                     Image(systemName: isDynamicCamera ? "video.and.waveform" : "video.fill")
                         .foregroundColor(.brandOrange)
-                    Text("机位模式")
+                    Text(localization.t("settings_camera_mode"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(.white)
                 }
                 Spacer()
                 Picker("", selection: $settings.cameraMode) {
-                    Text("固定机位").tag(CameraMode.fixed.rawValue)
-                    Text("动态机位").tag(CameraMode.dynamic.rawValue)
+                    Text(localization.t("settings_camera_mode_fixed")).tag(CameraMode.fixed.rawValue)
+                    Text(localization.t("settings_camera_mode_dynamic")).tag(CameraMode.dynamic.rawValue)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -89,8 +89,8 @@ struct ImportStepOrientationView: View {
 
             Text(
                 isDynamicCamera
-                    ? "每帧识别篮筐（hoop 原生篮网分区优先，无网时 rim 兜底），允许手持追拍与切镜大幅跳变。"
-                    : "开局校准（hoop 优先 / rim 兜底）后锁定篮筐，适合三脚架固定机位。"
+                    ? localization.t("import_camera_mode_dynamic_desc")
+                    : localization.t("import_camera_mode_fixed_desc")
             )
             .font(.caption)
             .foregroundColor(.secondary)
@@ -111,14 +111,14 @@ struct ImportStepOrientationView: View {
                 HStack(spacing: 8) {
                     Image(systemName: settings.isAIDecisionMode ? "wand.and.stars" : "cpu")
                         .foregroundColor(.brandOrange)
-                    Text("进球检测引擎")
+                    Text(localization.t("settings_goal_engine_title"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(.white)
                 }
                 Spacer()
                 Picker("", selection: $settings.goalDetectionMode) {
-                    Text("本地算法").tag("local")
-                    Text("AI 决策").tag("ai_decision")
+                    Text(localization.t("settings_goal_engine_local")).tag("local")
+                    Text(localization.t("import_goal_engine_ai_short")).tag("ai_decision")
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -130,9 +130,9 @@ struct ImportStepOrientationView: View {
                 Text(
                     hasKey
                         ? (isDynamicCamera
-                            ? "当前策略：\(settings.goalDecisionSummaryLabel)（动态机位下全图每帧追踪，送审走全画面慢放）"
-                            : "当前策略：\(settings.goalDecisionSummaryLabel)（阈值 \(String(format: "%.2f", settings.goalDecisionConfirmThreshold))，仅上传无声慢放局部素材）")
-                        : "⚠️ 尚未配置 AI 决策 API Key，请先前往「设置 → 进球检测引擎」填写。"
+                            ? localization.t("import_goal_ai_dynamic_hint", arguments: [settings.goalDecisionSummaryLabel])
+                            : localization.t("import_goal_ai_fixed_hint", arguments: [settings.goalDecisionSummaryLabel, String(format: "%.2f", settings.goalDecisionConfirmThreshold)]))
+                        : localization.t("import_goal_ai_missing_key")
                 )
                 .font(.caption)
                 .foregroundColor(hasKey ? .secondary : .brandOrange)
@@ -160,7 +160,7 @@ struct ImportStepOrientationView: View {
                 }
                 Text(
                     isDynamicCamera
-                        ? "动态机位每帧自动追踪篮筐，无需手动标记。"
+                        ? localization.t("import_manual_rim_dynamic_desc")
                         : localization.t("import_manual_rim_desc")
                 )
                 .font(.caption)

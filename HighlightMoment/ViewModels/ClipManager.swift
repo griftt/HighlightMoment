@@ -30,6 +30,31 @@ enum MergeAspectMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+#if os(macOS)
+/// 球员头像内存缓存：按 path + mtime 复用已解码的 NSImage，避免滚动与重绘时主线程反复读盘解码。
+enum AvatarImageCache {
+    private static let cache: NSCache<NSString, NSImage> = {
+        let c = NSCache<NSString, NSImage>()
+        c.countLimit = 160
+        return c
+    }()
+
+    static func image(atPath path: String) -> NSImage? {
+        let attrs = try? FileManager.default.attributesOfItem(atPath: path)
+        let mtime = (attrs?[.modificationDate] as? Date).map { Int($0.timeIntervalSince1970) } ?? 0
+        let key = "\(path)|\(mtime)" as NSString
+        if let cached = cache.object(forKey: key) {
+            return cached
+        }
+        guard let image = NSImage(contentsOfFile: path) else { return nil }
+        var rect = CGRect(origin: .zero, size: image.size)
+        _ = image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        cache.setObject(image, forKey: key)
+        return image
+    }
+}
+#endif
+
 // MARK: - 切片持久化元数据（支持无损重切、9:16 篮筐锚点与重叠去重）
 struct ClipMetadataEntry: Codable, Equatable {
     var sourceVideoPath: String?
@@ -494,8 +519,9 @@ class ClipManager: ObservableObject {
     }
     
     private init() {
-        createClipsDirectoryIfNeeded()
-        loadMetadataFromDisk()
+        if !SettingsService.shared.customOutputDirectory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            SecurityScopedBookmarkStore.shared.restoreBookmark(forKey: SecurityScopedBookmarkStore.outputDirectoryKey)
+        }
         reloadClips()
     }
 
@@ -1048,6 +1074,13 @@ class ClipManager: ObservableObject {
         var targetFPS: Float = 30.0
         var instructions: [AVMutableVideoCompositionInstruction] = []
         var firstVideoSet = false
+        var firstTransform: CGAffineTransform = .identity
+        var firstNaturalSize: CGSize = .zero
+        var firstVideoCodec: FourCharCode?
+        var firstHasAudio: Bool?
+        var firstAudioCodec: FourCharCode?
+        var canPassthrough = (aspectMode == .original)
+        var assetCache: [URL: AVURLAsset] = [:]
 
         let mergePlan = Self.planMergeSegments(for: selectedClips)
         var sessionRimFallback: [String: CGRect] = [:]
@@ -1058,7 +1091,15 @@ class ClipManager: ObservableObject {
         }
 
         for seg in mergePlan.segments {
-            let asset = AVURLAsset(url: seg.assetURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+            try Task.checkCancellation()
+            let asset: AVURLAsset
+            if let cached = assetCache[seg.assetURL] {
+                asset = cached
+            } else {
+                let created = AVURLAsset(url: seg.assetURL)
+                assetCache[seg.assetURL] = created
+                asset = created
+            }
             let assetSeconds = asset.duration.seconds
             guard assetSeconds > 0.05,
                   let srcVideo = asset.tracks(withMediaType: .video).first else {
@@ -1075,23 +1116,44 @@ class ClipManager: ObservableObject {
             let timeRange = CMTimeRange(start: rangeStart, duration: rangeDuration)
             try compVideoTrack.insertTimeRange(timeRange, of: srcVideo, at: cursorTime)
 
-            if let srcAudio = asset.tracks(withMediaType: .audio).first, let compAudioTrack = compAudioTrack {
+            let srcAudio = asset.tracks(withMediaType: .audio).first
+            if let srcAudio, let compAudioTrack = compAudioTrack {
                 try? compAudioTrack.insertTimeRange(timeRange, of: srcAudio, at: cursorTime)
             }
 
             let naturalSize = srcVideo.naturalSize
             let preferred = srcVideo.preferredTransform
+            let videoCodec = Self.mediaSubType(of: srcVideo)
+            let hasAudio = (srcAudio != nil)
+            let audioCodec = srcAudio.flatMap { Self.mediaSubType(of: $0) }
             let transformedRect = CGRect(origin: .zero, size: naturalSize).applying(preferred)
             let uprightSize = CGSize(width: abs(transformedRect.width), height: abs(transformedRect.height))
 
             if !firstVideoSet {
                 firstVideoSet = true
+                firstTransform = preferred
+                firstNaturalSize = naturalSize
+                firstVideoCodec = videoCodec
+                firstHasAudio = hasAudio
+                firstAudioCodec = audioCodec
                 targetFPS = max(24, srcVideo.nominalFrameRate)
                 switch aspectMode {
                 case .original:
                     renderSize = uprightSize
                 case .vertical9x16:
                     renderSize = CGSize(width: 1080, height: 1920)
+                }
+            }
+
+            // 只有原比例、无旋转且各片段分辨率/方向/音视频编码完全一致时，才能无损直通拼接。
+            if canPassthrough {
+                let sameSize = abs(naturalSize.width - firstNaturalSize.width) < 0.5
+                    && abs(naturalSize.height - firstNaturalSize.height) < 0.5
+                let sameTransform = preferred == firstTransform
+                let sameVideoCodec = (videoCodec != nil && videoCodec == firstVideoCodec)
+                let sameAudio = (hasAudio == firstHasAudio) && (!hasAudio || (audioCodec != nil && audioCodec == firstAudioCodec))
+                if seg.applyRotate180 || !sameSize || !sameTransform || !sameVideoCodec || !sameAudio {
+                    canPassthrough = false
                 }
             }
 
@@ -1152,25 +1214,74 @@ class ClipManager: ObservableObject {
         guard cursorTime.seconds > 0 else {
             throw NSError(domain: "ClipManager", code: 3, userInfo: [NSLocalizedDescriptionKey: "没有可合并的有效视频轨道"])
         }
-        
+
+        if firstVideoSet {
+            compVideoTrack.preferredTransform = firstTransform
+        }
+
+        // 优先尝试无损直通拼接（零重编码、保留原画质与原码率、速度极快）。
+        if canPassthrough {
+            do {
+                return try await runExportSession(
+                    composition: composition,
+                    presetName: AVAssetExportPresetPassthrough,
+                    videoComposition: nil,
+                    shouldOptimizeForNetworkUse: false,
+                    outputURL: outputURL,
+                    onProgress: onProgress
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // Passthrough 不兼容该素材组合时，自动清理并回退到重编码。
+                Self.removeTempOutput(at: outputURL)
+                try Task.checkCancellation()
+            }
+        }
+
         let videoComposition = AVMutableVideoComposition()
         videoComposition.renderSize = renderSize
         videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(targetFPS.rounded()))
         videoComposition.instructions = instructions
-        
-        try? FileManager.default.removeItem(at: outputURL)
-        
-        guard let exporter = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
+
+        return try await runExportSession(
+            composition: composition,
+            presetName: AVAssetExportPresetHighestQuality,
+            videoComposition: videoComposition,
+            shouldOptimizeForNetworkUse: true,
+            outputURL: outputURL,
+            onProgress: onProgress
+        )
+    }
+
+    private func runExportSession(
+        composition: AVMutableComposition,
+        presetName: String,
+        videoComposition: AVMutableVideoComposition?,
+        shouldOptimizeForNetworkUse: Bool,
+        outputURL: URL,
+        onProgress: @escaping (Double) -> Void
+    ) async throws -> URL {
+        Self.removeTempOutput(at: outputURL)
+
+        guard let exporter = AVAssetExportSession(asset: composition, presetName: presetName) else {
             throw NSError(domain: "ClipManager", code: 4, userInfo: [NSLocalizedDescriptionKey: "无法创建合并导出会话"])
+        }
+        guard exporter.supportedFileTypes.contains(.mp4) else {
+            throw NSError(domain: "ClipManager", code: 4, userInfo: [NSLocalizedDescriptionKey: "当前预设不支持导出 MP4"])
         }
         exporter.outputURL = outputURL
         exporter.outputFileType = .mp4
-        exporter.shouldOptimizeForNetworkUse = true
+        exporter.shouldOptimizeForNetworkUse = shouldOptimizeForNetworkUse
         exporter.videoComposition = videoComposition
-        
-        // 轮询进度
+
+        let exporterBox = ExportSessionBox(exporter)
         let progressTask = Task {
             while !Task.isCancelled {
+                if exporterBox.isCancelled {
+                    exporterBox.cancel()
+                    break
+                }
                 let p = Double(exporter.progress)
                 await MainActor.run {
                     onProgress(p)
@@ -1178,26 +1289,106 @@ class ClipManager: ObservableObject {
                 if exporter.status == .completed || exporter.status == .failed || exporter.status == .cancelled {
                     break
                 }
-                try? await Task.sleep(nanoseconds: 100_000_000)
+                try? await Task.sleep(nanoseconds: 150_000_000)
             }
         }
-        
-        await exporter.export()
+        defer { progressTask.cancel() }
+
+        try Task.checkCancellation()
+
+        await withTaskCancellationHandler {
+            await exporter.export()
+        } onCancel: {
+            exporterBox.cancel()
+        }
         progressTask.cancel()
-        
+
+        if Task.isCancelled || exporterBox.isCancelled || exporter.status == .cancelled {
+            Self.removeTempOutput(at: outputURL)
+            throw CancellationError()
+        }
+
         await MainActor.run {
             onProgress(1.0)
         }
-        
+
         switch exporter.status {
         case .completed:
             return outputURL
         case .failed:
+            Self.removeTempOutput(at: outputURL)
             throw exporter.error ?? NSError(domain: "ClipManager", code: 5, userInfo: [NSLocalizedDescriptionKey: "导出合并视频失败"])
         case .cancelled:
-            throw NSError(domain: "ClipManager", code: 6, userInfo: [NSLocalizedDescriptionKey: "合并已取消"])
+            Self.removeTempOutput(at: outputURL)
+            throw CancellationError()
         default:
+            Self.removeTempOutput(at: outputURL)
             throw NSError(domain: "ClipManager", code: 7, userInfo: [NSLocalizedDescriptionKey: "导出状态异常"])
+        }
+    }
+
+    private static func mediaSubType(of track: AVAssetTrack) -> FourCharCode? {
+        guard let rawDesc = track.formatDescriptions.first else { return nil }
+        let desc = rawDesc as! CMFormatDescription
+        return CMFormatDescriptionGetMediaSubType(desc)
+    }
+
+    /// 读取导出输出文件或 AVAssetExportSession Safe-Save `.sb-*` 临时文件的当前已写入字节数。
+    static func currentOutputBytes(at outputURL: URL) -> Int64 {
+        let fm = FileManager.default
+        if let attrs = try? fm.attributesOfItem(atPath: outputURL.path),
+           let size = attrs[.size] as? Int64,
+           size > 0 {
+            return size
+        }
+        let dir = outputURL.deletingLastPathComponent()
+        let prefix = outputURL.lastPathComponent + ".sb-"
+        guard let items = try? fm.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: []
+        ) else {
+            return 0
+        }
+        var maxSize: Int64 = 0
+        for item in items where item.lastPathComponent.hasPrefix(prefix) {
+            if let size = (try? item.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+                maxSize = max(maxSize, Int64(size))
+            }
+        }
+        return maxSize
+    }
+
+    private static func removeTempOutput(at outputURL: URL) {
+        let fm = FileManager.default
+        try? fm.removeItem(at: outputURL)
+        let dir = outputURL.deletingLastPathComponent()
+        let prefix = outputURL.lastPathComponent + ".sb-"
+        if let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            for item in items where item.lastPathComponent.hasPrefix(prefix) {
+                try? fm.removeItem(at: item)
+            }
+        }
+    }
+
+    private final class ExportSessionBox: @unchecked Sendable {
+        private let session: AVAssetExportSession
+        private let lock = NSLock()
+        private var cancelled = false
+
+        init(_ session: AVAssetExportSession) { self.session = session }
+
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            lock.unlock()
+            session.cancelExport()
         }
     }
     
@@ -2608,6 +2799,17 @@ class ClipManager: ObservableObject {
 
     // MARK: - 导出功能
 
+    /// 导出进度快照：包含当前文件序号、总数、文件名、整体进度（0...1）、已用时间、预计剩余时间与已写入字节数。
+    struct ExportProgress: Equatable {
+        let currentFileIndex: Int
+        let totalFiles: Int
+        let currentFileName: String
+        let fraction: Double
+        var elapsedSeconds: TimeInterval = 0
+        var estimatedRemainingSeconds: TimeInterval? = nil
+        var bytesWritten: Int64 = 0
+    }
+
     /// 导出结果：保留原始跳过编号，测试与调用方不再依赖本地化摘要文本。
     struct ExportResult: Equatable {
         let produced: Int
@@ -2620,15 +2822,47 @@ class ClipManager: ObservableObject {
     func export(
         plan: ExportPlan,
         to directory: URL,
+        onDetail: ((ExportProgress) -> Void)? = nil,
         onProgress: @escaping (Double) -> Void
     ) async throws -> ExportResult {
         let fileManager = FileManager.default
         let sessionDir = directory.appendingPathComponent(plan.sessionName, isDirectory: true)
         try fileManager.createDirectory(at: sessionDir, withIntermediateDirectories: true)
+        let totalFiles = max(1, plan.files.count)
+        let startTime = Date()
+        var completedBytes: Int64 = 0
         var produced = 0
         var skippedNumbers: [Int?] = []
+
+        func report(index: Int, fileName: String, fraction: Double, currentTempBytes: Int64) {
+            let clamped = min(max(fraction, 0), 1)
+            let elapsed = max(0, Date().timeIntervalSince(startTime))
+            let eta: TimeInterval? = (clamped >= 0.02 && elapsed >= 0.5)
+                ? max(0, elapsed * (1.0 - clamped) / clamped)
+                : nil
+            onDetail?(ExportProgress(
+                currentFileIndex: index,
+                totalFiles: totalFiles,
+                currentFileName: fileName,
+                fraction: clamped,
+                elapsedSeconds: elapsed,
+                estimatedRemainingSeconds: eta,
+                bytesWritten: completedBytes + max(0, currentTempBytes)
+            ))
+            onProgress(clamped)
+        }
+
         for (index, file) in plan.files.enumerated() {
-            defer { onProgress(Double(index + 1) / Double(max(1, plan.files.count))) }
+            try Task.checkCancellation()
+            let baseFraction = Double(index) / Double(totalFiles)
+            report(index: index, fileName: file.name, fraction: baseFraction, currentTempBytes: 0)
+
+            defer {
+                if !Task.isCancelled {
+                    let doneFraction = Double(index + 1) / Double(totalFiles)
+                    report(index: index, fileName: file.name, fraction: doneFraction, currentTempBytes: 0)
+                }
+            }
             // 防御性过滤：计划里若混入待确认/已排除片段，既不导出也不计跳过。
             let keepClips = file.clips.filter { $0.selectionStatus == .keep }
             guard !keepClips.isEmpty else { continue }
@@ -2645,18 +2879,30 @@ class ClipManager: ObservableObject {
             let tempURL = sessionDir.appendingPathComponent(".tmp-\(UUID().uuidString).mp4")
             do {
                 if playable.count == 1 {
-                    try fileManager.copyItem(at: playable[0].videoURL, to: tempURL)
+                    let sourceURL = playable[0].videoURL
+                    try await Task.detached(priority: .userInitiated) {
+                        try FileManager.default.copyItem(at: sourceURL, to: tempURL)
+                    }.value
                 } else {
                     _ = try await mergeClips(
                         playable,
                         aspectMode: .original,
                         outputURL: tempURL,
-                        onProgress: { _ in }
+                        onProgress: { fileProgress in
+                            let clamped = min(max(fileProgress, 0), 1)
+                            let overall = (Double(index) + clamped) / Double(totalFiles)
+                            let tempBytes = Self.currentOutputBytes(at: tempURL)
+                            report(index: index, fileName: file.name, fraction: overall, currentTempBytes: tempBytes)
+                        }
                     )
                 }
+                try Task.checkCancellation()
                 try fileManager.moveItem(at: tempURL, to: finalURL)
+                if let size = (try? fileManager.attributesOfItem(atPath: finalURL.path))?[.size] as? Int64 {
+                    completedBytes += size
+                }
             } catch {
-                try? fileManager.removeItem(at: tempURL)
+                Self.removeTempOutput(at: tempURL)
                 throw error
             }
             produced += 1

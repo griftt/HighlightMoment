@@ -156,11 +156,11 @@ struct SessionListView: View {
                 .animation(.easeOut(duration: 0.16), value: reanalyzingSource != nil)
             }
         }
-        .alert("无法重新识别进球", isPresented: Binding(
+        .alert("library_reanalyze_unavailable_title".localized, isPresented: Binding(
             get: { missingSourceAlertMessage != nil },
             set: { if !$0 { missingSourceAlertMessage = nil } }
         )) {
-            Button("确定", role: .cancel) { missingSourceAlertMessage = nil }
+            Button("ok".localized, role: .cancel) { missingSourceAlertMessage = nil }
         } message: {
             Text(missingSourceAlertMessage ?? "")
         }
@@ -228,7 +228,7 @@ struct SessionListView: View {
         }
         let existsInClips = ClipManager.shared.clips.contains { $0.sessionName == trimmed }
         if existsInClips {
-            renameError = "已存在同名场次，请换一个名称"
+            renameError = "library_rename_duplicate_error".localized
             return
         }
         ClipManager.shared.renameSession(from: oldName, to: trimmed)
@@ -246,13 +246,14 @@ struct SessionListView: View {
 
     private func handleReanalyzeGoalsRequest(_ session: SessionAggregate) {
         guard let source = ClipManager.shared.sessionAnalysisSource(for: session.name) else {
-            missingSourceAlertMessage = "未找到该场次的原视频记录，请在「AI 工作台」重新导入视频。"
+            missingSourceAlertMessage = "library_reanalyze_no_source".localized
             return
         }
         let existingURLs = source.sourceVideoURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
         guard !existingURLs.isEmpty else {
-            let paths = source.sourceVideoURLs.map(\.lastPathComponent).joined(separator: "、")
-            missingSourceAlertMessage = "原视频文件已移动或删除（\(paths)），请重新导入原视频。"
+            let separator = LocalizationManager.shared.isChinese ? "、" : ", "
+            let paths = source.sourceVideoURLs.map(\.lastPathComponent).joined(separator: separator)
+            missingSourceAlertMessage = "library_reanalyze_missing_files".localized(paths)
             return
         }
         reanalyzingSource = SessionAnalysisSource(
@@ -331,9 +332,9 @@ private struct SessionAvatar: View {
         .onChange(of: path) { _, _ in loadImage() }
     }
 
-    /// 缓存到 @State，避免父视图每次发布（如识别进度）都重新从磁盘读取头像。
+    /// 使用进程级内存缓存，避免列表重绘或切换场次时重复读盘解码头像。
     private func loadImage() {
-        image = path.flatMap { NSImage(contentsOfFile: $0) }
+        image = path.flatMap { AvatarImageCache.image(atPath: $0) }
     }
 }
 
@@ -391,7 +392,7 @@ struct SessionHeroCard: View {
             Button {
                 onReanalyzeGoals(session)
             } label: {
-                Label("重新识别进球", systemImage: "arrow.clockwise.circle")
+                Label("library_reanalyze_goals".localized, systemImage: "arrow.clockwise.circle")
             }
             Button {
                 onRegroup(session)
@@ -472,7 +473,7 @@ struct SessionHeroCard: View {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 12, weight: .semibold))
-                    Text("重新识别进球")
+                    Text("library_reanalyze_goals".localized)
                 }
             }
             .buttonStyle(.app(.secondary, size: .large))
@@ -609,7 +610,7 @@ struct SessionPosterCard: View {
             Button {
                 onReanalyzeGoals(session)
             } label: {
-                Label("重新识别进球", systemImage: "arrow.clockwise.circle")
+                Label("library_reanalyze_goals".localized, systemImage: "arrow.clockwise.circle")
             }
             Button {
                 onRegroup(session)
@@ -667,7 +668,7 @@ private struct ReanalyzeGoalsSheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("重新识别进球")
+                    Text("library_reanalyze_goals".localized)
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(.white)
                     Text(source.sessionName)
@@ -694,8 +695,8 @@ private struct ReanalyzeGoalsSheet: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Color.brandOrange)
                 Text(source.isManualRim && source.savedRimBox != nil
-                     ? "已检测到手动标记的篮筐位置，重跑会自动清理旧片段与旧分组。"
-                     : "重跑会自动清理该场次已有的旧切片与旧分组，避免重复片段。")
+                     ? "library_reanalyze_notice_manual".localized
+                     : "library_reanalyze_notice_default".localized)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.white.opacity(0.76))
                     .fixedSize(horizontal: false, vertical: true)
@@ -714,8 +715,8 @@ private struct ReanalyzeGoalsSheet: View {
                 if source.savedRimBox != nil {
                     optionCard(
                         icon: "scope",
-                        title: source.isManualRim ? "沿用已标记篮筐直接重跑" : "沿用已记录篮筐直接重跑",
-                        subtitle: "保留当前篮筐坐标，跳过标框立即重新检测",
+                        title: source.isManualRim ? "library_reanalyze_reuse_manual_title".localized : "library_reanalyze_reuse_saved_title".localized,
+                        subtitle: "library_reanalyze_reuse_subtitle".localized,
                         accent: true
                     ) {
                         onSelect(.reuseSavedRim)
@@ -724,8 +725,8 @@ private struct ReanalyzeGoalsSheet: View {
 
                 optionCard(
                     icon: "viewfinder",
-                    title: source.isManualRim ? "重新手动标记篮筐" : "改为手动标记篮筐",
-                    subtitle: "打开篮筐标框页，重新圈选更精准的篮筐位置",
+                    title: source.isManualRim ? "library_reanalyze_reselect_manual_title".localized : "library_reanalyze_switch_manual_title".localized,
+                    subtitle: "library_reanalyze_manual_subtitle".localized,
                     accent: source.savedRimBox == nil
                 ) {
                     onSelect(.reselectManualRim)
@@ -734,8 +735,8 @@ private struct ReanalyzeGoalsSheet: View {
                 if !source.isManualRim {
                     optionCard(
                         icon: "sparkles",
-                        title: "自动锁筐重跑",
-                        subtitle: "放弃旧篮筐坐标，由模型重新自动识别篮筐",
+                        title: "library_reanalyze_auto_title".localized,
+                        subtitle: "library_reanalyze_auto_subtitle".localized,
                         accent: false
                     ) {
                         onSelect(.autoRim)

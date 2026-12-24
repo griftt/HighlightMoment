@@ -43,7 +43,7 @@ def test_postprocess_maps_boxes_to_normalized_coords_and_filters():
     assert obj.confidence == pytest.approx(0.9)
     assert obj.bbox.center_x == pytest.approx(0.5, abs=1e-3)
     assert obj.bbox.center_y == pytest.approx(0.5, abs=1e-3)
-    assert CLASS_NAMES == {0: "basketball", 1: "rim", 2: "person"}
+    assert CLASS_NAMES == {0: "basketball", 1: "rim", 2: "person", 3: "hoop"}
 
 
 def test_postprocess_applies_per_class_nms():

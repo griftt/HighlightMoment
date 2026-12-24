@@ -10,7 +10,7 @@ from ..domain import BoundingBox, DetectedObject
 from ..errors import ErrorCode, HMError
 from ..runtime import resolve_provider
 
-CLASS_NAMES = {0: "basketball", 1: "rim", 2: "person"}
+CLASS_NAMES = {0: "basketball", 1: "rim", 2: "person", 3: "hoop"}
 INPUT_SIZE = 640
 
 

@@ -79,7 +79,7 @@ def detect_rim_box(
     logger=None,
 ) -> Optional[BoundingBox]:
     """Locate the rim automatically by sampling frames and clustering detections."""
-    labels = {label.lower() for label in (target_labels or {"rim", "1", "hoop", "basket", "class_1"})}
+    labels = {label.lower() for label in (target_labels or {"rim", "1", "basket", "class_1"})}
     video_path = Path(video_path)
     reader_probe = VideoReader(video_path, start_time=start_time, end_time=end_time)
     duration = reader_probe.meta.duration

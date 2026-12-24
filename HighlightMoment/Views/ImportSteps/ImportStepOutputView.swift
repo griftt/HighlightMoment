@@ -53,14 +53,18 @@ struct ImportStepOutputView: View {
                     statCard(
                         icon: settings.cameraMode == CameraMode.dynamic.rawValue ? "video.and.waveform" : "video.fill",
                         color: .brandOrange,
-                        label: "机位模式",
-                        value: settings.cameraMode == CameraMode.dynamic.rawValue ? "动态机位" : "固定机位"
+                        label: localization.t("settings_camera_mode"),
+                        value: settings.cameraMode == CameraMode.dynamic.rawValue
+                            ? localization.t("settings_camera_mode_dynamic")
+                            : localization.t("settings_camera_mode_fixed")
                     )
                     statCard(
                         icon: settings.isAIDecisionMode ? "wand.and.stars" : "cpu",
                         color: .neonBlue,
-                        label: "进球检测引擎",
-                        value: settings.isAIDecisionMode ? "AI 决策" : "本地算法"
+                        label: localization.t("settings_goal_engine_title"),
+                        value: settings.isAIDecisionMode
+                            ? localization.t("import_goal_engine_ai_short")
+                            : localization.t("settings_goal_engine_local")
                     )
                 }
 
@@ -77,7 +81,7 @@ struct ImportStepOutputView: View {
                 }
 
                 if settings.isAIDecisionMode && settings.makeGoalDecisionStrategy() == nil {
-                    warningCard("⚠️ 尚未配置 AI 决策 API Key，请先前往「设置 → 进球检测引擎」填写。")
+                    warningCard(localization.t("import_goal_ai_missing_key"))
                 }
 
                 if let warning = rimWarning {

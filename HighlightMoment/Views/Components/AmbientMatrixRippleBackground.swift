@@ -126,7 +126,8 @@ struct AmbientMatrixRippleBackground: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+        // 仅在点击触发水波涟漪期间开启帧动画；静止时暂停 TimelineView，避免每帧重绘全屏近万个字符占满主线程 CPU。
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: ripples.isEmpty)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             Canvas(rendersAsynchronously: true) { context, size in
                 drawMatrix(in: context, size: size, now: now)

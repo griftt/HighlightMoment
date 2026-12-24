@@ -12,8 +12,8 @@ struct RimMarkBox: Equatable {
     /// 归一化矩形（x/y/width/height 均在 0-1）
     var rect: CGRect
 
-    /// 小于这个边长视为误触，不采用
-    static let minimumSide: CGFloat = 0.015
+    /// 小于这个边长视为误触，不采用（兼容远景/竖屏画面里的细扁铁圈）
+    static let minimumSide: CGFloat = 0.003
 
     var isUsable: Bool {
         rect.width >= Self.minimumSide && rect.height >= Self.minimumSide

@@ -38,6 +38,7 @@ struct ModernAutoEditorView: View {
     @State private var showSplash = true
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var pendingManualRimReanalysis: SessionAnalysisSource?
+    @State private var pendingManualRimDuration: TimeInterval = 0
     @ObservedObject private var settings = SettingsService.shared
     @ObservedObject private var theme = ThemeManager.shared
 
@@ -59,12 +60,16 @@ struct ModernAutoEditorView: View {
                 ModernSidebar(selectedTab: $selectedTab)
                     .background(
                         LinearGradient(
-                            colors: [Color.panelBg.opacity(0.9), Color.panelBg.opacity(0.6)],
+                            colors: [Color.panelBg.opacity(0.96), Color.panelBg.opacity(0.86)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                     )
-                    .background(.ultraThinMaterial)
+                    .overlay(alignment: .trailing) {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.06))
+                            .frame(width: 1)
+                    }
                     .navigationSplitViewColumnWidth(min: 220, ideal: 240)
             } detail: {
                 ZStack(alignment: .topTrailing) {
@@ -76,7 +81,7 @@ struct ModernAutoEditorView: View {
                     )
                     .ignoresSafeArea()
 
-                    // 动态内容区域
+                    // 动态内容区域（按当前 Tab 挂载，避免隐藏页在后台持续重绘占用主线程）
                     ZStack {
                         if selectedTab == "dashboard" {
                             DashboardContent(
@@ -87,7 +92,7 @@ struct ModernAutoEditorView: View {
                                 startTime: $startTime,
                                 onStartProcessing: startSyncTimer,
                                 onOpenLibrary: {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                    withAnimation(.easeInOut(duration: 0.18)) {
                                         selectedTab = "results"
                                     }
                                 },
@@ -119,11 +124,10 @@ struct ModernAutoEditorView: View {
             .navigationSplitViewStyle(.balanced)
             
             if let reanalysis = pendingManualRimReanalysis,
-               let firstURL = reanalysis.sourceVideoURLs.first {
-                let dur = AVURLAsset(url: firstURL).duration.seconds
+               reanalysis.sourceVideoURLs.first != nil {
                 ImportWizardView(
                     videoURLs: reanalysis.sourceVideoURLs,
-                    videoDuration: dur.isFinite ? dur : 0,
+                    videoDuration: pendingManualRimDuration,
                     initialManualRim: true,
                     initialStep: .rim,
                     initialRotate180: reanalysis.rotate180,
@@ -214,6 +218,9 @@ struct ModernAutoEditorView: View {
             replayDashboardCoachMark()
         }
         .onChange(of: selectedTab) { _, newTab in
+            if newTab != "results" && columnVisibility != .all {
+                columnVisibility = .all
+            }
             if newTab != "dashboard", coachMarkManager.isPresenting {
                 coachMarkManager.dismissWithoutCompleting()
             }
@@ -233,15 +240,15 @@ struct ModernAutoEditorView: View {
                 }
             }
         }
-        .alert("正在检测视频", isPresented: $showBusyAlert) {
-            Button("查看当前进度") {
+        .alert("editor_busy_alert_title".localized, isPresented: $showBusyAlert) {
+            Button("editor_busy_view_progress".localized) {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     selectedTab = "dashboard"
                 }
             }
-            Button("知道了", role: .cancel) {}
+            Button("coach_btn_done".localized, role: .cancel) {}
         } message: {
-            Text("当前有检测任务正在运行，请等待完成或先停止当前任务后再新建检测。")
+            Text("editor_busy_alert_message".localized)
         }
         .onChange(of: viewModel.isProcessing) { newValue in
             // 当处理状态变化时，同步到本地状态
@@ -380,29 +387,45 @@ struct ModernAutoEditorView: View {
         let source = request.source
         switch request.mode {
         case .reselectManualRim:
-            withAnimation(.easeInOut(duration: 0.2)) {
-                pendingManualRimReanalysis = source
+            pendingManualRimDuration = 0
+            if let firstURL = source.sourceVideoURLs.first {
+                Task {
+                    let asset = AVURLAsset(url: firstURL)
+                    let dur = (try? await asset.load(.duration).seconds) ?? 0
+                    await MainActor.run {
+                        pendingManualRimDuration = dur.isFinite ? dur : 0
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            pendingManualRimReanalysis = source
+                        }
+                    }
+                }
             }
         case .reuseSavedRim, .autoRim:
             let rimBox: CGRect? = (request.mode == .reuseSavedRim) ? source.savedRimBox : nil
-            let items: [VideoTaskItem] = source.sourceVideoURLs.enumerated().map { idx, url in
-                let dur = AVURLAsset(url: url).duration.seconds
-                return VideoTaskItem(
-                    url: url,
-                    startTime: nil,
-                    endTime: nil,
-                    rotate180: source.rotate180,
-                    duration: dur.isFinite ? dur : 0,
-                    sharedSessionName: source.sessionName,
-                    manualRimBox: idx == 0 ? rimBox : nil
-                )
-            }
-            guard !items.isEmpty else { return }
-            if viewModel.startBatchAnalysis(items: items) {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    selectedTab = "dashboard"
+            Task {
+                var items: [VideoTaskItem] = []
+                for (idx, url) in source.sourceVideoURLs.enumerated() {
+                    let asset = AVURLAsset(url: url)
+                    let dur = (try? await asset.load(.duration).seconds) ?? 0
+                    items.append(VideoTaskItem(
+                        url: url,
+                        startTime: nil,
+                        endTime: nil,
+                        rotate180: source.rotate180,
+                        duration: dur.isFinite ? dur : 0,
+                        sharedSessionName: source.sessionName,
+                        manualRimBox: idx == 0 ? rimBox : nil
+                    ))
                 }
-                startSyncTimer()
+                await MainActor.run {
+                    guard !items.isEmpty else { return }
+                    if viewModel.startBatchAnalysis(items: items) {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            selectedTab = "dashboard"
+                        }
+                        startSyncTimer()
+                    }
+                }
             }
         }
     }

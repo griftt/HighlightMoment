@@ -1,0 +1,5922 @@
+[
+  {
+    "rel": "1208_2/clip_10_309s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_10_309s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 309.2422666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_11_346s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_11_346s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 346.0790666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_12_364s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_12_364s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 364.6643,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_13_388s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_13_388s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 388.2879,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_14_407s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_14_407s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 407.3069,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_15_436s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_15_436s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_16_470s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_16_470s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_17_515s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_17_515s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_18_522s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_18_522s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_19_530s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_19_530s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_1_6s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_1_6s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 6.840166666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_20_557s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_20_557s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_21_570s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_21_570s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_22_590s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_22_590s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_23_609s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_23_609s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_24_635s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_24_635s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_25_664s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_25_664s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_26_677s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_26_677s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_27_743s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_27_743s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_28_746s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_28_746s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_29_754s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_29_754s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_2_35s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_2_35s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 35.66896666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_30_762s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_30_762s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_31_793s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_31_793s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_32_810s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_32_810s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_33_826s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_33_826s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_34_832s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_34_832s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_35_854s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_35_854s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_36_863s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_36_863s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_37_868s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_37_868s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_38_894s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_38_894s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_39_917s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_39_917s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_3_83s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_3_83s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 83.41666666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_40_955s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_40_955s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_41_1011s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_41_1011s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "1208_2/clip_4_120s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_4_120s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 120.65386666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_5_175s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_5_175s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 175.30846666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_6_188s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_6_188s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 188.12126666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_7_201s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_7_201s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 201.9017,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_8_243s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_8_243s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 243.9437,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "1208_2/clip_9_278s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/1208_2/clip_9_278s.mp4",
+    "session": "1208_2",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 278.0110666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3572045302972561,
+      0.3630470337906504,
+      0.02580224013910054,
+      0.017181148373983712
+    ]
+  },
+  {
+    "rel": "234/clip_1_11s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/234/clip_1_11s.mp4",
+    "session": "234",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 11.4,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Downloads/234.mp4",
+    "rimBox": [
+      0.44794292681976045,
+      0.3057515643135962,
+      0.08718483097552354,
+      0.019874114686915023
+    ]
+  },
+  {
+    "rel": "234/clip_2_19s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/234/clip_2_19s.mp4",
+    "session": "234",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 19.7,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Downloads/234.mp4",
+    "rimBox": [
+      0.44794292681976045,
+      0.3057515643135962,
+      0.08718483097552354,
+      0.019874114686915023
+    ]
+  },
+  {
+    "rel": "234/clip_3_28s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/234/clip_3_28s.mp4",
+    "session": "234",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 28,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Downloads/234.mp4",
+    "rimBox": [
+      0.44794292681976045,
+      0.3057515643135962,
+      0.08718483097552354,
+      0.019874114686915023
+    ]
+  },
+  {
+    "rel": "234/clip_4_36s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/234/clip_4_36s.mp4",
+    "session": "234",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 36.53333333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Downloads/234.mp4",
+    "rimBox": [
+      0.44794292681976045,
+      0.3057515643135962,
+      0.08718483097552354,
+      0.019874114686915023
+    ]
+  },
+  {
+    "rel": "234/clip_5_43s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/234/clip_5_43s.mp4",
+    "session": "234",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 43.46666666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Downloads/234.mp4",
+    "rimBox": [
+      0.44794292681976045,
+      0.3057515643135962,
+      0.08718483097552354,
+      0.019874114686915023
+    ]
+  },
+  {
+    "rel": "234/clip_6_48s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/234/clip_6_48s.mp4",
+    "session": "234",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 48.06666666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Downloads/234.mp4",
+    "rimBox": [
+      0.44794292681976045,
+      0.3057515643135962,
+      0.08718483097552354,
+      0.019874114686915023
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_10_278s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_10_278s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 278.04443333333336,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_11_318s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_11_318s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 318.9186,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_12_329s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_12_329s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 329.59593333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_13_356s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_13_356s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 356.9566,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_1_25s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_1_25s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 25.025,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_2_32s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_2_32s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 32.59923333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_3_59s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_3_59s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 59.426033333333336,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_4_70s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_4_70s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 70.33693333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_5_84s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_5_84s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 84.05063333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_6_93s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_6_93s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 93.52676666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_7_112s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_7_112s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 112.8127,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_8_129s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_8_129s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 129.36256666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20250906190429_0167_D/clip_9_210s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20250906190429_0167_D/clip_9_210s.mp4",
+    "session": "DJI_20250906190429_0167_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 210.47693333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/用户视频/DJI_20250906190429_0167_D.MP4",
+    "rimBox": [
+      0.3127274002335112,
+      0.26299985966176476,
+      0.026228065245034182,
+      0.018018481340280168
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_10_393s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_10_393s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 393.7934,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_11_448s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_11_448s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 448.7149333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_12_502s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_12_502s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 502.3351666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_13_546s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_13_546s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 546.9130333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_14_559s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_14_559s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 559.1586,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_15_647s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_15_647s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 647.7137333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_16_655s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_16_655s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 655.0877666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_17_690s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_17_690s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 690.9569333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_18_716s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_18_716s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 716.0486666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_19_747s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_19_747s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 747.7136333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_1_6s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_1_6s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 6.039366666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_20_754s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_20_754s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 754.0866666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_21_986s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_21_986s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 986.3520333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_22_1052s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_22_1052s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1052.7183333333332,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_23_1061s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_23_1061s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1061.1934666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_24_1067s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_24_1067s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1067.9669,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_25_1117s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_25_1117s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1117.0826333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_26_1143s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_26_1143s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1143.2087333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_28_1165s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_28_1165s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1165.5977666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_29_1216s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_29_1216s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1216.8489666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_2_25s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_2_25s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 25.759066666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_30_1224s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_30_1224s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1224.2563666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_31_1234s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_31_1234s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1234.9003333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_32_1275s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_32_1275s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1275.8078666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_33_1330s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_33_1330s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1330.5292,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_34_1337s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_34_1337s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1337.3693666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_35_1345s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_35_1345s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1345.2105333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_36_1373s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_36_1373s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1373.3052666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_37_1404s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_37_1404s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1404.7366666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_38_1431s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_38_1431s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1431.6969333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_39_1457s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_39_1457s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1457.9231333333332,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_3_56s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_3_56s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 56.723333333333336,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_40_1509s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_40_1509s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1509.6081,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_41_1518s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_41_1518s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1518.6504666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_42_1555s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_42_1555s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1555.3204333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_43_1596s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_43_1596s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1596.2947,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_44_1605s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_44_1605s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1605.3037,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_45_1627s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_45_1627s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1627.2589666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_46_1665s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_46_1665s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1665.5972666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_47_1725s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_47_1725s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1725.4570666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_48_1769s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_48_1769s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1769.4677,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_49_1847s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_49_1847s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1847.2120333333332,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_4_99s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_4_99s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 99.23246666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_50_1873s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_50_1873s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1873.8052666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_51_1931s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_51_1931s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1931.2626666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_52_1940s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_52_1940s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1940.7388,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_53_1958s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_53_1958s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1958.2563,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_54_1982s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_54_1982s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1982.5138666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_55_2000s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_55_2000s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2000.1982,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_56_2016s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_56_2016s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2016.9149,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_57_2066s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_57_2066s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2066.9649,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_58_2118s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_58_2118s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2118.0826333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_59_2144s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_59_2144s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2144.976166666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.41787109375,
+      -0.0009548611111111112,
+      0.09111328125000004,
+      0.05203993055555556
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_5_136s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_5_136s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 136.5364,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_5_228s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_5_228s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 228.4282,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_60_2254s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_60_2254s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_61_2262s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_61_2262s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_62_2269s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_62_2269s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_63_2399s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_63_2399s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_64_2427s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_64_2427s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_65_2451s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_65_2451s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_66_2480s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_66_2480s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_67_2515s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_67_2515s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_68_2532s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_68_2532s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": null,
+    "rotate180": false,
+    "sourceVideoPath": null,
+    "rimBox": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_6_233s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_6_233s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 233.1329,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_7_353s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_7_353s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 353.3863666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_8_364s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_8_364s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 364.1638,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261124191809_0207_D/clip_9_381s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261124191809_0207_D/clip_9_381s.mp4",
+    "session": "DJI_20261124191809_0207_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 381.74803333333335,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1124/DJI_20261124191809_0207_D.MP4",
+    "rimBox": [
+      0.42578125,
+      -0.0006944444444444445,
+      0.08906250000000002,
+      0.05190972222222222
+    ]
+  },
+  {
+    "rel": "DJI_20261208194448_0211_D/clip_1_5s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208194448_0211_D/clip_1_5s.mp4",
+    "session": "DJI_20261208194448_0211_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 5.538866666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208194448_0211_D.MP4",
+    "rimBox": [
+      0.45,
+      0.33194444444444443,
+      0.02910156250000001,
+      0.013194444444444425
+    ]
+  },
+  {
+    "rel": "DJI_20261208194448_0211_D/clip_2_21s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208194448_0211_D/clip_2_21s.mp4",
+    "session": "DJI_20261208194448_0211_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 21.054366666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208194448_0211_D.MP4",
+    "rimBox": [
+      0.45,
+      0.33194444444444443,
+      0.02910156250000001,
+      0.013194444444444425
+    ]
+  },
+  {
+    "rel": "DJI_20261208194448_0211_D/clip_3_34s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208194448_0211_D/clip_3_34s.mp4",
+    "session": "DJI_20261208194448_0211_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 34.1341,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208194448_0211_D.MP4",
+    "rimBox": [
+      0.45,
+      0.33194444444444443,
+      0.02910156250000001,
+      0.013194444444444425
+    ]
+  },
+  {
+    "rel": "DJI_20261208194448_0211_D/clip_4_38s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208194448_0211_D/clip_4_38s.mp4",
+    "session": "DJI_20261208194448_0211_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 38.705333333333336,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208194448_0211_D.MP4",
+    "rimBox": [
+      0.45,
+      0.33194444444444443,
+      0.02910156250000001,
+      0.013194444444444425
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_10_346s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_10_346s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 346.01233333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_11_364s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_11_364s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 364.5308333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_12_387s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_12_387s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 387.9542333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_13_407s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_13_407s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 407.2735333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_14_436s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_14_436s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 436.36926666666665,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_15_460s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_15_460s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 460.2598,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_16_469s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_16_469s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 469.7359333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_17_515s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_17_515s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 515.0812333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_18_522s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_18_522s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 522.2884333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_19_556s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_19_556s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 556.8896666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_1_6s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_1_6s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 6.840166666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.37138671874999996,
+      0.3684027777777778,
+      0.025781249999999978,
+      0.012500000000000011
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_20_570s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_20_570s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 570.2363333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_21_589s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_21_589s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 589.9560333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_22_635s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_22_635s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 635.3680666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_23_678s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_23_678s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 678.0106666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_24_743s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_24_743s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 743.6429,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_25_746s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_25_746s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 746.4123333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_26_754s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_26_754s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 754.5204333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_27_761s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_27_761s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 761.9945666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_28_810s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_28_810s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 810.5764333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3524856567382812,
+      0.36435004340277777,
+      0.022824096679687513,
+      0.012369791666666678
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_29_832s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_29_832s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 832.5317,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3524856567382812,
+      0.36435004340277777,
+      0.022824096679687513,
+      0.012369791666666678
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_2_36s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_2_36s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 36.036,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.37138671874999996,
+      0.3684027777777778,
+      0.025781249999999978,
+      0.012500000000000011
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_30_854s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_30_854s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 854.0865666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3524856567382812,
+      0.36435004340277777,
+      0.022824096679687513,
+      0.012369791666666678
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_31_863s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_31_863s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 863.2957666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3524856567382812,
+      0.36435004340277777,
+      0.022824096679687513,
+      0.012369791666666678
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_32_868s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_32_868s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 868.6344333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3524856567382812,
+      0.36435004340277777,
+      0.022824096679687513,
+      0.012369791666666678
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_33_876s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_33_876s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 876.8426333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3524856567382812,
+      0.36435004340277777,
+      0.022824096679687513,
+      0.012369791666666678
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_34_894s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_34_894s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 894.1933,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3524856567382812,
+      0.36435004340277777,
+      0.022824096679687513,
+      0.012369791666666678
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_35_917s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_35_917s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 917.0828333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3524856567382812,
+      0.36435004340277777,
+      0.022824096679687513,
+      0.012369791666666678
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_36_955s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_36_955s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 955.9216333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3524856567382812,
+      0.36435004340277777,
+      0.022824096679687513,
+      0.012369791666666678
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_37_1011s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_37_1011s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1011.4104,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3524856567382812,
+      0.36435004340277777,
+      0.022824096679687513,
+      0.012369791666666678
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_38_1048s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_38_1048s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1048.3473,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_39_1086s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_39_1086s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1086.3185666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_3_83s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_3_83s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 83.41666666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.37138671874999996,
+      0.3684027777777778,
+      0.025781249999999978,
+      0.012500000000000011
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_40_1136s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_40_1136s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1136.2684666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_41_1159s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_41_1159s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1159.6251333333332,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_42_1214s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_42_1214s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1214.3464666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_43_1223s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_43_1223s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1223.0551666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_44_1235s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_44_1235s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1235.7011333333332,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_45_1250s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_45_1250s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1250.5493,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_46_1260s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_46_1260s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1260.1589,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_47_1292s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_47_1292s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1292.6580333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_48_1308s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_48_1308s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1308.7741333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_49_1324s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_49_1324s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1324.7901333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_4_175s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_4_175s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 175.34183333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3622314453125,
+      0.36710069444444443,
+      0.023583984374999978,
+      0.012500000000000011
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_50_1346s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_50_1346s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1346.345,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.34124641418457036,
+      0.36504584418402775,
+      0.02416305541992187,
+      0.011946614583333346
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_5_188s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_5_188s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 188.12126666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3622314453125,
+      0.36710069444444443,
+      0.023583984374999978,
+      0.012500000000000011
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_6_201s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_6_201s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 201.83496666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3622314453125,
+      0.36710069444444443,
+      0.023583984374999978,
+      0.012500000000000011
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_7_278s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_7_278s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 278.0110666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3622314453125,
+      0.36710069444444443,
+      0.023583984374999978,
+      0.012500000000000011
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_8_303s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_8_303s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 303.53656666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.3622314453125,
+      0.36710069444444443,
+      0.023583984374999978,
+      0.012500000000000011
+    ]
+  },
+  {
+    "rel": "DJI_20261208203828_0212_D/clip_9_309s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208203828_0212_D/clip_9_309s.mp4",
+    "session": "DJI_20261208203828_0212_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 309.2089,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208203828_0212_D.MP4",
+    "rimBox": [
+      0.359942626953125,
+      0.36156684027777775,
+      0.022155761718749986,
+      0.01197916666666668
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_10_218s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_10_218s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 218.55166666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_11_220s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_11_220s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 220.48693333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_12_244s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_12_244s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 244.31073333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_13_250s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_13_250s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 250.61703333333332,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_14_272s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_14_272s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 272.4722,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_15_283s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_15_283s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 283.2162666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_16_301s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_16_301s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 301.2676333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_17_305s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_17_305s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 305.1381666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_18_349s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_18_349s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 349.68266666666665,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_19_379s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_19_379s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 379.84613333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_1_26s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_1_26s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 26.09273333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_20_391s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_20_391s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 391.15743333333336,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_21_402s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_21_402s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 402.8024,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_22_436s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_22_436s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 436.1357,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_23_449s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_23_449s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 449.4823666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_24_485s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_24_485s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 485.6852,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_25_494s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_25_494s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 494.32716666666664,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_26_521s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_26_521s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 521.6878333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_27_543s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_27_543s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 543.6764666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_28_554s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_28_554s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 554.4539,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_29_579s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_29_579s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 579.8793,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_2_45s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_2_45s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 45.71233333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_30_601s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_30_601s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 601.9013,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_31_620s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_31_620s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 620.7534666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_32_646s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_32_646s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 646.4458,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_33_701s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_33_701s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 701.4340666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_34_715s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_34_715s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 715.8818333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_35_743s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_35_743s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 743.1424,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_36_762s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_36_762s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 762.1280333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_37_779s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_37_779s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 779.4119666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_38_791s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_38_791s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 791.7576333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_39_823s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_39_823s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 823.1556666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_3_88s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_3_88s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 88.9889,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_40_830s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_40_830s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 830.1626666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_41_839s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_41_839s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 839.6721666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_42_854s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_42_854s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 854.4536,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_43_869s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_43_869s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 869.0014666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_44_878s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_44_878s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 878.7111666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_45_901s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_45_901s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 901.6007,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_46_924s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_46_924s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 924.3901333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_47_985s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_47_985s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 985.985,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_48_1001s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_48_1001s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1001.4004,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_49_1037s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_49_1037s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1037.6032333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_4_94s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_4_94s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 94.2942,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_50_1057s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_50_1057s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1057.9569,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_51_1096s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_51_1096s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1096.3619333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_52_1114s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_52_1114s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1114.6802333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_53_1128s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_53_1128s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1128.3605666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_54_1141s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_54_1141s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1141.2734666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_55_1144s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_55_1144s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1144.9104333333332,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_56_1202s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_56_1202s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1202.5013,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_57_1204s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_57_1204s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1204.7368666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_58_1219s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_58_1219s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1219.5516666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_59_1247s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_59_1247s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1247.3461,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_5_104s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_5_104s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 104.0039,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_60_1265s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_60_1265s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1265.264,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_61_1291s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_61_1291s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1291.0898,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_62_1319s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_62_1319s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1319.5849333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_63_1328s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_63_1328s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1328.2936333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_64_1359s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_64_1359s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1359.8251333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_65_1371s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_65_1371s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1371.2699,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_66_1417s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_66_1417s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1417.2491666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_67_1425s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_67_1425s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1425.0236,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_68_1430s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_68_1430s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1430.7960333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_69_1441s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_69_1441s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1441.8404,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_6_128s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_6_128s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 128.69523333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_70_1470s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_70_1470s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1470.4356333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_71_1482s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_71_1482s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1482.4476333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_72_1499s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_72_1499s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1499.8316666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_73_1534s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_73_1534s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1534.5663666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_74_1569s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_74_1569s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1569.4679,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_75_1593s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_75_1593s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1593.0915,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_76_1604s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_76_1604s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1604.9700333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_77_1611s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_77_1611s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1611.7768333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_78_1623s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_78_1623s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1623.3550666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_79_1640s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_79_1640s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1640.3720666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_7_155s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_7_155s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 155.6555,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_8_177s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_8_177s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 177.94443333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "DJI_20261208210828_0213_D/clip_9_201s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/DJI_20261208210828_0213_D/clip_9_201s.mp4",
+    "session": "DJI_20261208210828_0213_D",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 201.0008,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/DJI_20261208210828_0213_D.MP4",
+    "rimBox": [
+      0.4295410257170136,
+      0.47719650685891546,
+      0.024296175922173535,
+      0.0164109030337225
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_10_301s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_10_301s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 301.3677333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_11_311s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_11_311s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 311.04406666666665,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_12_313s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_12_313s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 313.0127,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_13_355s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_13_355s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 355.9556,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_14_381s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_14_381s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 381.5144666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_15_436s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_15_436s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 436.8697666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_16_461s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_16_461s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 461.6945666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_17_494s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_17_494s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 494.6274666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_18_507s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_18_507s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 507.2400666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_19_527s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_19_527s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 527.9274,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_1_5s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_1_5s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 5.538866666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.44939422607421875,
+      0.33060031467013884,
+      0.0277252197265625,
+      0.014234754774305556
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_20_556s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_20_556s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 556.0221333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_21_587s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_21_587s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 587.8539333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_22_602s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_22_602s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 602.0014,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_23_630s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_23_630s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 630.8635666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_24_706s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_24_706s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 706.6059,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_25_718s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_25_718s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 718.3509666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_26_768s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_26_768s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 768.6011666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_27_805s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_27_805s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 805.5047,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_28_813s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_28_813s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 813.8463666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_29_860s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_29_860s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 860.2927666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_2_21s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_2_21s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 21.054366666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.44939422607421875,
+      0.33060031467013884,
+      0.0277252197265625,
+      0.014234754774305556
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_30_874s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_30_874s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 874.1733,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_31_916s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_31_916s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 916.6157,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_32_919s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_32_919s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 919.8856333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_33_930s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_33_930s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 930.7965333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_34_941s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_34_941s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 941.3737666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_35_968s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_35_968s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 968.7678,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_36_1034s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_36_1034s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1034.4000333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_37_1050s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_37_1050s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1050.9832666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_38_1068s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_38_1068s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1068.5341333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_39_1085s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_39_1085s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1085.8514333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_3_34s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_3_34s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 34.1341,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.44939422607421875,
+      0.33060031467013884,
+      0.0277252197265625,
+      0.014234754774305556
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_40_1136s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_40_1136s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1136.3685666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_41_1149s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_41_1149s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1149.2481,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_42_1165s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_42_1165s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1165.5977666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_43_1175s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_43_1175s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1175.2073666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_44_1182s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_44_1182s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1182.7482333333332,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_45_1233s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_45_1233s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1233.5656666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_46_1258s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_46_1258s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1258.7908666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_47_1262s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_47_1262s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1262.9950666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_48_1306s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_48_1306s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1306.5385666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_49_1348s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_49_1348s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1348.347,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_4_58s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_4_58s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 58.49176666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.44939422607421875,
+      0.33060031467013884,
+      0.0277252197265625,
+      0.014234754774305556
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_50_1371s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_50_1371s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1371.0363333333332,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_51_1404s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_51_1404s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1404.3362666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_52_1461s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_52_1461s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1461.4266333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_53_1516s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_53_1516s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1516.8486666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_54_1583s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_54_1583s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1583.582,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_55_1606s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_55_1606s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1606.0711333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_56_1614s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_56_1614s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1614.5796333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_57_1644s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_57_1644s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1644.1758666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_58_1646s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_58_1646s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1646.5115333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_59_1668s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_59_1668s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1668.0664,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_5_65s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_5_65s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 65.4654,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4344310760498047,
+      0.32887607150607634,
+      0.025974273681640625,
+      0.015012953016493056
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_60_1713s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_60_1713s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1713.1781333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_61_1714s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_61_1714s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1714.6462666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_62_1722s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_62_1722s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1722.5875333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_63_1745s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_63_1745s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1745.2768666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_64_1780s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_64_1780s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1780.779,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_65_1793s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_65_1793s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1793.1580333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_66_1805s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_66_1805s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1805.5704333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_67_1841s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_67_1841s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1841.6731666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_68_1871s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_68_1871s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1871.8032666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_69_1881s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_69_1881s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1881.88,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_6_152s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_6_152s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 152.71923333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_70_1922s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_70_1922s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1922.2536666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_71_1935s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_71_1935s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1935.1999333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_72_1947s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_72_1947s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1947.946,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_73_1963s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_73_1963s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 1963.3614,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_74_2007s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_74_2007s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2007.8058,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_75_2021s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_75_2021s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2021.0857333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_76_2032s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_76_2032s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2032.3636666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_77_2052s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_77_2052s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2052.5171333333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_78_2067s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_78_2067s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2067.7323333333334,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_79_2087s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_79_2087s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2087.7857,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4190891981124878,
+      0.32122283511691624,
+      0.02689194679260254,
+      0.012720637851291232
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_7_187s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_7_187s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 187.05353333333332,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_80_2110s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_80_2110s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2110.6085,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4088761508464813,
+      0.3207359049055311,
+      0.026933252811431885,
+      0.01255414221021864
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_81_2132s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_81_2132s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2132.9641666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.4088761508464813,
+      0.3207359049055311,
+      0.026933252811431885,
+      0.01255414221021864
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_82_2231s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_82_2231s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2231.8629666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.40123026818037033,
+      0.3219823771052891,
+      0.02724112570285797,
+      0.013031317128075494
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_83_2238s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_83_2238s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2238.3361,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.40123026818037033,
+      0.3219823771052891,
+      0.02724112570285797,
+      0.013031317128075494
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_84_2251s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_84_2251s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2251.1822666666667,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.40123026818037033,
+      0.3219823771052891,
+      0.02724112570285797,
+      0.013031317128075494
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_85_2285s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_85_2285s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2285.9837,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.40123026818037033,
+      0.3219823771052891,
+      0.02724112570285797,
+      0.013031317128075494
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_86_2332s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_86_2332s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2332.7971333333335,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.40123026818037033,
+      0.3219823771052891,
+      0.02724112570285797,
+      0.013031317128075494
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_87_2344s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_87_2344s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2344.809133333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.40123026818037033,
+      0.3219823771052891,
+      0.02724112570285797,
+      0.013031317128075494
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_88_2386s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_88_2386s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2386.951233333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.40123026818037033,
+      0.3219823771052891,
+      0.02724112570285797,
+      0.013031317128075494
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_89_2426s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_89_2426s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2426.2238,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.3943749498575926,
+      0.3205366912815306,
+      0.027318093925714493,
+      0.013410010271602206
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_8_202s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_8_202s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 202.53566666666666,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_90_2450s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_90_2450s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2450.2478,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.3943749498575926,
+      0.3205366912815306,
+      0.027318093925714493,
+      0.013410010271602206
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_91_2470s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_91_2470s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2470.0008666666668,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.3943749498575926,
+      0.3205366912815306,
+      0.027318093925714493,
+      0.013410010271602206
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_92_2482s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_92_2482s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2482.947133333333,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.3943749498575926,
+      0.3205366912815306,
+      0.027318093925714493,
+      0.013410010271602206
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_93_2507s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_93_2507s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2507.7052,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.3943749498575926,
+      0.3205366912815306,
+      0.027318093925714493,
+      0.013410010271602206
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_94_2565s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_94_2565s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2565.563,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.3943749498575926,
+      0.3205366912815306,
+      0.027318093925714493,
+      0.013410010271602206
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_95_2580s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_95_2580s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2580.8783,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.3943749498575926,
+      0.3205366912815306,
+      0.027318093925714493,
+      0.013410010271602206
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_96_2594s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_96_2594s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 2594.0915,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.3943749498575926,
+      0.3205366912815306,
+      0.027318093925714493,
+      0.013410010271602206
+    ]
+  },
+  {
+    "rel": "TC01_far_front_1080p_0211/clip_9_226s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/TC01_far_front_1080p_0211/clip_9_226s.mp4",
+    "session": "TC01_far_front_1080p_0211",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 226.9267,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4",
+    "rimBox": [
+      0.42538022994995117,
+      0.3231705559624567,
+      0.025536537170410156,
+      0.013386620415581599
+    ]
+  },
+  {
+    "rel": "mine/clip_10_167s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_10_167s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 167.37,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_11_175s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_11_175s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 175.54,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_12_307s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_12_307s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 307.24,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_13_321s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_13_321s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 321.07,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_1_22s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_1_22s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 22.97,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_2_31s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_2_31s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 31.77,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_3_58s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_3_58s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 58.05,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_4_66s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_4_66s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 66.73,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_5_74s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_5_74s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 74.8,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_6_95s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_6_95s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 95.79,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_7_105s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_7_105s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 105.63,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_8_143s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_8_143s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 143.38,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  },
+  {
+    "rel": "mine/clip_9_159s.mp4",
+    "path": "/Users/grifftwu/Documents/HighlightClips/mine/clip_9_159s.mp4",
+    "session": "mine",
+    "selectionStatus": "keep",
+    "verdict": "made",
+    "goalTimestamp": 159.44,
+    "rotate180": false,
+    "sourceVideoPath": "/Users/grifftwu/Desktop/篮球/1213/mine.MP4",
+    "rimBox": [
+      0.48125,
+      0.04652777777777778,
+      0.08906249999999999,
+      0.06944444444444445
+    ]
+  }
+]

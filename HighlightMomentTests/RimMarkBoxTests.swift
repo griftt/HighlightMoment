@@ -27,8 +27,9 @@ final class RimMarkBoxTests: XCTestCase {
     }
 
     func testUsableRequiresMinimumSide() {
-        XCTAssertFalse(RimMarkBox(rect: CGRect(x: 0.5, y: 0.5, width: 0.01, height: 0.1)).isUsable)
-        XCTAssertFalse(RimMarkBox(rect: CGRect(x: 0.5, y: 0.5, width: 0.1, height: 0.01)).isUsable)
+        XCTAssertFalse(RimMarkBox(rect: CGRect(x: 0.5, y: 0.5, width: 0.002, height: 0.1)).isUsable)
+        XCTAssertFalse(RimMarkBox(rect: CGRect(x: 0.5, y: 0.5, width: 0.1, height: 0.002)).isUsable)
+        XCTAssertTrue(RimMarkBox(rect: CGRect(x: 0.5, y: 0.5, width: 0.02, height: 0.006)).isUsable)
         XCTAssertTrue(RimMarkBox(rect: CGRect(x: 0.5, y: 0.5, width: 0.05, height: 0.05)).isUsable)
     }
 
@@ -60,7 +61,7 @@ final class RimMarkBoxTests: XCTestCase {
 
     func testFromViewRectRejectsTinyDrag() {
         let imageFrame = CGRect(x: 0, y: 0, width: 400, height: 200)
-        let viewRect = CGRect(x: 100, y: 100, width: 2, height: 2)
+        let viewRect = CGRect(x: 100, y: 100, width: 1, height: 0.5)
         XCTAssertNil(RimMarkBox.fromViewRect(viewRect, imageFrame: imageFrame))
     }
 

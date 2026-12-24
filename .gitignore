@@ -53,7 +53,7 @@ ball-yolo/runs/
 **/.env.*
 
 # ---- 推广与宣发素材（仅本地保留，不上传 GitHub）----
-design-demos/promo/
-design-demos/promo-v2/
-design-demos/xiaohongshu/
-promo-video/
+promo/design-demos/promo/
+promo/design-demos/promo-v2/
+promo/design-demos/xiaohongshu/
+promo/promo-video/

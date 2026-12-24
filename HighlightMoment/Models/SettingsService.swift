@@ -149,12 +149,12 @@ class SettingsService: ObservableObject {
     }
 
     var goalDecisionSummaryLabel: String {
-        guard isAIDecisionMode else { return "本地算法" }
+        guard isAIDecisionMode else { return "settings_goal_engine_local".localized }
         switch goalDecisionStrategy {
         case "openai_compatible":
-            return "AI 决策 · \(goalDecisionOpenAIModel)"
+            return "settings_goal_engine_ai_badge".localized(goalDecisionOpenAIModel)
         default:
-            return "AI 决策 · \(goalDecisionGeminiModel)"
+            return "settings_goal_engine_ai_badge".localized(goalDecisionGeminiModel)
         }
     }
 

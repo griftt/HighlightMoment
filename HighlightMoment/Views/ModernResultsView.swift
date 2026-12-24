@@ -30,6 +30,7 @@ struct ModernResultsView: View {
 
     @State private var activeClip: HighlightClip? = nil
     @State private var canRetrimActiveClip: Bool = false
+    @State private var isActiveSourceMissing: Bool = false
     @State private var selectedClipIDs: Set<UUID> = []
     @State private var player: AVPlayer = AVPlayer()
     @State private var showMergeSheet: Bool = false
@@ -86,9 +87,23 @@ struct ModernResultsView: View {
         let missingClips: [HighlightClip]
     }
 
+    private struct ExportModalState {
+        let sessionName: String
+        let totalFiles: Int
+        let startedAt: Date = Date()
+        var currentFileIndex: Int = 0
+        var currentFileName: String = ""
+        var progress: Double = 0
+        var estimatedRemainingSeconds: TimeInterval? = nil
+        var bytesWritten: Int64 = 0
+        var isCancelling: Bool = false
+        var phase: SessionExportProgressModal.Phase = .running
+    }
+
     @State private var exportError: String?
     @State private var pendingExport: PendingExport?
-    @State private var exportSummary: String?
+    @State private var exportModal: ExportModalState?
+    @State private var exportTask: Task<Void, Never>?
     @State private var isExporting = false
 
     @State private var mergeSourceGroupId: String?
@@ -157,9 +172,11 @@ struct ModernResultsView: View {
         ZStack {
             reviewContent
             mergeOverlay
+            exportOverlay
             undoShortcutButton
         }
         .animation(.easeInOut(duration: 0.2), value: showMergeSheet)
+        .animation(.easeInOut(duration: 0.2), value: exportModal != nil)
         .overlay(alignment: .bottom) { undoToastOverlay }
         .sheet(isPresented: $showAddPlayer) {
             AddPlayerSheet(
@@ -323,14 +340,6 @@ struct ModernResultsView: View {
             Button("ok".localized, role: .cancel) {}
         } message: {
             Text(exportError ?? "")
-        }
-        .alert("library_export_done_title".localized, isPresented: Binding(
-            get: { exportSummary != nil },
-            set: { if !$0 { exportSummary = nil } }
-        )) {
-            Button("ok".localized, role: .cancel) {}
-        } message: {
-            Text(exportSummary ?? "")
         }
         .onAppear {
             viewModel.loadClips()
@@ -500,6 +509,38 @@ struct ModernResultsView: View {
                 clips: selectedClipsForMerge.isEmpty ? mergeCandidates : selectedClipsForMerge,
                 sessionLabel: viewModel.selectedSession,
                 onClose: { showMergeSheet = false }
+            )
+            .transition(.scale(scale: 0.96).combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder
+    private var exportOverlay: some View {
+        if let state = exportModal {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+
+            SessionExportProgressModal(
+                sessionName: state.sessionName,
+                totalFiles: state.totalFiles,
+                startedAt: state.startedAt,
+                currentFileIndex: state.currentFileIndex,
+                currentFileName: state.currentFileName,
+                progress: state.progress,
+                estimatedRemainingSeconds: state.estimatedRemainingSeconds,
+                bytesWritten: state.bytesWritten,
+                isCancelling: state.isCancelling,
+                phase: state.phase,
+                onCancel: {
+                    exportModal?.isCancelling = true
+                    exportTask?.cancel()
+                },
+                onRevealInFinder: { folder in
+                    NSWorkspace.shared.activateFileViewerSelecting([folder])
+                },
+                onClose: {
+                    exportModal = nil
+                }
             )
             .transition(.scale(scale: 0.96).combined(with: .opacity))
         }
@@ -711,17 +752,53 @@ struct ModernResultsView: View {
         panel.prompt = "library_export_panel_prompt".localized
         panel.begin { response in
             guard response == .OK, let directory = panel.url else { return }
-            Task { @MainActor in
-                isExporting = true
-                defer { isExporting = false }
+            let outputFolder = directory.appendingPathComponent(request.plan.sessionName, isDirectory: true)
+            let initialState = ExportModalState(
+                sessionName: request.plan.sessionName,
+                totalFiles: max(1, request.plan.files.count),
+                currentFileName: request.plan.files.first?.name ?? ""
+            )
+            isExporting = true
+            exportModal = initialState
+
+            exportTask = Task { @MainActor in
+                defer {
+                    isExporting = false
+                    exportTask = nil
+                }
                 do {
-                    let result = try await ClipManager.shared.export(plan: request.plan, to: directory) { _ in }
-                    exportSummary = result.summary
-                    NSWorkspace.shared.activateFileViewerSelecting([
-                        directory.appendingPathComponent(request.plan.sessionName, isDirectory: true)
-                    ])
+                    let result = try await ClipManager.shared.export(
+                        plan: request.plan,
+                        to: directory,
+                        onDetail: { detail in
+                            Task { @MainActor in
+                                guard isExporting,
+                                      var state = exportModal,
+                                      case .running = state.phase,
+                                      !state.isCancelling else { return }
+                                state.currentFileIndex = detail.currentFileIndex
+                                state.currentFileName = detail.currentFileName
+                                state.progress = max(state.progress, min(max(detail.fraction, 0), 1))
+                                state.estimatedRemainingSeconds = detail.estimatedRemainingSeconds
+                                state.bytesWritten = max(state.bytesWritten, detail.bytesWritten)
+                                exportModal = state
+                            }
+                        },
+                        onProgress: { _ in }
+                    )
+                    exportModal?.progress = 1.0
+                    exportModal?.isCancelling = false
+                    exportModal?.phase = .done(result: result, outputFolder: outputFolder)
+                    NSWorkspace.shared.activateFileViewerSelecting([outputFolder])
+                } catch is CancellationError {
+                    exportModal = nil
                 } catch {
-                    exportError = error.localizedDescription
+                    if Task.isCancelled {
+                        exportModal = nil
+                    } else {
+                        exportModal?.isCancelling = false
+                        exportModal?.phase = .failed(error.localizedDescription)
+                    }
                 }
             }
         }
@@ -972,7 +1049,7 @@ struct ModernResultsView: View {
         let isDropHover = draggedOverGroupId == stat.groupId
         VStack(spacing: 8) {
             ZStack(alignment: .topTrailing) {
-                if let path = stat.avatarPath, let img = NSImage(contentsOfFile: path) {
+                if let path = stat.avatarPath, let img = AvatarImageCache.image(atPath: path) {
                     Image(nsImage: img)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
@@ -1167,7 +1244,7 @@ struct ModernResultsView: View {
                 HStack(spacing: 4) {
                     Image(systemName: isExcluded ? "arrow.uturn.backward" : "xmark.circle")
                         .font(.system(size: 10.5, weight: .semibold))
-                    Text(isExcluded ? "恢复" : "排除")
+                    Text(isExcluded ? "library_restore_short".localized : "library_exclude_short".localized)
                         .font(.system(size: 11, weight: .medium))
                     InlineKeyCap(text: "X", tone: isExcluded ? .accent : .subtle)
                 }
@@ -1514,8 +1591,7 @@ struct ModernResultsView: View {
     }
 
     private var activeSourceMissing: Bool {
-        guard let src = activeClip?.sourceVideoURL else { return false }
-        return !FileManager.default.fileExists(atPath: src.path)
+        isActiveSourceMissing
     }
 
     @ViewBuilder
@@ -1949,16 +2025,17 @@ struct ModernResultsView: View {
 
     private func refreshRetrimAvailability() async {
         guard let clip = activeClip,
-              let sourcePath = clip.sourceVideoURL?.path,
-              clip.goalTimestamp != nil else {
+              let sourcePath = clip.sourceVideoURL?.path else {
             canRetrimActiveClip = false
+            isActiveSourceMissing = false
             return
         }
         let exists = await Task.detached(priority: .userInitiated) {
             FileManager.default.fileExists(atPath: sourcePath)
         }.value
         guard !Task.isCancelled else { return }
-        canRetrimActiveClip = exists
+        canRetrimActiveClip = exists && clip.goalTimestamp != nil
+        isActiveSourceMissing = !exists
     }
 
     /// 从精彩库首层进入时应用指定场次；同一次进入只应用一次，旧入口（session == nil）为 no-op。
@@ -2209,20 +2286,20 @@ struct ModernResultsView: View {
 
     private func clipContextMenuEntries(for clip: HighlightClip) -> [ClipContextMenuEntry] {
         let targets = contextActionTargets(for: clip)
-        let batchSuffix = targets.count > 1 ? "（\(targets.count) 段）" : ""
-        let headerTitle = targets.count > 1 ? "已选中 \(targets.count) 个片段" : clip.title
+        let batchSuffix = targets.count > 1 ? "library_batch_suffix".localized(targets.count) : ""
+        let headerTitle = targets.count > 1 ? "library_selected_clips_count".localized(targets.count) : clip.title
         let accentNS = NSColor(Color.brandOrange)
 
         var playerItems: [ClipContextMenuEntry] = []
         if viewModel.playerStats.isEmpty {
-            playerItems.append(.item("暂无球员，请先新增", enabled: false) {})
+            playerItems.append(.item("library_no_players_yet".localized, enabled: false) {})
         } else {
             for (index, stat) in viewModel.playerStats.enumerated() {
                 let isAllAssigned = targets.allSatisfy { $0.playerGroupId == stat.groupId }
                 let displayNum = stat.slot ?? index
                 playerItems.append(.item(
                     stat.displayName,
-                    subtitle: "\(stat.count) 球",
+                    subtitle: "library_player_goal_count".localized(stat.count),
                     icon: .billiardBall(displayNum),
                     checked: isAllAssigned,
                     enabled: !viewModel.isGroupingCurrentScope
@@ -2264,7 +2341,7 @@ struct ModernResultsView: View {
         }
         tagItems.append(.separator)
         tagItems.append(.item(
-            "新建全局标签…",
+            "library_new_global_tag_menu".localized,
             icon: .symbol("plus.circle.fill", color: accentNS)
         ) {
             tagTargetClips = targets
@@ -2274,8 +2351,8 @@ struct ModernResultsView: View {
 
         return [
             .header(headerTitle),
-            .submenu("分配给球员\(batchSuffix)", icon: .symbol("person.2.fill", color: accentNS), children: playerItems),
-            .submenu("打标签\(batchSuffix)", icon: .symbol("tag.fill", color: accentNS), children: tagItems),
+            .submenu("library_assign_to_player_menu".localized(batchSuffix), icon: .symbol("person.2.fill", color: accentNS), children: playerItems),
+            .submenu("library_add_tag_menu".localized(batchSuffix), icon: .symbol("tag.fill", color: accentNS), children: tagItems),
             .separator,
             .item(
                 clip.selectionStatus == .excluded ? "library_restore_clip".localized : "library_exclude_clip".localized,
@@ -2286,11 +2363,11 @@ struct ModernResultsView: View {
                 }
                 toggleExclude()
             },
-            .item("在访达中显示", icon: .symbol("folder")) {
+            .item("merge_reveal_finder".localized, icon: .symbol("folder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([clip.videoURL])
             },
             .separator,
-            .item("删除片段", icon: .symbol("trash"), destructive: true) {
+            .item("library_delete_clip".localized, icon: .symbol("trash"), destructive: true) {
                 deleteAndAdvance(clip)
             }
         ]
@@ -2299,22 +2376,22 @@ struct ModernResultsView: View {
     private var newGlobalTagSheet: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("新建全局标签", systemImage: "tag.fill")
+                Label("library_new_global_tag_title".localized, systemImage: "tag.fill")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(.white)
                 Spacer()
-                Text("跨视频全系统通用")
+                Text("library_new_global_tag_scope".localized)
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }
 
-            TextField("输入标签名（如：关键球 / 晃倒 / 后撤步）", text: $newTagDraft)
+            TextField("library_new_global_tag_placeholder".localized, text: $newTagDraft)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { commitNewGlobalTag() }
 
             if !tagStore.tags.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("已有全局标签（点击直接应用）")
+                    Text("library_existing_global_tags".localized)
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -2345,12 +2422,12 @@ struct ModernResultsView: View {
 
             HStack {
                 Spacer()
-                Button("取消") {
+                Button("cancel".localized) {
                     showNewTagSheet = false
                 }
                 .buttonStyle(.app(.secondary, size: .compact))
 
-                Button("创建并应用") {
+                Button("library_create_and_apply".localized) {
                     commitNewGlobalTag()
                 }
                 .buttonStyle(.app(.primary, size: .compact))
@@ -3333,6 +3410,268 @@ struct MergeClipsSheet: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - 场次导出进度弹框
+
+private struct SessionExportProgressModal: View {
+    enum Phase {
+        case running
+        case done(result: ClipManager.ExportResult, outputFolder: URL)
+        case failed(String)
+    }
+
+    let sessionName: String
+    let totalFiles: Int
+    let startedAt: Date
+    let currentFileIndex: Int
+    let currentFileName: String
+    let progress: Double
+    let estimatedRemainingSeconds: TimeInterval?
+    let bytesWritten: Int64
+    let isCancelling: Bool
+    let phase: Phase
+    let onCancel: () -> Void
+    let onRevealInFinder: (URL) -> Void
+    let onClose: () -> Void
+
+    private var clampedProgress: Double {
+        min(max(progress, 0), 1)
+    }
+
+    private var titleText: String {
+        switch phase {
+        case .running:
+            return "library_exporting_title".localized
+        case .done:
+            return "library_export_done_title".localized
+        case .failed:
+            return "library_export_failed_title".localized
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.brandOrange)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(titleText)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(.white)
+                    if !sessionName.isEmpty {
+                        Text(sessionName)
+                            .font(.system(size: 11.5))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+                if case .running = phase {
+                    EmptyView()
+                } else {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .frame(width: 24, height: 24)
+                            .background(Color.white.opacity(0.06))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.desktopHover)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
+
+            Divider().background(Color.white.opacity(0.08))
+
+            VStack(spacing: 14) {
+                switch phase {
+                case .running:
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.brandOrange)
+                            Text(statusText)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.white.opacity(0.92))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                        }
+
+                        ProgressView(value: clampedProgress, total: 1.0)
+                            .tint(.brandOrange)
+
+                        HStack {
+                            Text("\(min(currentFileIndex + 1, totalFiles)) / \(totalFiles)")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundColor(.secondary)
+                                .monospacedDigit()
+                            Spacer()
+                            Text("\(Int((clampedProgress * 100).rounded()))%")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.brandOrange)
+                                .monospacedDigit()
+                        }
+
+                        TimelineView(.periodic(from: startedAt, by: 1.0)) { context in
+                            let elapsed = max(0, context.date.timeIntervalSince(startedAt))
+                            HStack(spacing: 8) {
+                                Text(timeSummaryText(elapsed: elapsed))
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.secondary)
+                                    .monospacedDigit()
+                                Spacer()
+                                if bytesWritten > 0 {
+                                    Text("library_export_written".localized(Self.formatBytes(bytesWritten)))
+                                        .font(.system(size: 11))
+                                        .foregroundColor(.secondary)
+                                        .monospacedDigit()
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 6)
+
+                case let .done(result, outputFolder):
+                    VStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 40))
+                            .foregroundColor(.neonGreen)
+                        Text(result.summary)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.center)
+                        Text(outputFolder.path)
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                            .lineLimit(2)
+                            .truncationMode(.middle)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+
+                case let .failed(message):
+                    VStack(spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 36))
+                            .foregroundColor(.brandRed)
+                        Text(message)
+                            .font(.system(size: 13))
+                            .foregroundColor(.white.opacity(0.9))
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                }
+            }
+            .padding(22)
+
+            HStack(spacing: 12) {
+                switch phase {
+                case .running:
+                    Button(action: onCancel) {
+                        Text(isCancelling ? "library_export_cancelling".localized : "cancel".localized)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(9)
+                    }
+                    .buttonStyle(.desktopHover)
+                    .disabled(isCancelling)
+
+                case let .done(_, outputFolder):
+                    Button(action: onClose) {
+                        Text("done".localized)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(9)
+                    }
+                    .buttonStyle(.desktopHover)
+
+                    Button(action: { onRevealInFinder(outputFolder) }) {
+                        Label("merge_reveal_finder".localized, systemImage: "folder.fill")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(Color.brandOrange)
+                            .cornerRadius(9)
+                    }
+                    .buttonStyle(.desktopHover)
+
+                case .failed:
+                    Button(action: onClose) {
+                        Text("ok".localized)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(9)
+                    }
+                    .buttonStyle(.desktopHover)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
+            .background(Color.black.opacity(0.25))
+        }
+        .frame(width: 440)
+        .background(Color.darkBg)
+        .cornerRadius(16)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.12), lineWidth: 1))
+        .shadow(color: .black.opacity(0.55), radius: 24)
+    }
+
+    private var statusText: String {
+        if isCancelling {
+            return "library_export_cancelling".localized
+        }
+        guard !currentFileName.isEmpty else {
+            return "library_exporting_preparing".localized
+        }
+        return "library_exporting_file".localized(
+            min(currentFileIndex + 1, totalFiles),
+            totalFiles,
+            currentFileName
+        )
+    }
+
+    private func timeSummaryText(elapsed: TimeInterval) -> String {
+        let elapsedPart = "library_export_elapsed".localized(Self.formatDuration(elapsed))
+        if let eta = estimatedRemainingSeconds, eta.isFinite {
+            let etaPart = "library_export_eta".localized(Self.formatDuration(eta))
+            return "\(elapsedPart) · \(etaPart)"
+        }
+        return "\(elapsedPart) · \("library_export_eta_calc".localized)"
+    }
+
+    private static func formatDuration(_ seconds: TimeInterval) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 {
+            return String(format: "%d:%02d:%02d", h, m, s)
+        }
+        return String(format: "%02d:%02d", m, s)
+    }
+
+    private static func formatBytes(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }
 

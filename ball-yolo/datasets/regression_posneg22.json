@@ -1,0 +1,134 @@
+[
+  {
+    "id": "mine_ev01_22.94s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev01_22.94.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev02_31.70s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev02_31.70.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev03_58.01s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev03_58.01.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev04_66.72s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev04_66.72.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev05_74.79s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev05_74.79.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev06_86.77s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev06_86.77.mp4",
+    "source": "mine_audit",
+    "isGoal": false
+  },
+  {
+    "id": "mine_ev07_95.74s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev07_95.74.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev08_105.61s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev08_105.61.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev09_135.25s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev09_135.25.mp4",
+    "source": "mine_audit",
+    "isGoal": false
+  },
+  {
+    "id": "mine_ev10_143.38s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev10_143.38.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev11_151.19s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev11_151.19.mp4",
+    "source": "mine_audit",
+    "isGoal": false
+  },
+  {
+    "id": "mine_ev12_159.40s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev12_159.40.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev13_167.32s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev13_167.32.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev14_175.48s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev14_175.48.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev15_300.54s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev15_300.54.mp4",
+    "source": "mine_audit",
+    "isGoal": false
+  },
+  {
+    "id": "mine_ev16_307.16s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev16_307.16.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "mine_ev17_315.16s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev17_315.16.mp4",
+    "source": "mine_audit",
+    "isGoal": false
+  },
+  {
+    "id": "mine_ev18_321.03s",
+    "path": "/Users/grifftwu/Desktop/篮球/mine-核对/clips/ev18_321.03.mp4",
+    "source": "mine_audit",
+    "isGoal": true
+  },
+  {
+    "id": "hm_cand01_4.94s_review",
+    "path": "/Users/grifftwu/Desktop/篮球/1213/hm_run_20261218/decision_clips/cand_001_4.94s_p3_q3_h1080.mp4",
+    "source": "hm_decision_neg",
+    "isGoal": false
+  },
+  {
+    "id": "hm_cand05_43.42s_review",
+    "path": "/Users/grifftwu/Desktop/篮球/1213/hm_run_20261218/decision_clips/cand_005_43.42s_p3_q3_h1080.mp4",
+    "source": "hm_decision_neg",
+    "isGoal": false
+  },
+  {
+    "id": "hm_cand14_128.05s_rejected",
+    "path": "/Users/grifftwu/Desktop/篮球/1213/hm_run_20261218/decision_clips/cand_014_128.05s_p3_q3_h1080.mp4",
+    "source": "hm_decision_neg",
+    "isGoal": false
+  },
+  {
+    "id": "hm_cand23_287.56s_rejected",
+    "path": "/Users/grifftwu/Desktop/篮球/1213/hm_run_20261218/decision_clips/cand_023_287.56s_p3_q3_h1080.mp4",
+    "source": "hm_decision_neg",
+    "isGoal": false
+  }
+]

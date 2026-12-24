@@ -91,7 +91,7 @@ def test_detect_rim_box_samples_window_and_clusters(monkeypatch):
     assert _FakeReader.instances[-1].end_time == pytest.approx(25.0)
     assert _FakeReader.instances[-1].rotate180 is True
     assert _FakeReader.instances[-1].max_fps == 8.0
-    assert inference.labels_seen[0] == {"rim", "1", "hoop", "basket", "class_1"}
+    assert inference.labels_seen[0] == {"rim", "1", "basket", "class_1"}
 
 
 def test_detect_rim_box_returns_none_without_enough_detections(monkeypatch):
