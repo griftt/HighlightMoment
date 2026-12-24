@@ -92,12 +92,21 @@ public struct GoalCandidate: Codable, Sendable, Equatable {
     public let timestamp: TimeInterval
     public let confidence: Double
     public let distance: Double
+    /// 候选时刻对应的实时篮筐框（动态机位每候选独立记录；固定机位可为 nil 并回退全局 rimBox）
+    public let rimBox: CGRect?
 
-    public init(index: Int, timestamp: TimeInterval, confidence: Double, distance: Double) {
+    public init(
+        index: Int,
+        timestamp: TimeInterval,
+        confidence: Double,
+        distance: Double,
+        rimBox: CGRect? = nil
+    ) {
         self.index = index
         self.timestamp = timestamp
         self.confidence = confidence
         self.distance = distance
+        self.rimBox = rimBox
     }
 }
 
