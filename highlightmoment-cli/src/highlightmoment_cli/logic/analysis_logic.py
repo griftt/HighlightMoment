@@ -22,7 +22,6 @@ AMBIGUOUS_BALL_LOSS_GRACE = 1.35
 STRONG_EVIDENCE_FRAMES = 3
 MIN_CONFIRMED_BELOW_ZONE_FRAMES = 2
 MIN_NET_TO_RIM_BALL_WIDTH_RATIO = 0.5
-RIM_AS_BALL_IOU = 0.5
 REBOUND_DY = -0.008
 LATERAL_EXIT_HALF_WIDTH_FACTOR = 0.9
 DRIFT_EXIT_HALF_WIDTH_FACTOR = 1.5
@@ -653,10 +652,7 @@ class AnalysisLogicService:
             return None
 
         detected_balls = [
-            obj
-            for obj in objects
-            if obj.label.lower() in self.config.object_labels
-            and obj.bbox.iou(rim) <= RIM_AS_BALL_IOU
+            obj for obj in objects if obj.label.lower() in self.config.object_labels
         ]
         rim_center = (rim.center_x, rim.center_y)
         track_state = self.ball_tracker.update(detected_balls, timestamp, rim_center)
