@@ -407,7 +407,6 @@ VideoAnalysisSDK/           视频分析、切片与进球人分组（本地 Swi
   Benchmarks/               三套人工标注回归基线（进球人分组策略对比）
 models/                     历史与当前检测模型的 .pt / .mlpackage 存档（命名规范见其 README）
 ball-yolo/                  YOLO 训练 / CoreML 导出 / 检测实验
-highlight_moment_flutter/   Flutter 跨平台端（实验分支，非当前主力）
 promo/                      自媒体宣发素材、宣传片工程与设计稿
 screenshots/                README 界面截图
 docs/                       设计与配置文档

@@ -14,9 +14,6 @@ VideoAnalysisSDK/.modelc/
 
 # ---- 模型大文件：本地保留，不进 git ----
 # 唯一例外：HighlightMoment/Resources/best.mlpackage —— App 运行和 CI 构建必需，必须提交
-highlight_moment_flutter/**/best.mlpackage/
-highlight_moment_flutter/assets/models/*.onnx
-highlight_moment_flutter/android/app/src/main/assets/*.tflite
 
 # ---- Swift / Flutter 构建缓存 ----
 .build/

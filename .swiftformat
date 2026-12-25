@@ -21,7 +21,6 @@
 # 文件处理
 --exclude .build
 --exclude Pods
---exclude highlight_moment_flutter
 --exclude build
 --exclude DerivedData
 
