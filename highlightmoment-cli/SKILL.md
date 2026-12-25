@@ -1,6 +1,6 @@
 ---
 name: highlightmoment-cli
-version: 0.5.0
+version: 0.5.1
 description: 本地篮球进球检测与精彩片段剪辑命令行工具（macOS/Windows）。从篮球录像中自动检测进球、导出事件时间戳与前后片段、生成复核缩略图和实时进度页；支持后台任务、自动选择 CoreML/CUDA/DirectML/CPU 推理后端、自动定位篮筐（可选 --rim-box 手动指定）、检测前耗时预估，以及推荐的 Gemini Decision 2 AI 检测模式（只上传候选送审片段）。只要用户提到分析篮球视频、检测进球、剪辑精彩片段、校准/复核篮筐、查看检测进度或排查 highlightmoment CLI 识别问题，就使用本 skill。
 ---
 

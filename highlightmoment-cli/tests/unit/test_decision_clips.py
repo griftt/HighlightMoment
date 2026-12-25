@@ -442,3 +442,58 @@ def test_cut_review_clips_uses_per_candidate_rim_box(tmp_path: Path, monkeypatch
     assert results[1].decision_path.name.endswith("_review_wide_roi.mp4")
     assert results[2].decision_path.name.endswith("_review.mp4")
     assert all(item[2] is True for item in seen)
+
+
+def test_review_output_fps_matches_sdk_bounds():
+    assert clips.review_output_fps(60.0, 1.5) == 30
+    assert clips.review_output_fps(60.0, 2.0) == 30
+    assert clips.review_output_fps(30.0, 1.5) == 20
+    assert clips.review_output_fps(30.0, 2.0) == 15
+    assert clips.review_output_fps(120.0, 1.5) == 30
+    assert clips.review_output_fps(24.0, 2.0) == 15
+    assert clips.review_output_fps(None, 1.5) == 30
+
+
+def test_cut_review_clip_caps_fps_and_bitrate_for_full_and_roi(
+    tmp_path: Path, monkeypatch
+):
+    captured = []
+
+    def fake_run(args, **kwargs):
+        captured.append(args)
+        Path(args[-1]).write_bytes(b"review")
+        return type("Proc", (), {"returncode": 0, "stderr": ""})()
+
+    monkeypatch.setattr(clips.subprocess, "run", fake_run)
+    video = tmp_path / "game.mp4"
+    video.write_bytes(b"x")
+
+    # Near rim -> full 1.5x with 900k/1800k cap and 30fps cap on 60fps source
+    clips.cut_review_clip_from_source(
+        video,
+        10.0,
+        tmp_path / "full.mp4",
+        duration=60.0,
+        source_fps=60.0,
+    )
+    full_args = captured[0]
+    assert full_args[full_args.index("-r") + 1] == "30"
+    assert full_args[full_args.index("-maxrate") + 1] == "900k"
+    assert full_args[full_args.index("-bufsize") + 1] == "1800k"
+
+    # Distant rim -> ROI 2.0x with 450k/900k cap and 15fps on 30fps source
+    far_rim = BoundingBox(0.45, 0.35, 0.028, 0.013)
+    clips.cut_review_clip_from_source(
+        video,
+        10.0,
+        tmp_path / "roi.mp4",
+        duration=60.0,
+        rim_box=far_rim,
+        frame_width=1920,
+        frame_height=1080,
+        source_fps=30.0,
+    )
+    roi_args = captured[1]
+    assert roi_args[roi_args.index("-r") + 1] == "15"
+    assert roi_args[roi_args.index("-maxrate") + 1] == "450k"
+    assert roi_args[roi_args.index("-bufsize") + 1] == "900k"

@@ -9,6 +9,7 @@ from .scanner import (
     DEFAULT_CLUSTER_GAP,
     DEFAULT_CROP_MARGIN_X,
     DEFAULT_CROP_MARGIN_Y,
+    DEFAULT_MAX_CLUSTER_SPAN,
     DEFAULT_SAMPLE_FPS,
     DEFAULT_TRIGGER_MARGIN_X,
     DEFAULT_TRIGGER_MARGIN_Y,
@@ -31,6 +32,7 @@ class DecisionConfig:
     crop_margin_x: float = DEFAULT_CROP_MARGIN_X
     crop_margin_y: float = DEFAULT_CROP_MARGIN_Y
     cluster_gap: float = DEFAULT_CLUSTER_GAP
+    max_cluster_span: float = DEFAULT_MAX_CLUSTER_SPAN
     pre_seconds: float = DEFAULT_PRE_SECONDS
     post_seconds: float = DEFAULT_POST_SECONDS
     clip_height: int = CLIP_HEIGHT

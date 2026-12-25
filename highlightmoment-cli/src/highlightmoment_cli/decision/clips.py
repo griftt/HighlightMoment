@@ -21,6 +21,11 @@ CLIP_TIMEOUT = 120.0
 REVIEW_START_OFFSET = 1.0
 REVIEW_DURATION = 4.0
 REVIEW_SLOW_FACTOR = 1.5
+REVIEW_MAX_FPS = 30
+REVIEW_FULL_MAX_BITRATE = "900k"
+REVIEW_FULL_BUFSIZE = "1800k"
+REVIEW_ROI_MAX_BITRATE = "450k"
+REVIEW_ROI_BUFSIZE = "900k"
 FAR_RIM_WIDTH_THRESHOLD = 0.06
 ROI_RIM_WIDTH_SCALE = 9.0
 ROI_MIN_SIDE_RATIO = 0.45
@@ -32,6 +37,18 @@ ROI_CLIP_CRF = 24
 ROI_REVIEW_START_OFFSET = 1.5
 ROI_REVIEW_DURATION = 3.5
 ROI_REVIEW_SLOW_FACTOR = 2.0
+
+
+def review_output_fps(
+    source_fps: Optional[float],
+    slow_factor: float,
+) -> int:
+    """Mirror GoalDecisionMediaBuilder outFPS: clamp nominal FPS to [15, 60],
+    divide by slow_factor, and clamp output FPS to [15, 30]."""
+    if not source_fps or source_fps <= 0:
+        return REVIEW_MAX_FPS
+    nominal = max(15.0, min(60.0, float(source_fps)))
+    return max(15, min(REVIEW_MAX_FPS, round(nominal / max(1.0, slow_factor))))
 
 
 def should_use_rim_roi(
@@ -218,6 +235,7 @@ def cut_decision_clip(
     clip_path: Path,
     output: Path,
     *,
+    source_fps: Optional[float] = None,
     timeout: float = CLIP_TIMEOUT,
     reuse: bool = True,
 ) -> Path:
@@ -228,6 +246,7 @@ def cut_decision_clip(
         return output
     output.parent.mkdir(parents=True, exist_ok=True)
     tmp = output.with_name(f"{output.stem}.{uuid.uuid4().hex[:8]}.part{output.suffix}")
+    out_fps = review_output_fps(source_fps, REVIEW_SLOW_FACTOR)
     args = [
         ffmpeg_path(),
         "-y",
@@ -241,6 +260,8 @@ def cut_decision_clip(
         str(clip_path),
         "-vf",
         f"setpts={REVIEW_SLOW_FACTOR:g}*PTS",
+        "-r",
+        str(out_fps),
         "-an",
         "-c:v",
         "libx264",
@@ -248,6 +269,10 @@ def cut_decision_clip(
         "veryfast",
         "-crf",
         str(CLIP_CRF),
+        "-maxrate",
+        REVIEW_FULL_MAX_BITRATE,
+        "-bufsize",
+        REVIEW_FULL_BUFSIZE,
         "-pix_fmt",
         "yuv420p",
         "-movflags",
@@ -424,6 +449,7 @@ def cut_review_clip_from_source(
     rim_box: Optional[BoundingBox] = None,
     frame_width: Optional[int] = None,
     frame_height: Optional[int] = None,
+    source_fps: Optional[float] = None,
     is_dynamic_camera: bool = False,
     timeout: float = CLIP_TIMEOUT,
     reuse: bool = True,
@@ -437,6 +463,9 @@ def cut_review_clip_from_source(
     review_dur = ROI_REVIEW_DURATION if use_roi else REVIEW_DURATION
     slow_factor = ROI_REVIEW_SLOW_FACTOR if use_roi else REVIEW_SLOW_FACTOR
     crf = ROI_CLIP_CRF if use_roi else CLIP_CRF
+    out_fps = review_output_fps(source_fps, slow_factor)
+    max_bitrate = REVIEW_ROI_MAX_BITRATE if use_roi else REVIEW_FULL_MAX_BITRATE
+    bufsize = REVIEW_ROI_BUFSIZE if use_roi else REVIEW_FULL_BUFSIZE
     review_start, review_length = review_clip_window(
         timestamp,
         duration,
@@ -495,12 +524,18 @@ def cut_review_clip_from_source(
         "-an",
         "-vf",
         ",".join(filters),
+        "-r",
+        str(out_fps),
         "-c:v",
         "libx264",
         "-preset",
         "veryfast",
         "-crf",
         str(crf),
+        "-maxrate",
+        max_bitrate,
+        "-bufsize",
+        bufsize,
         "-pix_fmt",
         "yuv420p",
         "-movflags",
@@ -549,6 +584,7 @@ def cut_review_clips(
     rim_box: Optional[BoundingBox] = None,
     frame_width: Optional[int] = None,
     frame_height: Optional[int] = None,
+    source_fps: Optional[float] = None,
     is_dynamic_camera: bool = False,
     workers: int = 4,
     timeout: float = CLIP_TIMEOUT,
@@ -591,6 +627,7 @@ def cut_review_clips(
                 rim_box=effective_rim,
                 frame_width=frame_width,
                 frame_height=frame_height,
+                source_fps=source_fps,
                 is_dynamic_camera=is_dynamic_camera,
                 timeout=timeout,
             )

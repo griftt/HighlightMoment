@@ -123,6 +123,7 @@ def scan_candidates(
     crop_margin_x: float = DEFAULT_CROP_MARGIN_X,
     crop_margin_y: float = DEFAULT_CROP_MARGIN_Y,
     cluster_gap: float = DEFAULT_CLUSTER_GAP,
+    max_cluster_span: float = DEFAULT_MAX_CLUSTER_SPAN,
     start_time: Optional[float] = None,
     end_time: Optional[float] = None,
     rotate180: bool = False,
@@ -185,7 +186,9 @@ def scan_candidates(
             "width": crop_box.width,
             "height": crop_box.height,
         }
-    return cluster_hits(hits, cluster_gap=cluster_gap)
+    return cluster_hits(
+        hits, cluster_gap=cluster_gap, max_cluster_span=max_cluster_span
+    )
 
 
 def scan_dynamic_candidates(

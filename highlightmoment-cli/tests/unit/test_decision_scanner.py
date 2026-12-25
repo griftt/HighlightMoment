@@ -171,3 +171,32 @@ def test_scan_dynamic_candidates_tracks_hoop_and_attaches_rim_box(monkeypatch):
     assert candidates[0].rim_box.x == pytest.approx(0.40)
     assert stats["frames"] == 4
     assert stats["hits"] == 1
+
+
+def test_scan_candidates_forwards_max_cluster_span(monkeypatch):
+    frame = np.zeros((100, 200, 3), dtype=np.uint8)
+    crop_w, crop_h = 180, 50
+
+    def det(frame_x, frame_y, conf=0.8):
+        cx = frame_x * 200.0 / crop_w
+        cy = frame_y * 100.0 / crop_h
+        return DetectedObject(
+            label="basketball",
+            confidence=conf,
+            bbox=BoundingBox(cx - 0.01, cy - 0.01, 0.02, 0.02),
+        )
+
+    # Hits at t=1.0, 2.5, 4.0, 5.5 -> adjacent gaps <= 1.5s, split by max_cluster_span=3.5s
+    frames = [(1.0, frame), (2.5, frame), (4.0, frame), (5.5, frame)]
+    responses = [[det(0.45, 0.225, 0.9)] for _ in frames]
+    monkeypatch.setattr(
+        scanner, "VideoReader", lambda *a, **k: _FakeReader(frames, duration=10.0)
+    )
+    candidates = scan_candidates(
+        Path("v.mp4"),
+        BoundingBox(0.4, 0.2, 0.1, 0.05),
+        _FakeInference(responses),
+        cluster_gap=2.5,
+        max_cluster_span=3.5,
+    )
+    assert [c.timestamp for c in candidates] == [1.0, 5.5]
