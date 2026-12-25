@@ -54,3 +54,6 @@ promo/design-demos/promo/
 promo/design-demos/promo-v2/
 promo/design-demos/xiaohongshu/
 promo/promo-video/
+
+# ---- 落地页网站（仅本地保留，独立部署到 Vercel，不上传 GitHub）----
+website/
