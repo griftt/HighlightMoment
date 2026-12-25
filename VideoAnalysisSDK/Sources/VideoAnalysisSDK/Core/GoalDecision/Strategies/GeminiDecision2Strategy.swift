@@ -177,6 +177,7 @@ public struct GeminiDecision2Strategy: GoalDecisionStrategy {
         let confidence = (isGoal["confidence"] as? NSNumber)?.doubleValue
         let usage = root["usage"] as? [String: Any]
         let inputTokens = (usage?["input_tokens"] as? NSNumber)?.intValue
+            ?? (usage?["total_input_tokens"] as? NSNumber)?.intValue
             ?? (usage?["inputTokens"] as? NSNumber)?.intValue
             ?? 0
         let totalTokens = (usage?["total_tokens"] as? NSNumber)?.intValue

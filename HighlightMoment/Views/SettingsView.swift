@@ -143,6 +143,36 @@ struct SettingsView: View {
                         Divider()
                             .background(Color.white.opacity(0.08))
 
+                        // 机位模式（固定机位 / 动态机位每帧追踪篮筐）
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 12) {
+                                Text(localization.t("settings_camera_mode"))
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.85))
+
+                                Spacer()
+
+                                Picker("", selection: $settings.cameraMode) {
+                                    Text(localization.t("settings_camera_mode_fixed")).tag(CameraMode.fixed.rawValue)
+                                    Text(localization.t("settings_camera_mode_dynamic")).tag(CameraMode.dynamic.rawValue)
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .frame(maxWidth: 220)
+                            }
+
+                            Text(
+                                settings.cameraMode == CameraMode.dynamic.rawValue
+                                    ? localization.t("settings_camera_mode_dynamic_desc")
+                                    : localization.t("settings_camera_mode_fixed_desc")
+                            )
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        }
+
+                        Divider()
+                            .background(Color.white.opacity(0.08))
+
                         // 进球判定冷却：连续进球间隔短时调低，避免后一球被吞
                         VStack(alignment: .leading, spacing: 5) {
                             sliderRow(
@@ -215,6 +245,7 @@ struct SettingsView: View {
                             if !settings.customOutputDirectory.isEmpty {
                                 Button(localization.t("settings_output_dir_reset")) {
                                     settings.customOutputDirectory = ""
+                                    SecurityScopedBookmarkStore.shared.clearBookmark(forKey: SecurityScopedBookmarkStore.outputDirectoryKey)
                                     ClipManager.shared.reloadClips()
                                 }
                                 .buttonStyle(.desktopHover)
@@ -228,6 +259,10 @@ struct SettingsView: View {
                                 panel.canCreateDirectories = true
                                 panel.allowsMultipleSelection = false
                                 if panel.runModal() == .OK, let url = panel.url {
+                                    SecurityScopedBookmarkStore.shared.saveBookmark(
+                                        for: url,
+                                        key: SecurityScopedBookmarkStore.outputDirectoryKey
+                                    )
                                     settings.customOutputDirectory = url.path
                                     ClipManager.shared.reloadClips()
                                 }
@@ -269,7 +304,7 @@ struct SettingsView: View {
                             Text(localization.t("settings_app_title"))
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(.white)
-                            Text(localization.t("settings_version", UpdateChecker.shared.currentVersion))
+                            Text(localization.t("settings_version", DistributionChannel.appVersion))
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                                 .padding(.horizontal, 6)
@@ -391,7 +426,7 @@ struct SettingsView: View {
                     // 是否保留阶段 2 证据不足的「待确认」片段（默认关闭，只出确认进球）
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 12) {
-                            Text("保留待确认进球片段")
+                            Text(localization.t("settings_emit_ambiguous"))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.white.opacity(0.85))
                             Spacer()
@@ -400,7 +435,7 @@ struct SettingsView: View {
                                 .tint(.brandOrange)
                                 .labelsHidden()
                         }
-                        Text("默认关闭，只导出穿网确认的进球；开启后若球进筐后被遮挡丢球，也会生成待确认片段供人工筛选。")
+                        Text(localization.t("settings_emit_ambiguous_desc"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -411,7 +446,7 @@ struct SettingsView: View {
                     // 篮网正下方像素复核：用于把待确认事件升级为进球，不再过滤已确认进球
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 12) {
-                            Text("篮网像素复核（升级待确认进球）")
+                            Text(localization.t("settings_net_motion_verify"))
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(.white.opacity(0.85))
                             Spacer()
@@ -420,7 +455,7 @@ struct SettingsView: View {
                                 .tint(.brandOrange)
                                 .labelsHidden()
                         }
-                        Text("进球确认后再观察篮筐正下方 0.9 秒：过筐丢球但篮网明显摆动的待确认项会自动升级为确认进球。默认关闭，每个进球晚约 0.9 秒生成片段；机位过远或篮网与背景颜色接近时建议保持关闭。开启后也不会丢弃已确认的进球。")
+                        Text(localization.t("settings_net_motion_verify_desc"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -545,19 +580,21 @@ struct SettingsView: View {
     private var configuredProviderBadge: String {
         var names: [String] = []
         if !settings.effectiveGoalDecisionGeminiAPIKey.isEmpty { names.append("Gemini") }
-        if !settings.effectiveGoalDecisionOpenAIAPIKey.isEmpty { names.append("OpenAI 兼容") }
-        return names.isEmpty ? "未配置" : "已配置：\(names.joined(separator: " / "))"
+        if !settings.effectiveGoalDecisionOpenAIAPIKey.isEmpty { names.append(localization.t("settings_provider_openai_compat")) }
+        return names.isEmpty
+            ? localization.t("settings_provider_none")
+            : localization.t("settings_provider_configured", arguments: [names.joined(separator: " / ")])
     }
 
     private var aiProvidersSettingsCard: some View {
         settingsCard(
             icon: "key.fill",
             iconColor: .neonBlue,
-            title: "AI 服务商与密钥",
+            title: localization.t("settings_ai_providers_title"),
             badge: configuredProviderBadge
         ) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("每个厂家只需配置一次 Key，下方「进球检测」与「进球人识别与分组」自动共用。")
+                Text(localization.t("settings_ai_providers_desc"))
                     .font(.caption)
                     .foregroundColor(.secondary)
 
@@ -570,7 +607,7 @@ struct SettingsView: View {
                         Text("Google Gemini")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.white)
-                        Text("支持 Decision 2 视频判球 / Flash 分组")
+                        Text(localization.t("settings_gemini_desc"))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -595,7 +632,7 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    TextField("Base URL（默认 https://generativelanguage.googleapis.com）", text: $settings.geminiBaseURL)
+                    TextField(localization.t("settings_gemini_base_url_placeholder"), text: $settings.geminiBaseURL)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundColor(.secondary)
@@ -609,19 +646,19 @@ struct SettingsView: View {
                         Circle()
                             .fill(settings.effectiveGoalDecisionOpenAIAPIKey.isEmpty ? Color.white.opacity(0.25) : Color.neonGreen)
                             .frame(width: 7, height: 7)
-                        Text("OpenAI 兼容接口")
+                        Text(localization.t("settings_openai_compat_title"))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.white)
-                        Text("GPT-4o / Qwen-VL / 豆包 / 硅基流动 / 自建网关")
+                        Text(localization.t("settings_openai_compat_desc"))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
                     HStack(spacing: 8) {
                         Group {
                             if revealOpenAIKey {
-                                TextField("OpenAI 兼容 API Key", text: $settings.openAIAPIKey)
+                                TextField(localization.t("settings_openai_compat_key_placeholder"), text: $settings.openAIAPIKey)
                             } else {
-                                SecureField("OpenAI 兼容 API Key", text: $settings.openAIAPIKey)
+                                SecureField(localization.t("settings_openai_compat_key_placeholder"), text: $settings.openAIAPIKey)
                             }
                         }
                         .textFieldStyle(.roundedBorder)
@@ -637,7 +674,7 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    TextField("Base URL（默认 https://api.openai.com/v1）", text: $settings.openAIBaseURL)
+                    TextField(localization.t("settings_openai_base_url_placeholder"), text: $settings.openAIBaseURL)
                         .textFieldStyle(.roundedBorder)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundColor(.secondary)
@@ -655,7 +692,7 @@ struct SettingsView: View {
     }
 
     private var activeGoalDecisionProviderName: String {
-        settings.goalDecisionStrategy == "openai_compatible" ? "OpenAI 兼容" : "Google Gemini"
+        settings.goalDecisionStrategy == "openai_compatible" ? localization.t("settings_provider_openai_compat") : "Google Gemini"
     }
 
     private var activeGoalDecisionModelBinding: Binding<String> {
@@ -681,17 +718,17 @@ struct SettingsView: View {
         settingsCard(
             icon: "wand.and.stars",
             iconColor: .brandOrange,
-            title: "进球检测引擎",
+            title: localization.t("settings_goal_engine_title"),
             badge: settings.goalDecisionSummaryLabel
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("在原有本地穿框算法与 AI 决策模型（复刻 CLI 流程）之间一键切换")
+                    Text(localization.t("settings_goal_engine_desc"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Picker("", selection: $settings.goalDetectionMode) {
-                        Text("本地算法").tag("local")
-                        Text("AI 决策（推荐远景）").tag("ai_decision")
+                        Text(localization.t("settings_goal_engine_local")).tag("local")
+                        Text(localization.t("settings_goal_engine_ai")).tag("ai_decision")
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -701,12 +738,12 @@ struct SettingsView: View {
                     Divider().background(Color.white.opacity(0.08))
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("模型策略（开放接口，可按支持能力自动准备素材）")
+                        Text(localization.t("settings_goal_strategy_desc"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                         Picker("", selection: $settings.goalDecisionStrategy) {
-                            Text("Gemini Decision 2（视频）").tag("gemini-decision-2")
-                            Text("OpenAI 兼容 VLM（拼图）").tag("openai_compatible")
+                            Text(localization.t("settings_goal_strategy_gemini_video")).tag("gemini-decision-2")
+                            Text(localization.t("settings_goal_strategy_openai_vlm")).tag("openai_compatible")
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
@@ -719,8 +756,8 @@ struct SettingsView: View {
                             .foregroundColor(activeGoalDecisionKeyConfigured ? .neonGreen : .brandOrange)
                         Text(
                             activeGoalDecisionKeyConfigured
-                                ? "已绑定上方「AI 服务商与密钥」中的 \(activeGoalDecisionProviderName) 密钥"
-                                : "尚未配置 \(activeGoalDecisionProviderName) 密钥，请先在上方「AI 服务商与密钥」填写。"
+                                ? localization.t("settings_goal_key_bound", arguments: [activeGoalDecisionProviderName])
+                                : localization.t("settings_goal_key_missing", arguments: [activeGoalDecisionProviderName])
                         )
                         .font(.caption)
                         .foregroundColor(activeGoalDecisionKeyConfigured ? .secondary : .brandOrange)
@@ -729,10 +766,10 @@ struct SettingsView: View {
                     // 模型名（Decision 2 的专用 Endpoint 仅高级代理需要，默认自动使用）
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("模型名称")
+                            Text(localization.t("settings_goal_model_name"))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundColor(.white.opacity(0.85))
-                            TextField("模型名称", text: activeGoalDecisionModelBinding)
+                            TextField(localization.t("settings_goal_model_name"), text: activeGoalDecisionModelBinding)
                                 .textFieldStyle(.roundedBorder)
                                 .font(.system(size: 12, design: .monospaced))
                         }
@@ -740,7 +777,7 @@ struct SettingsView: View {
 
                         if settings.goalDecisionStrategy == "gemini-decision-2" {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Decision 接口地址（可选反代）")
+                                Text(localization.t("settings_goal_decision_endpoint"))
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundColor(.white.opacity(0.85))
                                 TextField("https://generativelanguage.googleapis.com/v1beta/decisions", text: $settings.goalDecisionGeminiEndpoint)
@@ -754,7 +791,7 @@ struct SettingsView: View {
                     sliderRow(
                         icon: "checkmark.seal.fill",
                         iconColor: .brandOrange,
-                        title: "确认进球阈值",
+                        title: localization.t("settings_goal_confirm_threshold"),
                         valueText: String(format: "%.2f", settings.goalDecisionConfirmThreshold),
                         value: $settings.goalDecisionConfirmThreshold,
                         range: 0.50...0.98,
@@ -767,7 +804,7 @@ struct SettingsView: View {
                     // 并发数
                     HStack {
                         Label {
-                            Text("并发请求数")
+                            Text(localization.t("settings_goal_concurrency"))
                                 .font(.system(size: 13))
                                 .foregroundColor(.white.opacity(0.85))
                         } icon: {
@@ -786,12 +823,12 @@ struct SettingsView: View {
                         EmptyView()
                     }
 
-                    Text("说明：篮筐定位继续复用系统校准；远景小篮筐（宽 < 6%）自动裁剪放大为 720×720 并 2.0× 慢放静音，近景保持 1080p 1.5× 慢放静音。仅上传几秒局部无声送审素材，不上传完整录像或现场原声；仅确认进球会导出，存疑与拒绝项自动隐藏。")
+                    Text(localization.t("settings_goal_ai_note"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("默认使用本地双阶段穿框状态机离线运行，零上传、零费用；远景正面机位或复杂场地推荐切换到「AI 决策」。")
+                    Text(localization.t("settings_goal_local_note"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -803,34 +840,34 @@ struct SettingsView: View {
 
     private var activeLocalStrategyLabel: String {
         switch settings.activeLocalShooterStrategy {
-        case .standard: return "标准模式"
-        case .maskDebackground: return "人体分割"
-        case .clipMaskTracking: return "掩码追踪"
-        case .teamUniform: return "队服模式"
-        case .fullGameTracking: return "全场追踪"
+        case .standard: return localization.t("settings_shooter_strategy_standard")
+        case .maskDebackground: return localization.t("settings_shooter_strategy_mask")
+        case .clipMaskTracking: return localization.t("settings_shooter_strategy_clip_mask")
+        case .teamUniform: return localization.t("settings_shooter_strategy_team")
+        case .fullGameTracking: return localization.t("settings_shooter_strategy_full_game")
         }
     }
 
     private var activeLocalStrategyDescription: String {
         switch settings.activeLocalShooterStrategy {
         case .standard:
-            return "基于局部姿态定位与 OSNet + Vision 双骨干融合特征聚类，识别速度最快，适合日常野球等球员着装差异明显的场景。"
+            return localization.t("settings_shooter_strategy_standard_desc")
         case .maskDebackground:
-            return "默认推荐。通过端侧人体实例分割精准去除球场背景与邻近防守干扰，再提取双骨干融合特征，适合贴身防守或背景复杂的画面。"
+            return localization.t("settings_shooter_strategy_mask_desc")
         case .clipMaskTracking:
-            return "在出手窗口内结合人体掩码纯度过滤遮挡与重影帧，提升多人篮下对抗时的出手人锁定与特征稳定性。"
+            return localization.t("settings_shooter_strategy_clip_mask_desc")
         case .teamUniform:
-            return "只按队服明暗把进球片段分成浅色队 / 深色队两组，不区分个人，适合需要先按阵营整理素材的统一队服比赛。"
+            return localization.t("settings_shooter_strategy_team_desc")
         case .fullGameTracking:
-            return "基于原始整场视频执行 ByteTrack 连续人物追踪，并结合双骨干融合特征做断链重连，将每次进球直接绑定至连续轨迹 ID，适合统一队服且无号码的比赛录像（耗时略长）。"
+            return localization.t("settings_shooter_strategy_full_game_desc")
         }
     }
 
     private var activeEngineBadge: String {
         switch settings.shooterEngine {
         case "gemini": return "Gemini: \(settings.geminiModel)"
-        case "openai_compatible": return "OpenAI 兼容: \(settings.openAIModel)"
-        default: return "纯本地 · \(activeLocalStrategyLabel)"
+        case "openai_compatible": return localization.t("settings_shooter_badge_openai", arguments: [settings.openAIModel])
+        default: return localization.t("settings_shooter_badge_local", arguments: [activeLocalStrategyLabel])
         }
     }
 
@@ -855,18 +892,18 @@ struct SettingsView: View {
         settingsCard(
             icon: "sparkles",
             iconColor: .brandOrange,
-            title: "进球人识别与分组引擎",
+            title: localization.t("settings_shooter_title"),
             badge: activeEngineBadge
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("点击切换识别引擎（找人与分组完全独立，不混合）")
+                    Text(localization.t("settings_shooter_desc"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Picker("", selection: $settings.shooterEngine) {
-                        Text("本地内置算法").tag("builtIn")
-                        Text("Gemini AI").tag("gemini")
-                        Text("OpenAI 兼容").tag("openai_compatible")
+                        Text(localization.t("settings_shooter_engine_builtin")).tag("builtIn")
+                        Text(localization.t("settings_shooter_engine_gemini")).tag("gemini")
+                        Text(localization.t("settings_shooter_engine_openai")).tag("openai_compatible")
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -880,13 +917,13 @@ struct SettingsView: View {
                     Divider().background(Color.white.opacity(0.08))
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("本地分组策略（纯端侧离线运行，零 API 费用）")
+                        Text(localization.t("settings_shooter_local_policy_desc"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                         Picker("", selection: $settings.localShooterStrategy) {
-                            Text("人体分割").tag(LocalShooterStrategy.maskDebackground.rawValue)
-                            Text("掩码追踪").tag(LocalShooterStrategy.clipMaskTracking.rawValue)
-                            Text("队服模式").tag(LocalShooterStrategy.teamUniform.rawValue)
+                            Text(localization.t("settings_shooter_strategy_mask")).tag(LocalShooterStrategy.maskDebackground.rawValue)
+                            Text(localization.t("settings_shooter_strategy_clip_mask")).tag(LocalShooterStrategy.clipMaskTracking.rawValue)
+                            Text(localization.t("settings_shooter_strategy_team")).tag(LocalShooterStrategy.teamUniform.rawValue)
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
@@ -900,7 +937,7 @@ struct SettingsView: View {
                     Divider().background(Color.white.opacity(0.08))
 
                     if settings.shooterEngine == "openai_compatible" {
-                        Text("支持标准 OpenAI 兼容视觉接口（/v1/chat/completions），可接入 OpenAI、硅基流动、OpenRouter 或本地 Ollama 视觉模型。")
+                        Text(localization.t("settings_shooter_openai_note"))
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }
@@ -939,7 +976,7 @@ struct SettingsView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("模型（点击切换或拉取最新列表）")
+                        Text(localization.t("settings_shooter_model_picker"))
                             .font(.caption)
                             .foregroundColor(.secondary)
                         HStack(spacing: 6) {
@@ -958,7 +995,9 @@ struct SettingsView: View {
                                         Image(systemName: "arrow.clockwise")
                                             .font(.system(size: 11, weight: .semibold))
                                     }
-                                    Text(isLoadingGeminiModels ? "获取中" : "获取模型")
+                                    Text(isLoadingGeminiModels
+                                         ? localization.t("settings_shooter_fetching_models")
+                                         : localization.t("settings_shooter_fetch_models"))
                                         .font(.system(size: 11, weight: .medium))
                                 }
                                 .foregroundColor(.white.opacity(0.85))
@@ -969,7 +1008,7 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.desktopHover)
                             .disabled(isLoadingGeminiModels || currentActiveAPIKey.isEmpty)
-                            .help("从接口拉取当前 Key 可用的模型列表")
+                            .help(localization.t("settings_shooter_fetch_models_help"))
                         }
                     }
 
@@ -996,7 +1035,9 @@ struct SettingsView: View {
                                     Image(systemName: "network")
                                         .font(.system(size: 11.5, weight: .semibold))
                                 }
-                                Text(isTestingGemini ? "测试中..." : "测试连接")
+                                Text(isTestingGemini
+                                     ? localization.t("settings_shooter_testing_connection")
+                                     : localization.t("settings_shooter_test_connection"))
                                     .font(.system(size: 12, weight: .semibold))
                             }
                             .foregroundColor(.white)
@@ -1030,10 +1071,10 @@ struct SettingsView: View {
     }
 
     private func modelDisplayLabel(_ id: String) -> String {
-        if id == "gemini-flash-latest" { return "gemini-flash-latest（推荐 · 自动最新）" }
-        if id == "gemini-3-flash-preview" { return "gemini-3-flash-preview（高精度高性价比）" }
-        if id == "gemini-3.1-flash-lite" { return "gemini-3.1-flash-lite（极速低成本）" }
-        if id == "gemini-2.5-pro" { return "gemini-2.5-pro（高精度）" }
+        if id == "gemini-flash-latest" { return localization.t("settings_model_label_flash_latest") }
+        if id == "gemini-3-flash-preview" { return localization.t("settings_model_label_3_flash") }
+        if id == "gemini-3.1-flash-lite" { return localization.t("settings_model_label_3_1_flash_lite") }
+        if id == "gemini-2.5-pro" { return localization.t("settings_model_label_2_5_pro") }
         return id
     }
 
@@ -1075,9 +1116,9 @@ struct SettingsView: View {
                                 settings.geminiModel = first
                             }
                         }
-                        geminiTestResult = (true, "已获取 \(models.count) 个可用模型")
+                        geminiTestResult = (true, localization.t("settings_shooter_models_fetched", arguments: [models.count]))
                     } else {
-                        geminiTestResult = (false, "未返回可用模型")
+                        geminiTestResult = (false, localization.t("settings_shooter_models_empty"))
                     }
                 case .failure(let err):
                     geminiTestResult = (false, err.localizedDescription)

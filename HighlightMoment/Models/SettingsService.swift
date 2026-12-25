@@ -12,6 +12,8 @@ class SettingsService: ObservableObject {
     static let shared = SettingsService()
     
     // MARK: - Detection Settings
+    /// 机位模式："fixed"（固定机位）| "dynamic"（动态机位，每帧识筐）
+    @AppStorage("detection.cameraMode") var cameraMode: String = CameraMode.fixed.rawValue
     @AppStorage("detection.sensitivity") var detectionSensitivity: String = "highRecall"
     /// 进球检测阶段的篮球跟踪器："legacy" | "byteTrack" | "ocSort"
     @AppStorage("detection.ballTracker") var ballTracker: String = "ocSort"
@@ -147,12 +149,12 @@ class SettingsService: ObservableObject {
     }
 
     var goalDecisionSummaryLabel: String {
-        guard isAIDecisionMode else { return "本地算法" }
+        guard isAIDecisionMode else { return "settings_goal_engine_local".localized }
         switch goalDecisionStrategy {
         case "openai_compatible":
-            return "AI 决策 · \(goalDecisionOpenAIModel)"
+            return "settings_goal_engine_ai_badge".localized(goalDecisionOpenAIModel)
         default:
-            return "AI 决策 · \(goalDecisionGeminiModel)"
+            return "settings_goal_engine_ai_badge".localized(goalDecisionGeminiModel)
         }
     }
 
@@ -217,6 +219,7 @@ class SettingsService: ObservableObject {
     
     /// 重置所有设置为默认值
     func resetToDefaults() {
+        cameraMode = CameraMode.fixed.rawValue
         detectionSensitivity = "highRecall"
         ballTracker = "ocSort"
         confRim = 0.15

@@ -96,7 +96,7 @@ struct ReviewPlayerSidebar: View {
     private func mergeTargetPopover(source: ResultsViewModel.PlayerStat) -> some View {
         let targets = stats.filter { $0.groupId != source.groupId }
         return VStack(alignment: .leading, spacing: 6) {
-            Text("将 \(source.displayName) 合并到")
+            Text("library_merge_source_into".localized(source.displayName))
                 .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
@@ -322,7 +322,7 @@ struct ReviewPlayerSidebar: View {
             let num = target.slot ?? index
             return .item(
                 target.displayName,
-                subtitle: "\(target.count) 球",
+                subtitle: "library_player_goal_count".localized(target.count),
                 icon: .billiardBall(num)
             ) {
                 onMerge(stat, target)
@@ -364,7 +364,7 @@ private struct PlayerAvatarView: View {
 
     var body: some View {
         Group {
-            if let path, let image = NSImage(contentsOfFile: path) {
+            if let path, let image = AvatarImageCache.image(atPath: path) {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFill()
@@ -389,7 +389,7 @@ private struct PlayerAvatarPreview: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            if let path = stat.avatarPath, let image = NSImage(contentsOfFile: path) {
+            if let path = stat.avatarPath, let image = AvatarImageCache.image(atPath: path) {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()

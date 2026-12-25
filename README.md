@@ -1,5 +1,7 @@
 # HighlightMoment
 
+[简体中文](README.md) · **[English](README.en.md)**
+
 > 把一整场篮球录像丢进去，自动剪出所有进球，并按进球人分好组。
 
 **源码公开 · 禁止商用 · 默认全程本地运行 · 视频不上传**
@@ -24,7 +26,7 @@
 
 ---
 
-![四步出片](design-demos/promo/flow.png)
+![四步出片](promo/design-demos/promo/flow.png)
 
 ---
 
@@ -406,7 +408,7 @@ VideoAnalysisSDK/           视频分析、切片与进球人分组（本地 Swi
 models/                     历史与当前检测模型的 .pt / .mlpackage 存档（命名规范见其 README）
 ball-yolo/                  YOLO 训练 / CoreML 导出 / 检测实验
 highlight_moment_flutter/   Flutter 跨平台端（实验分支，非当前主力）
-design-demos/promo/         宣传图素材与 HTML 源文件
+promo/                      自媒体宣发素材、宣传片工程与设计稿
 screenshots/                README 界面截图
 docs/                       设计与配置文档
 ```

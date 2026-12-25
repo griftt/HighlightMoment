@@ -62,7 +62,7 @@ class AnalysisConfig:
     net_motion_threshold: float = 0.012
     net_motion_confirm_threshold: float = 0.02
     target_labels: set[str] = field(
-        default_factory=lambda: {"rim", "1", "hoop", "basket", "class_1"}
+        default_factory=lambda: {"rim", "1", "basket", "class_1"}
     )
     object_labels: set[str] = field(
         default_factory=lambda: {"ball", "0", "basketball", "sport ball", "class_0"}

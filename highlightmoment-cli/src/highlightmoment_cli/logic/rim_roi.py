@@ -21,10 +21,8 @@ def should_apply_locked_rim_roi(
     """Mirror VideoAnalysisService.shouldApplyLockedRimROI."""
     if config_enabled:
         return True
-    safe_aspect = max(0.1, oriented_aspect)
-    if safe_aspect >= 1.0:
-        return rim_box.width > 0 and rim_box.width < DISTANT_RIM_TRIGGER
-    return rim_box.height > 0 and rim_box.height < DISTANT_RIM_TRIGGER
+    # 铁圈本身是扁椭圆，竖屏下同样按宽度判断是否为超远景小篮筐
+    return rim_box.width > 0 and rim_box.width < DISTANT_RIM_TRIGGER
 
 
 def compute_locked_rim_roi(
@@ -44,12 +42,13 @@ def compute_locked_rim_roi(
             rh = min(1.0, max(0.86, rim_box.height * 7.5))
             rw = min(1.0, max(DEFAULT_MIN_ROI_SPAN, rh / safe_aspect))
     else:
-        if rim_box.height > 0 and rim_box.height < DISTANT_RIM_TRIGGER:
-            rh = min(
+        rim_span = rim_box.width if rim_box.width > 0 else rim_box.height
+        if rim_span > 0 and rim_span < DISTANT_RIM_TRIGGER:
+            rw = min(
                 DEFAULT_MIN_ROI_SPAN,
-                max(DISTANT_MIN_ROI_SPAN, rim_box.height / TARGET_RIM_SPAN_IN_ROI),
+                max(DISTANT_MIN_ROI_SPAN, rim_span / TARGET_RIM_SPAN_IN_ROI),
             )
-            rw = min(0.86, max(0.35, rh / safe_aspect))
+            rh = min(0.86, max(0.35, rw * safe_aspect))
         else:
             rw = min(1.0, max(0.86, rim_box.width * 7.5))
             rh = min(1.0, max(DEFAULT_MIN_ROI_SPAN, rw * safe_aspect))

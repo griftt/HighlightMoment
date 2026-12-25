@@ -80,7 +80,7 @@ struct CameraGuideSheet: View {
                     Text(isCN ? "拍摄与识别指南" : "Camera & Detection Guide")
                         .font(.system(size: 15, weight: .bold, design: .rounded))
                         .foregroundColor(.white)
-                    Text(isCN ? "固定机位 + 清晰篮筐，识别率最高" : "Fixed mount + clear rim for best accuracy")
+                    Text(isCN ? "支持固定与动态双机位自动识筐；三脚架固定机位最稳" : "Auto hoop tracking for fixed & dynamic cameras; fixed tripod is most accurate")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                 }
@@ -200,7 +200,7 @@ struct CameraGuideSheet: View {
                     step: "✓",
                     accent: .neonGreen,
                     title: isCN ? "有效进球判定" : "Valid Made Shot",
-                    subtitle: isCN ? "球自上而下入框，并在 0.9s 内垂直穿出网底漏斗区" : "Ball enters rim from above and exits net funnel within 0.9s"
+                    subtitle: isCN ? "基于 hoop 真实篮网分区：球自上而下入框并穿出网底确认（支持本地 / AI 决策）" : "Native hoop net zones: ball enters rim and exits net bottom (Local or AI Decision)"
                 ) {
                     GoalTrajectoryDiagram(isValid: true, isCN: isCN)
                 }

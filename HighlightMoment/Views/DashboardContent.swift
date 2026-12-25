@@ -156,6 +156,7 @@ struct DashboardContent: View {
                                 }
                             }
                             .buttonStyle(.app(.tinted, size: .compact))
+                            .focusEffectDisabled()
                             .coachMarkTarget(.dashboardCameraGuide, cornerRadius: 8, padding: 6)
                         }
 

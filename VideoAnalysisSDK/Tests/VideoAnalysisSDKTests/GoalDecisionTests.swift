@@ -570,4 +570,57 @@ final class GoalDecisionTests: XCTestCase {
         XCTAssertNil(runError, "mine_full error: \(String(describing: runError))")
         XCTAssertEqual(clips, goals.count)
     }
+
+    func testClusterHitsWithRimPreservesPerCandidateRimBox() {
+        let rimA = CGRect(x: 0.20, y: 0.25, width: 0.025, height: 0.015)
+        let rimB = CGRect(x: 0.72, y: 0.30, width: 0.030, height: 0.018)
+        let hits: [(TimeInterval, Double, Double, CGRect?)] = [
+            (10.0, 0.7, 0.08, rimA),
+            (10.4, 0.85, 0.01, rimA),
+            (15.0, 0.9, 0.02, rimB),
+        ]
+        let cands = GoalDecisionAnalysisService.clusterHitsWithRim(hits, clusterGap: 2.5)
+        XCTAssertEqual(cands.count, 2)
+        XCTAssertEqual(cands[0].rimBox, rimA)
+        XCTAssertEqual(cands[1].rimBox, rimB)
+    }
+
+    func testDynamicWideROIIsLargerThanFixedROIAndEven() {
+        let farRim = CGRect(x: 0.42, y: 0.24, width: 0.024, height: 0.016)
+        let fixedCrop = GoalDecisionMediaBuilder.computeRimROICrop(
+            rimBox: farRim,
+            frameWidth: 1920,
+            frameHeight: 1080
+        )
+        let dynCrop = GoalDecisionMediaBuilder.computeRimROICrop(
+            rimBox: farRim,
+            frameWidth: 1920,
+            frameHeight: 1080,
+            roiScale: GoalDecisionMediaBuilder.dynamicRoiRimWidthScale,
+            minSideRatio: GoalDecisionMediaBuilder.dynamicRoiMinSideRatio
+        )
+        XCTAssertGreaterThan(dynCrop.width, fixedCrop.width)
+        XCTAssertEqual(dynCrop.width, dynCrop.height)
+        XCTAssertEqual(Int(dynCrop.width) % 2, 0)
+        XCTAssertGreaterThanOrEqual(dynCrop.minX, 0)
+        XCTAssertLessThanOrEqual(dynCrop.maxX, 1920)
+        XCTAssertGreaterThanOrEqual(dynCrop.minY, 0)
+        XCTAssertLessThanOrEqual(dynCrop.maxY, 1080)
+    }
+
+    func testGeminiDecision2StrategyParsesTotalInputTokens() throws {
+        let json = """
+        {
+          "answers": {
+            "is_goal": {"noul": 0.91, "confidence": 0.88},
+            "outcome": {"choice": "made_bank_or_bounce", "probabilities": {"made_bank_or_bounce": 0.91}}
+          },
+          "usage": {"total_input_tokens": 2414, "total_tokens": 2414, "total_output_tokens": 0}
+        }
+        """
+        let ans = try GeminiDecision2Strategy.parseResponse(data: Data(json.utf8))
+        XCTAssertEqual(ans.inputTokens, 2414)
+        XCTAssertEqual(ans.totalTokens, 2414)
+        XCTAssertEqual(ans.outcome, .madeBankOrBounce)
+    }
 }

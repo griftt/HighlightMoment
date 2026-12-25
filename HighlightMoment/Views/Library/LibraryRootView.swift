@@ -36,7 +36,11 @@ struct LibraryRootView: View {
                 )
             }
         }
-        .onAppear { viewModel.loadClips() }
+        .onAppear {
+            if viewModel.clips.isEmpty {
+                viewModel.loadClips()
+            }
+        }
         .onDisappear {
             // 离开精彩库（切 Tab 等）时恢复侧栏，避免沉浸状态泄漏到其他页面
             onImmersiveChange(false)

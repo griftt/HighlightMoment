@@ -24,82 +24,68 @@ struct HeaderIconBtn: View {
 }
 
 
-// 2. 侧边栏按钮（与全局品牌橙选中态统一）
+// 2. 侧边栏按钮（与全局品牌橙选中态统一，滑块过渡 + 零分支切换开销）
 struct SidebarBtn: View {
     let title: String
     let icon: String
     let tag: String
     @Binding var selection: String
+    let namespace: Namespace.ID
     @ObservedObject private var theme = ThemeManager.shared
     @State private var isHovering = false
     
-    var isSelected: Bool { selection == tag }
+    private var isSelected: Bool { selection == tag }
     
     var body: some View {
         Button(action: {
-            selection = tag
+            guard selection != tag else { return }
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                selection = tag
+            }
         }) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.system(size: 15, weight: isSelected ? .bold : .medium))
-                    .foregroundColor(isSelected ? .brandOrange : (isHovering ? .white.opacity(0.85) : .secondary))
+                    .foregroundColor(isSelected ? .brandOrange : (isHovering ? .white.opacity(0.88) : .secondary))
                     .frame(width: 22)
                 
                 Text(title)
                     .font(.system(size: 14, weight: isSelected ? .semibold : .medium, design: .rounded))
-                    .foregroundColor(isSelected ? .white : (isHovering ? .white.opacity(0.9) : .secondary))
+                    .foregroundColor(isSelected ? .white : (isHovering ? .white.opacity(0.92) : .secondary))
                 
                 Spacer()
                 
-                if isSelected {
-                    Circle()
-                        .fill(Color.brandOrange)
-                        .frame(width: 6, height: 6)
-                        .shadow(color: .brandOrange.opacity(0.7), radius: 4)
-                }
+                Circle()
+                    .fill(Color.brandOrange)
+                    .frame(width: 6, height: 6)
+                    .opacity(isSelected ? 1 : 0)
+                    .scaleEffect(isSelected ? 1 : 0.5)
             }
             .padding(.vertical, 10)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Group {
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white.opacity(isHovering && !isSelected ? 0.055 : 0))
                     if isSelected {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.white.opacity(0.11), Color.white.opacity(0.06)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
+                            .fill(Color.white.opacity(0.09))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
                             )
-                    } else if isHovering {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.white.opacity(0.05))
-                    } else {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.clear)
+                            .matchedGeometryEffect(id: "sidebarActiveTab", in: namespace)
                     }
                 }
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: isSelected
-                                ? [Color.white.opacity(0.20), Color.white.opacity(0.06)]
-                                : (isHovering ? [Color.white.opacity(0.10), Color.white.opacity(0.03)] : [.clear, .clear]),
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 1
-                    )
-            )
+            }
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
         .onHover { hovering in
-            withAnimation(.easeInOut(duration: 0.15)) {
+            guard hovering != isHovering else { return }
+            withAnimation(.easeOut(duration: 0.12)) {
                 isHovering = hovering
             }
         }

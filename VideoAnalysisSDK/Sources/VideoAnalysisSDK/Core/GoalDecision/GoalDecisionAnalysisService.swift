@@ -115,10 +115,23 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
         clusterGap: TimeInterval,
         maxClusterSpan: TimeInterval = 3.5
     ) -> [GoalCandidate] {
+        clusterHitsWithRim(
+            hits.map { (timestamp: $0.timestamp, confidence: $0.confidence, distance: $0.distance, rimBox: nil) },
+            clusterGap: clusterGap,
+            maxClusterSpan: maxClusterSpan
+        )
+    }
+
+    /// 带候选时刻实时篮筐框的命中聚类（动态机位用于按各候选自己的 rimBox 裁宽 ROI）
+    public static func clusterHitsWithRim(
+        _ hits: [(timestamp: TimeInterval, confidence: Double, distance: Double, rimBox: CGRect?)],
+        clusterGap: TimeInterval,
+        maxClusterSpan: TimeInterval = 3.5
+    ) -> [GoalCandidate] {
         guard !hits.isEmpty else { return [] }
         let ordered = hits.sorted { $0.timestamp < $1.timestamp }
         var result: [GoalCandidate] = []
-        var cluster: [(timestamp: TimeInterval, confidence: Double, distance: Double)] = []
+        var cluster: [(timestamp: TimeInterval, confidence: Double, distance: Double, rimBox: CGRect?)] = []
 
         func flush() {
             guard let best = cluster.min(by: { $0.distance < $1.distance }) else { return }
@@ -127,7 +140,8 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
                     index: result.count + 1,
                     timestamp: (best.timestamp * 1000).rounded() / 1000,
                     confidence: (best.confidence * 10000).rounded() / 10000,
-                    distance: (best.distance * 100000).rounded() / 100000
+                    distance: (best.distance * 100000).rounded() / 100000,
+                    rimBox: best.rimBox
                 )
             )
         }
@@ -236,7 +250,7 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
                         sourceURL: videoURL,
                         timestamp: item.candidate.timestamp,
                         index: eventIndex,
-                        rimBox: rimBox
+                        rimBox: item.candidate.rimBox ?? rimBox
                     )
                 }
                 let frac = Double(offset + 1) / Double(max(1, confirmedItems.count))
@@ -285,13 +299,28 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
             kCVPixelBufferHeightKey as String: decodeH,
         ]
 
+        // 动态机位：全图每帧实时追踪篮筐（hoop 优先 / rim 兜底）+ 篮球候选扫描，不要求开局就拍到篮筐
+        if analysisConfig.cameraMode == .dynamic {
+            return try scanDynamicWithSystemTracking(
+                asset: asset,
+                track: track,
+                logicService: logicService,
+                outputSettings: outputSettings,
+                orientation: orientation,
+                startTime: startTime,
+                endTime: endTime
+            )
+        }
+
         // 阶段 1：复用系统 AnalysisLogicService 完成篮筐校准
         let lockedRim: CGRect
         var scannedFrames = 0
         if let presetRim = logicService.lockedRimBox {
             lockedRim = presetRim
         } else {
-            inferenceService.updateLabelFilter(analysisConfig.targetLabels)
+            inferenceService.updateLabelFilter(
+                analysisConfig.targetLabels.union(analysisConfig.hoopFallbackLabels)
+            )
             inferenceService.updateRegionOfInterest(nil)
             let calReader = try AVAssetReader(asset: asset)
             calReader.timeRange = CMTimeRange(
@@ -425,6 +454,111 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
         return (lockedRim, candidates, scannedFrames)
     }
 
+    private func scanDynamicWithSystemTracking(
+        asset: AVAsset,
+        track: AVAssetTrack,
+        logicService: AnalysisLogicService,
+        outputSettings: [String: Any],
+        orientation: CGImagePropertyOrientation,
+        startTime: TimeInterval,
+        endTime: TimeInterval
+    ) throws -> (rimBox: CGRect, candidates: [GoalCandidate], scannedFrames: Int) {
+        let dynamicLabels = analysisConfig.targetLabels
+            .union(analysisConfig.hoopFallbackLabels)
+            .union(analysisConfig.objectLabels)
+        inferenceService.updateLabelFilter(dynamicLabels)
+        inferenceService.updateRegionOfInterest(nil)
+        defer {
+            inferenceService.updateLabelFilter(nil)
+            inferenceService.updateRegionOfInterest(nil)
+        }
+
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = CMTimeRange(
+            start: CMTime(seconds: startTime, preferredTimescale: 600),
+            duration: CMTime(seconds: endTime - startTime, preferredTimescale: 600)
+        )
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        guard reader.startReading() else {
+            throw VideoAnalysisError.readerCreationFailed(reader.error?.localizedDescription ?? "无法启动动态扫描读取器")
+        }
+
+        let sampleInterval = 1.0 / max(1.0, decisionConfig.sampleFPS)
+        let totalSpan = max(0.001, endTime - startTime)
+        var lastSampleTime: TimeInterval = -100.0
+        var scannedFrames = 0
+        var hits: [(timestamp: TimeInterval, confidence: Double, distance: Double, rimBox: CGRect?)] = []
+        var firstFoundRim: CGRect? = logicService.lockedRimBox
+        var lastKnownRim: CGRect? = logicService.lockedRimBox
+        let lowercaseBallLabels = Set(analysisConfig.objectLabels.map { $0.lowercased() })
+
+        notifyLog("📍 动态机位 AI 决策模式：全图 8fps 每帧追踪篮筐（hoop 优先 / rim 兜底），远景按候选实时篮筐裁宽 ROI 慢放送审")
+
+        while isRunning {
+            while isPaused && isRunning {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            guard isRunning else { break }
+
+            let nextBuffer: CMSampleBuffer? = autoreleasepool { output.copyNextSampleBuffer() }
+            guard let sampleBuffer = nextBuffer else { break }
+
+            let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+            if pts - lastSampleTime < sampleInterval - 0.002 {
+                continue
+            }
+            lastSampleTime = pts
+
+            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { continue }
+            scannedFrames += 1
+
+            let objects = inferenceService.performInference(pixelBuffer: pixelBuffer, orientation: orientation)
+            if let activeRim = logicService.updateDynamicRimForExternalScan(objects: objects, timestamp: pts) {
+                if firstFoundRim == nil {
+                    firstFoundRim = activeRim
+                    notifyEvent(.calibrated(box: activeRim))
+                    notifyLog("📍 动态机位已锁定首个篮筐，继续全片实时追踪")
+                } else if logicService.didSnapDynamicRim {
+                    notifyEvent(.calibrated(box: activeRim))
+                }
+                lastKnownRim = activeRim
+
+                let triggerZone = Self.expandAndClamp(
+                    activeRim,
+                    marginX: decisionConfig.triggerMarginX,
+                    marginY: decisionConfig.triggerMarginY
+                )
+                for obj in objects where lowercaseBallLabels.contains(obj.label.lowercased()) && Double(obj.confidence) >= decisionConfig.ballConfidenceThreshold {
+                    let cx = obj.boundingBox.centerX
+                    let cy = obj.boundingBox.centerY
+                    if triggerZone.contains(CGPoint(x: cx, y: cy)) {
+                        let dx = Double(cx - activeRim.midX)
+                        let dy = Double(cy - activeRim.midY)
+                        let dist = (dx * dx + dy * dy).squareRoot()
+                        hits.append((timestamp: pts, confidence: Double(obj.confidence), distance: dist, rimBox: activeRim))
+                    }
+                }
+            }
+
+            let progress = min(1.0, max(0.0, (pts - startTime) / totalSpan))
+            notifyProgress(0.35 * progress)
+        }
+
+        reader.cancelReading()
+
+        guard let summaryRim = lastKnownRim ?? firstFoundRim else {
+            throw VideoAnalysisError.unknown("动态机位全片未检测到篮筐 (frames=\(scannedFrames))，请检查视频画面")
+        }
+        let candidates = Self.clusterHitsWithRim(
+            hits,
+            clusterGap: decisionConfig.clusterGap,
+            maxClusterSpan: decisionConfig.maxClusterSpan
+        )
+        return (summaryRim, candidates, scannedFrames)
+    }
+
     // MARK: - Phase 3 & 4: Media Preparation + Strategy Evaluation with Concurrency, Cache & Retries
 
     private struct EvaluatedCandidate: Sendable {
@@ -522,16 +656,22 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
             )
         }
 
+        let effectiveRimBox = candidate.rimBox ?? rimBox
+        let isDynamic = analysisConfig.cameraMode == .dynamic
+        // 动态机位只要该候选记录了实时 rimBox，远景即围绕该实时框裁宽 ROI 放大送审；仅无实时框时回退全画幅
+        let forceFull = isDynamic && candidate.rimBox == nil
         let built: (media: GoalDecisionMedia, reviewMode: GoalDecisionReviewMode)
         do {
             built = try await GoalDecisionMediaBuilder.buildMedia(
                 asset: asset,
                 candidate: candidate,
-                rimBox: rimBox,
+                rimBox: effectiveRimBox,
                 rotate180: analysisConfig.rotate180,
                 config: decisionConfig,
                 preferredMedia: preferredMedia,
-                workDirectory: workDirectory
+                workDirectory: workDirectory,
+                forceFullFrame: forceFull,
+                isDynamicCamera: isDynamic
             )
         } catch {
             return EvaluatedCandidate(

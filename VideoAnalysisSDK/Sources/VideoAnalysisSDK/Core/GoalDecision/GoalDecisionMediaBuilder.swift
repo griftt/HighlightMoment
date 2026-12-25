@@ -17,6 +17,9 @@ import UniformTypeIdentifiers
 public enum GoalDecisionMediaBuilder {
     public static let roiRimWidthScale: CGFloat = 9.0
     public static let roiMinSideRatio: CGFloat = 0.45
+    /// 动态机位远景 ROI 参数：略宽于固定机位，为手持晃动/跟拍微移留余量
+    public static let dynamicRoiRimWidthScale: CGFloat = 12.0
+    public static let dynamicRoiMinSideRatio: CGFloat = 0.55
     public static let roiYShiftRatio: CGFloat = 0.08
     public static let roiOutputSize: Int = 720
     public static let fullMaxHeight: Int = 1080
@@ -43,11 +46,13 @@ public enum GoalDecisionMediaBuilder {
     public static func computeRimROICrop(
         rimBox: CGRect,
         frameWidth: Int,
-        frameHeight: Int
+        frameHeight: Int,
+        roiScale: CGFloat = roiRimWidthScale,
+        minSideRatio: CGFloat = roiMinSideRatio
     ) -> CGRect {
         let shortSide = min(frameWidth, frameHeight)
-        let minSide = min(shortSide, max(2, Int((roiMinSideRatio * CGFloat(shortSide)).rounded())))
-        let desired = Int((roiRimWidthScale * rimBox.width * CGFloat(frameWidth)).rounded())
+        let minSide = min(shortSide, max(2, Int((minSideRatio * CGFloat(shortSide)).rounded())))
+        let desired = Int((roiScale * rimBox.width * CGFloat(frameWidth)).rounded())
         var side = max(minSide, min(shortSide, desired))
         side = max(2, side - (side % 2))
 
@@ -86,7 +91,9 @@ public enum GoalDecisionMediaBuilder {
         rotate180: Bool,
         config: GoalDecisionConfig,
         preferredMedia: GoalDecisionMediaKind,
-        workDirectory: URL
+        workDirectory: URL,
+        forceFullFrame: Bool = false,
+        isDynamicCamera: Bool = false
     ) async throws -> (media: GoalDecisionMedia, reviewMode: GoalDecisionReviewMode) {
         guard let videoTrack = asset.tracks(withMediaType: .video).first else {
             throw VideoAnalysisError.readerCreationFailed("找不到视频轨道")
@@ -94,7 +101,7 @@ public enum GoalDecisionMediaBuilder {
         let orientedSize = displaySize(for: videoTrack)
         let frameW = max(2, Int(orientedSize.width.rounded()))
         let frameH = max(2, Int(orientedSize.height.rounded()))
-        let useROI = shouldUseRimROI(
+        let useROI = !forceFullFrame && shouldUseRimROI(
             rimBox: rimBox,
             frameWidth: frameW,
             frameHeight: frameH,
@@ -112,7 +119,18 @@ public enum GoalDecisionMediaBuilder {
         guard window.length > 0.05 else {
             throw VideoAnalysisError.invalidTimeRange
         }
-        let cropRect = useROI ? computeRimROICrop(rimBox: rimBox, frameWidth: frameW, frameHeight: frameH) : nil
+        let cropRect: CGRect?
+        if useROI {
+            cropRect = computeRimROICrop(
+                rimBox: rimBox,
+                frameWidth: frameW,
+                frameHeight: frameH,
+                roiScale: isDynamicCamera ? dynamicRoiRimWidthScale : roiRimWidthScale,
+                minSideRatio: isDynamicCamera ? dynamicRoiMinSideRatio : roiMinSideRatio
+            )
+        } else {
+            cropRect = nil
+        }
 
         switch preferredMedia {
         case .videoClip:
@@ -248,35 +266,123 @@ public enum GoalDecisionMediaBuilder {
             .appendingPathComponent("\(outputURL.deletingPathExtension().lastPathComponent).\(UUID().uuidString.prefix(8)).part.mp4")
         defer { try? FileManager.default.removeItem(at: tmpURL) }
 
-        guard let exporter = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetHighestQuality) else {
-            throw VideoAnalysisError.exportFailed("无法创建 AVAssetExportSession")
-        }
-        exporter.outputURL = tmpURL
-        exporter.outputFileType = .mp4
-        exporter.videoComposition = videoComposition
-        exporter.shouldOptimizeForNetworkUse = true
-
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            exporter.exportAsynchronously {
-                switch exporter.status {
-                case .completed:
-                    continuation.resume()
-                case .failed:
-                    continuation.resume(throwing: VideoAnalysisError.exportFailed(
-                        exporter.error?.localizedDescription ?? "导出送审视频失败"
-                    ))
-                case .cancelled:
-                    continuation.resume(throwing: CancellationError())
-                default:
-                    continuation.resume(throwing: VideoAnalysisError.exportFailed("导出状态异常: \(exporter.status.rawValue)"))
-                }
-            }
-        }
+        // 使用 AVAssetReaderVideoCompositionOutput + AVAssetWriter 控制 H.264 码率：
+        // 相比 AVAssetExportPresetHighestQuality（单条 2–4.5 MB），将送审片压到 ~350–700 KB，
+        // 既保持 720×720 / 1080p 清晰度，又避免 Base64 并发上传拖慢或断连。
+        let targetBitRate = (cropRect != nil) ? 450_000 : 900_000
+        try await transcodeComposition(
+            composition: composition,
+            compTrack: compTrack,
+            videoComposition: videoComposition,
+            renderSize: renderSize,
+            outFPS: outFPS,
+            bitRate: targetBitRate,
+            outputURL: tmpURL
+        )
 
         if FileManager.default.fileExists(atPath: outputURL.path) {
             try? FileManager.default.removeItem(at: outputURL)
         }
         try FileManager.default.moveItem(at: tmpURL, to: outputURL)
+    }
+
+    private static func transcodeComposition(
+        composition: AVMutableComposition,
+        compTrack: AVMutableCompositionTrack,
+        videoComposition: AVMutableVideoComposition,
+        renderSize: CGSize,
+        outFPS: Int,
+        bitRate: Int,
+        outputURL: URL
+    ) async throws {
+        let reader = try AVAssetReader(asset: composition)
+        let readerOutput = AVAssetReaderVideoCompositionOutput(
+            videoTracks: [compTrack],
+            videoSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+            ]
+        )
+        readerOutput.videoComposition = videoComposition
+        readerOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(readerOutput) else {
+            throw VideoAnalysisError.exportFailed("无法添加 AVAssetReaderVideoCompositionOutput")
+        }
+        reader.add(readerOutput)
+
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
+        writer.shouldOptimizeForNetworkUse = true
+        let videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: max(2, Int(renderSize.width.rounded()) & ~1),
+            AVVideoHeightKey: max(2, Int(renderSize.height.rounded()) & ~1),
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: bitRate,
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264MainAutoLevel,
+                AVVideoMaxKeyFrameIntervalKey: max(15, outFPS * 2),
+                AVVideoExpectedSourceFrameRateKey: outFPS,
+            ],
+        ]
+        let writerInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+        writerInput.expectsMediaDataInRealTime = false
+        guard writer.canAdd(writerInput) else {
+            throw VideoAnalysisError.exportFailed("无法添加 AVAssetWriterInput")
+        }
+        writer.add(writerInput)
+
+        guard reader.startReading() else {
+            throw VideoAnalysisError.exportFailed(reader.error?.localizedDescription ?? "无法启动送审视频读取")
+        }
+        guard writer.startWriting() else {
+            reader.cancelReading()
+            throw VideoAnalysisError.exportFailed(writer.error?.localizedDescription ?? "无法启动送审视频写入")
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        let queue = DispatchQueue(label: "com.highlightmoment.decision.transcode", qos: .userInitiated)
+        let stateLock = NSLock()
+        var resumed = false
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let finish: @Sendable (Result<Void, Error>) -> Void = { result in
+                stateLock.lock()
+                let shouldResume = !resumed
+                resumed = true
+                stateLock.unlock()
+                guard shouldResume else { return }
+                continuation.resume(with: result)
+            }
+
+            writerInput.requestMediaDataWhenReady(on: queue) {
+                while writerInput.isReadyForMoreMediaData {
+                    if let sampleBuffer = readerOutput.copyNextSampleBuffer() {
+                        if !writerInput.append(sampleBuffer) {
+                            reader.cancelReading()
+                            writerInput.markAsFinished()
+                            let err = writer.error ?? VideoAnalysisError.exportFailed("写入送审视频帧失败")
+                            writer.cancelWriting()
+                            finish(.failure(err))
+                            return
+                        }
+                    } else {
+                        writerInput.markAsFinished()
+                        if reader.status == .failed {
+                            let err = reader.error ?? VideoAnalysisError.exportFailed("读取送审视频帧失败")
+                            writer.cancelWriting()
+                            finish(.failure(err))
+                            return
+                        }
+                        writer.finishWriting {
+                            if writer.status == .completed {
+                                finish(.success(()))
+                            } else {
+                                let err = writer.error ?? VideoAnalysisError.exportFailed("完成送审视频写入失败 (status=\(writer.status.rawValue))")
+                                finish(.failure(err))
+                            }
+                        }
+                        return
+                    }
+                }
+            }
+        }
     }
 
     private static func displaySize(for track: AVAssetTrack) -> CGSize {

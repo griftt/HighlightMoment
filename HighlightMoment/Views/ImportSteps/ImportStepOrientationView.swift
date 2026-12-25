@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import VideoAnalysisSDK
 #if os(macOS)
 import AppKit
 #endif
@@ -13,9 +14,10 @@ import AppKit
 struct ImportStepOrientationView: View {
     @EnvironmentObject var localization: LocalizationManager
     @ObservedObject var session: ImportSession
+    @ObservedObject private var settings = SettingsService.shared
 
-    /// 除预览外，内边距、标题、提示和开关至少需要的高度
-    private static let minimumBodyHeight: CGFloat = 380
+    /// 除预览外，内边距、标题、提示和配置选项至少需要的高度
+    private static let minimumBodyHeight: CGFloat = 520
 
     var body: some View {
         GeometryReader { proxy in
@@ -45,10 +47,105 @@ struct ImportStepOrientationView: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
 
+            cameraModeCard
+
+            goalEngineCard
+
             manualRimToggle
         }
         .padding(26)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: settings.cameraMode) { _, mode in
+            // 动态机位每帧自动追踪篮筐，切过去时自动关闭手动标记
+            if mode == CameraMode.dynamic.rawValue && session.manualRimEnabled {
+                session.manualRimEnabled = false
+            }
+        }
+    }
+
+    private var isDynamicCamera: Bool {
+        settings.cameraMode == CameraMode.dynamic.rawValue
+    }
+
+    private var cameraModeCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: isDynamicCamera ? "video.and.waveform" : "video.fill")
+                        .foregroundColor(.brandOrange)
+                    Text(localization.t("settings_camera_mode"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                }
+                Spacer()
+                Picker("", selection: $settings.cameraMode) {
+                    Text(localization.t("settings_camera_mode_fixed")).tag(CameraMode.fixed.rawValue)
+                    Text(localization.t("settings_camera_mode_dynamic")).tag(CameraMode.dynamic.rawValue)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 190)
+            }
+
+            Text(
+                isDynamicCamera
+                    ? localization.t("import_camera_mode_dynamic_desc")
+                    : localization.t("import_camera_mode_fixed_desc")
+            )
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.04))
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.07), lineWidth: 1)
+        )
+    }
+
+    private var goalEngineCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                    Image(systemName: settings.isAIDecisionMode ? "wand.and.stars" : "cpu")
+                        .foregroundColor(.brandOrange)
+                    Text(localization.t("settings_goal_engine_title"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                }
+                Spacer()
+                Picker("", selection: $settings.goalDetectionMode) {
+                    Text(localization.t("settings_goal_engine_local")).tag("local")
+                    Text(localization.t("import_goal_engine_ai_short")).tag("ai_decision")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 190)
+            }
+
+            if settings.isAIDecisionMode {
+                let hasKey = settings.makeGoalDecisionStrategy() != nil
+                Text(
+                    hasKey
+                        ? (isDynamicCamera
+                            ? localization.t("import_goal_ai_dynamic_hint", arguments: [settings.goalDecisionSummaryLabel])
+                            : localization.t("import_goal_ai_fixed_hint", arguments: [settings.goalDecisionSummaryLabel, String(format: "%.2f", settings.goalDecisionConfirmThreshold)]))
+                        : localization.t("import_goal_ai_missing_key")
+                )
+                .font(.caption)
+                .foregroundColor(hasKey ? .secondary : .brandOrange)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.04))
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.07), lineWidth: 1)
+        )
     }
 
     private var manualRimToggle: some View {
@@ -56,18 +153,24 @@ struct ImportStepOrientationView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Image(systemName: "scope")
-                        .foregroundColor(.brandOrange)
+                        .foregroundColor(isDynamicCamera ? .secondary : .brandOrange)
                     Text(localization.t("import_manual_rim_toggle"))
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(isDynamicCamera ? .secondary : .white)
                 }
-                Text(localization.t("import_manual_rim_desc"))
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    isDynamicCamera
+                        ? localization.t("import_manual_rim_dynamic_desc")
+                        : localization.t("import_manual_rim_desc")
+                )
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .toggleStyle(SwitchToggleStyle(tint: .brandOrange))
+        .disabled(isDynamicCamera)
+        .opacity(isDynamicCamera ? 0.65 : 1.0)
         .padding(14)
         .background(Color.brandOrange.opacity(session.manualRimEnabled ? 0.08 : 0.02))
         .cornerRadius(12)
