@@ -25,7 +25,7 @@ yolo26s_<类别数>cls_<训练批次>_<日期>.onnx
 
 | 模型 | 训练数据 | val mAP50 | 状态 |
 |---|---|---|---|
-| `yolo26s_4cls_v2_20261222` | `~/Desktop/篮球/finetune-4cls-v2`（4,874 训练 incl. 800 近景裁剪放大 / 484 验证；4 类多尺度，640×640） | 总体 0.918（ball 0.756 / rim 0.961 / person 0.975 / hoop 0.981） | **当前内置**（v0.5.7 起替换 App，v0.5.8 随 master 发布；CLI 仍为 `3cls_mix`） |
+| `yolo26s_4cls_v2_20261222` | `~/Desktop/篮球/finetune-4cls-v2`（4,874 训练 incl. 800 近景裁剪放大 / 484 验证；4 类多尺度，640×640） | 总体 0.918（ball 0.756 / rim 0.961 / person 0.975 / hoop 0.981） | **当前内置**（v0.5.7 起替换 App，v0.5.8 随 master 发布；CLI 已同步切换并对齐 hoop-first 与动态机位） |
 | `yolo26s_4cls_multiangle_20261222` | `~/Desktop/篮球/finetune-4cls-multiangle`（1,230 训练 / 196 验证；`finetune-1213-mix` + E-BARD 抽样） | 总体 0.914（ball 0.760 / rim 0.948 / person 0.966 / hoop 0.980） | 保留回退 |
 | `yolo26s_3cls_mix_20261213` | `~/Desktop/篮球/finetune-1213-mix`（430 训练 / 76 验证） | 新机位 0.885 / 篮底 0.978 / 混合 0.952 | v0.5.2 内置，保留回退 |
 | `yolo26s_3cls_legacy_20260305` | `~/Desktop/历史篮球/20260111bak2` | 篮底 val 0.988（旧口径，未在当前验证集复测） | v0.5.1 及之前的旧模型，保留回退 |

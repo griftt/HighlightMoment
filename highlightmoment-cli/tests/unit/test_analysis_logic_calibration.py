@@ -85,3 +85,57 @@ def test_periodic_recalibration_ignores_tiny_and_huge_shift():
     assert service.needs_followup_rim_check is False
     service.check_periodic_rim_recalibration([rim(0.80, 0.10)], 2.0)
     assert service.needs_followup_rim_check is False
+
+
+def hoop(x: float = 0.4, y: float = 0.1, w: float = 0.10, h: float = 0.10, confidence: float = 0.9):
+    return obj("hoop", BoundingBox(x, y, w, h), confidence)
+
+
+def test_hoop_first_calibration_and_native_net_zone():
+    cfg = AnalysisConfig(calibration_frames=3, periodic_recalibration_interval=None)
+    service = AnalysisLogicService(cfg)
+    for i in range(3):
+        event = service.process_frame([hoop(0.40, 0.10, 0.10, 0.10), rim(0.80, 0.80)], i * 0.1)
+    assert isinstance(event, CalibratedEvent)
+    assert service.last_rim_source == "hoop"
+    assert service.locked_rim_box.x == pytest.approx(0.40)
+    assert service.locked_rim_box.y == pytest.approx(0.102)
+    assert service.locked_rim_box.height == pytest.approx(0.036)
+    bz = service.current_below_target_zone
+    assert bz is not None
+    assert bz.min_y == pytest.approx(0.138 + 0.036 * 0.05)
+
+
+def test_dynamic_camera_tracks_ema_fallback_and_snaps():
+    cfg = AnalysisConfig(
+        camera_mode="dynamic",
+        calibration_frames=30,
+        periodic_recalibration_interval=None,
+    )
+    service = AnalysisLogicService(cfg)
+    # Dynamic mode calibrates in 3 frames.
+    assert isinstance(service.process_frame([hoop(0.40, 0.20, 0.08, 0.10)], 0.0), CalibratingEvent)
+    assert isinstance(service.process_frame([hoop(0.40, 0.20, 0.08, 0.10)], 0.1), CalibratingEvent)
+    assert isinstance(service.process_frame([hoop(0.40, 0.20, 0.08, 0.10)], 0.2), CalibratedEvent)
+    assert service.last_rim_source == "hoop"
+
+    # Small shift smooths via EMA (alpha=0.35).
+    service.process_frame([hoop(0.42, 0.20, 0.08, 0.10)], 0.3)
+    assert service.locked_rim_box.x == pytest.approx(0.40 * 0.65 + 0.42 * 0.35)
+    assert service.did_snap_dynamic_rim is False
+
+    # 3 consecutive hoop misses trigger rim fallback.
+    service.process_frame([rim(0.41, 0.202, 0.08, 0.036)], 0.4)
+    assert service.last_rim_source == "hoop"
+    service.process_frame([rim(0.41, 0.202, 0.08, 0.036)], 0.5)
+    assert service.last_rim_source == "hoop"
+    service.process_frame([rim(0.41, 0.202, 0.08, 0.036)], 0.6)
+    assert service.last_rim_source == "rimFallback"
+
+    # Large jump (>= 0.12) requires 2 consistent frames to snap.
+    far_hoop = hoop(0.75, 0.25, 0.08, 0.10)
+    service.process_frame([far_hoop], 0.7)
+    assert service.did_snap_dynamic_rim is False
+    service.process_frame([far_hoop], 0.8)
+    assert service.did_snap_dynamic_rim is True
+    assert service.locked_rim_box.x == pytest.approx(0.75)

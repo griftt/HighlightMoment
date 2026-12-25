@@ -11,7 +11,7 @@ description: 本地篮球进球检测与精彩片段剪辑命令行工具（macO
 
 - **适用**：固定或移动机位的篮球比赛/训练录像，检测“球穿过篮筐得分”的瞬间，输出事件时间戳、前后片段切片和复核缩略图。
 - **不适用/第一版限制**：不含球员分组、号码识别或 ReID；不做战术统计；不处理非篮球视频。
-- **隐私**：默认全程本地运行，视频和模型推理结果不上传任何服务器。只有显式传入 `--decision-model gemini-decision-2` 时，才会把候选送审片段（远景小篮筐自动裁剪篮筐 ROI 缩放到 720×720、取 3.5 秒慢放 2.0 倍至约 7 秒；近景保持 1080p 中段 4 秒慢放 1.5 倍至约 6 秒；均无音轨）上传到 Google Gemini Decision API 做检测，不会上传完整视频或原始带音轨片段；API Key 只从环境变量或文件读取，不会写入日志或结果。
+- **隐私**：默认全程本地运行，视频和模型推理结果不上传任何服务器。只有显式传入 `--decision-model gemini-decision-2` 时，才会把候选送审片段（远景小篮筐自动按固定 ROI 或动态宽 ROI 裁剪缩放到 720×720、取 3.5 秒慢放 2.0 倍至约 7 秒；近景保持 1080p 中段 4 秒慢放 1.5 倍至约 6 秒；均无音轨）上传到 Google Gemini Decision API 做检测，不会上传完整视频或原始带音轨片段；API Key 只从环境变量或文件读取，不会写入日志或结果。
 - **平台**：macOS 与 Windows；自动选择最佳计算后端（macOS 默认 `mps` 走 CoreML `MLComputeUnits=ALL`（Neural Engine + GPU + CPU），失败降级 `coreml` → `cpu`；Windows 默认 `cuda` → `dml` → `cpu`）。macOS 解码优先使用 PyObjC 调用原生 `AVAssetReader` + VideoToolbox 输出 720p 帧，失败时回退 ffmpeg VideoToolbox 管道，再回退 OpenCV；未启用净网验证时按 30fps 取帧。Windows 使用 ffmpeg/OpenCV 解码。
 - **输出约定**：`stdout` 只输出 JSON 结果；进度、当前阶段与错误说明实时写入 `stderr` 和输出目录日志文件（路径见结果 JSON 的 `summary.log`）。
 
@@ -20,7 +20,7 @@ description: 本地篮球进球检测与精彩片段剪辑命令行工具（macO
 | 项目 | 要求 |
 |---|---|
 | 内容 | 篮球比赛/训练录像，画面中必须能看到篮筐（铁圈）和篮球；不支持非篮球视频 |
-| 机位 | **固定机位最佳**；同一段分析只支持一个主篮筐。移动机位、剧烈晃动或多篮筐会导致结果不可靠；必要时先裁剪视频，或用 `--rim-box` 锁定主篮筐（默认自动定位，无需手动标记） |
+| 机位 | 同时支持 **固定机位（`--camera-mode fixed`，默认）** 与 **动态机位（`--camera-mode dynamic`，手持/跟拍/移动/切镜）**。内置 4 类模型（`hoop` 优先 / `rim` 兜底）全自动定位与追踪篮筐，**正常情况下无需手动标记**；仅在极端遮挡、自动校准失败或同屏双篮筐需要强锁主筐时才用 `--rim-box` 兜底 |
 | 分辨率 | 建议 1280×720 及以上；篮筐过小、过远或模糊容易导致自动校准失败 |
 | 帧率 | 建议 ≥15fps，30fps 最佳；程序按最高 30fps 采样 |
 | 格式 | MP4/MOV 等 OpenCV/ffmpeg 可解码格式（H.264/H.265 等）；文件损坏或无法解码会报 `VIDEO_UNREADABLE` |
@@ -36,15 +36,17 @@ description: 本地篮球进球检测与精彩片段剪辑命令行工具（macO
 1. **环境与视频检查**
    - 运行 `hm.py doctor --json`；模型未就绪时运行 `hm.py models download --json`。
    - 向用户报告：平台、可用推理后端、模型是否就绪、视频路径/时长/分辨率/帧率。
-2. **抽帧确认方向与视角**
+2. **抽帧确认方向与机位类型**
    - 运行 `hm.py frame <video> --out <dir> --time <秒> --json` 抽取参考帧，读取返回的 `frame` / `grid` 图片。
-   - 向用户报告：抽帧时间、图片路径、画面是否正立、是否能看到篮筐、是否属于非篮下视角。
+   - 向用户报告：抽帧时间、图片路径、画面是否正立、是否能看到篮筐、是否属于非篮下视角，以及机位类型（三脚架固定机位用默认 `--camera-mode fixed`，手持/跟拍/移动机位用 `--camera-mode dynamic`）。
    - 如果画面上下颠倒：告诉用户需要旋转，后续 `frame` 与 `analyze` 都加 `--rotate180`；如果已经正立则不要加。
+   - **默认无需手动标篮筐**，直接进入第 3 步自动定位/追踪。
 3. **选择检测模式、预估检测时间并运行分析（自动校准）**
    - 先向用户说明两种模式：
      - **本地检测**：免费、不上传，适合快速预览或不能上传的场景。
      - **AI 检测（推荐）**：准确率更高，会上传候选送审片段并按 token 计费，需要 `GEMINI_API_KEY` 或 `--decision-api-key-file`。
    - 如果用户没有明确选择模式，推荐 AI 检测并询问是否启用；不要默认上传候选片段。用户选择后，后续步骤都按该模式执行。
+   - 若视频为手持/移动/跟拍机位，命令中加上 `--camera-mode dynamic`（每帧实时追踪篮筐，远景按每个候选时刻的实时篮筐裁宽 ROI 送审）；三脚架固定机位保持默认 `--camera-mode fixed`。
    - **检测前先预估时间**：运行 `hm.py estimate <video> ... --json`（参数与即将执行的 `analyze` 保持一致：AI 检测模式加 `--decision-model`，有 `--start` / `--end` / `--frame-skip` 也一并传入），把返回的 `estimate.text`（如“约 30–44 分钟”）和候选数范围告诉用户，然后再执行 `analyze`。
    - 向用户报告即将执行的命令、输出目录、预计检测时间，以及是否使用 `--rim-box` / `--rotate180`。
    - 如果用户选择 AI 检测，优先使用环境变量 `GEMINI_API_KEY` 或 `--decision-api-key-file`，**不要把 Key 写进命令、日志或回复**；加 `--decision-model gemini-decision-2`。若是**短视频、快节奏集锦或室外夜场**（进球密集、球速快），额外加 `--decision-sample-fps 15 --decision-cluster-gap 1.5`；常规长比赛保持默认即可。AI 检测模式会自动定位篮筐，无需先手动标记 `--rim-box`。先向用户说明会上传无音轨的慢放候选送审片段（远景小篮筐自动启用篮筐 ROI 放大 `720×720` / `2.0×` 慢放，近景保持 `1080p` / `1.5×` 慢放）及预估候选数/耗时，再执行。
@@ -108,7 +110,10 @@ cd highlightmoment-cli
 ### 分析视频（检测 + 剪辑 + 缩略图）
 
 ```bash
+# 固定机位（默认）
 .venv/bin/python hm.py analyze "/path/to/game.mp4" --out /path/to/out --json
+# 动态机位（手持 / 跟拍 / 移动镜头）
+.venv/bin/python hm.py analyze "/path/to/game.mp4" --out /path/to/out --camera-mode dynamic --json
 ```
 
 输出写入 `<out>/result.json`，并在 `stdout` 打印同一份 JSON。切片默认保存到 `<out>/`，缩略图保存到 `<out>/thumbs/`，日志保存到 `<out>/logs/analyze-<时间戳>.log`。分析期间会自动生成 `<out>/progress.html` 实时进度页（当前阶段、进度和已检测到的片段），完成后停止自动刷新；把路径告诉用户即可，不要读取 HTML 内容。
@@ -131,8 +136,12 @@ cd highlightmoment-cli
 
 ```bash
 export GEMINI_API_KEY="..."   # 或使用 --decision-api-key-file /path/to/key.txt
+# 固定机位
 .venv/bin/python hm.py analyze "/path/to/game.mp4" --out /path/to/out \
   --decision-model gemini-decision-2 --json
+# 动态机位（手持 / 跟拍 / 移动镜头，远景自动按候选实时篮筐裁宽 ROI）
+.venv/bin/python hm.py analyze "/path/to/game.mp4" --out /path/to/out \
+  --camera-mode dynamic --decision-model gemini-decision-2 --json
 ```
 
 ### 按已有结果 JSON 重新剪辑
@@ -183,7 +192,7 @@ export GEMINI_API_KEY="..."   # 或使用 --decision-api-key-file /path/to/key.t
 - 默认自动定位篮筐，无需手动标记；非篮下视角（侧视、斜视、遮挡）自动校准可能失败，此时按「手动标记篮筐规范」用 `frame` + `--rim-box` 兜底（只标铁圈、至少 5 张图、用户确认），不要直接相信 0 进球结果。
 - 未选择 AI 检测时默认本地运行，不上传视频；选择 AI 检测时只上传候选送审片段。
 - 参数或路径含空格/中文时始终使用引号；Windows PowerShell 中建议使用双引号。
-- 固定机位、单一主篮筐效果最好；画面倒置时加 `--rotate180`；自动校准失败时按手动标记流程处理并让用户确认。
+- 同时支持固定机位（默认 `--camera-mode fixed`）与动态机位（`--camera-mode dynamic`）；画面倒置时加 `--rotate180`；仅在自动校准失败时按手动标记流程处理并让用户确认。
 - 对齐 Swift App 识别结果的方法见 `tests/parity/README.md`。
 
 ## 参考文档

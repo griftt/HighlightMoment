@@ -167,3 +167,25 @@ def test_ambiguous_when_window_expires_with_ball_still_visible():
     assert event.verdict is GoalVerdict.AMBIGUOUS
     assert event.timestamp == pytest.approx(1.12)
     assert event.evidence.stage2_outcome is GoalStage2Outcome.INSUFFICIENT_FRAMES
+
+
+def test_rim_overlapping_ball_detection_is_ignored():
+    service = make_service()
+    # 篮筐本身被误检为 basketball：框与已锁定篮筐框几乎重合
+    rim_like = DetectedObject(
+        label="basketball",
+        confidence=0.33,
+        bbox=BoundingBox(0.40, 0.10, 0.20, 0.05),
+    )
+    assert service.process_frame([rim_like], 0.00) is None
+    assert service._pending_goal is None
+    # 没有进入 pending 时，篮网区下落球不应确认成进球
+    for t in (0.04, 0.08, 0.12):
+        assert service.process_frame([ball(0.50, 0.32)], t) is None
+
+
+def test_normal_ball_at_rim_center_is_not_filtered():
+    service = make_service()
+    # 正常篮球框（宽约篮筐一半）在筐口中心仍应作为阶段 1 进筐候选
+    assert service.process_frame([ball(0.50, 0.125, width=0.05)], 0.00) is None
+    assert service._pending_goal is not None

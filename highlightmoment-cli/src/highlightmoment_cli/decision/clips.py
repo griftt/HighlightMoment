@@ -24,6 +24,8 @@ REVIEW_SLOW_FACTOR = 1.5
 FAR_RIM_WIDTH_THRESHOLD = 0.06
 ROI_RIM_WIDTH_SCALE = 9.0
 ROI_MIN_SIDE_RATIO = 0.45
+DYNAMIC_ROI_RIM_WIDTH_SCALE = 12.0
+DYNAMIC_ROI_MIN_SIDE_RATIO = 0.55
 ROI_Y_SHIFT_RATIO = 0.08
 ROI_OUTPUT_SIZE = 720
 ROI_CLIP_CRF = 24
@@ -49,11 +51,14 @@ def compute_rim_roi_crop(
     rim_box: BoundingBox,
     frame_width: int,
     frame_height: int,
+    *,
+    roi_scale: float = ROI_RIM_WIDTH_SCALE,
+    min_side_ratio: float = ROI_MIN_SIDE_RATIO,
 ) -> tuple[int, int, int, int]:
     """Compute a clamped, even-sized square crop centered slightly below the rim."""
     short_side = min(int(frame_width), int(frame_height))
-    min_side = min(short_side, max(2, round(ROI_MIN_SIDE_RATIO * short_side)))
-    desired = round(ROI_RIM_WIDTH_SCALE * rim_box.width * frame_width)
+    min_side = min(short_side, max(2, round(min_side_ratio * short_side)))
+    desired = round(roi_scale * rim_box.width * frame_width)
     side = max(min_side, min(short_side, desired))
     side = max(2, side - (side % 2))
     cx = rim_box.center_x * frame_width
@@ -195,11 +200,17 @@ def decision_clip_path_for(
     rotate180: bool = False,
     height: int = CLIP_HEIGHT,
     roi: bool = False,
+    wide_roi: bool = False,
 ) -> Path:
     base = clip_path_for(
         clips_dir, index, timestamp, pre, post, rotate180, height=height
     )
-    tag = "_review_roi" if roi else "_review"
+    if roi and wide_roi:
+        tag = "_review_wide_roi"
+    elif roi:
+        tag = "_review_roi"
+    else:
+        tag = "_review"
     return base.with_name(f"{base.stem}{tag}{base.suffix}")
 
 
@@ -413,6 +424,7 @@ def cut_review_clip_from_source(
     rim_box: Optional[BoundingBox] = None,
     frame_width: Optional[int] = None,
     frame_height: Optional[int] = None,
+    is_dynamic_camera: bool = False,
     timeout: float = CLIP_TIMEOUT,
     reuse: bool = True,
 ) -> Path:
@@ -446,7 +458,19 @@ def cut_review_clip_from_source(
     if use_roi:
         assert rim_box is not None and frame_width is not None and frame_height is not None
         x0, y0, crop_w, crop_h = compute_rim_roi_crop(
-            rim_box, frame_width, frame_height
+            rim_box,
+            frame_width,
+            frame_height,
+            roi_scale=(
+                DYNAMIC_ROI_RIM_WIDTH_SCALE
+                if is_dynamic_camera
+                else ROI_RIM_WIDTH_SCALE
+            ),
+            min_side_ratio=(
+                DYNAMIC_ROI_MIN_SIDE_RATIO
+                if is_dynamic_camera
+                else ROI_MIN_SIDE_RATIO
+            ),
         )
         filters.append(f"crop={crop_w}:{crop_h}:{x0}:{y0}")
         filters.append(f"scale={ROI_OUTPUT_SIZE}:{ROI_OUTPUT_SIZE}:flags=lanczos")
@@ -525,6 +549,7 @@ def cut_review_clips(
     rim_box: Optional[BoundingBox] = None,
     frame_width: Optional[int] = None,
     frame_height: Optional[int] = None,
+    is_dynamic_camera: bool = False,
     workers: int = 4,
     timeout: float = CLIP_TIMEOUT,
     logger=None,
@@ -536,11 +561,12 @@ def cut_review_clips(
     """
     clips_dir = Path(clips_dir)
     clips_dir.mkdir(parents=True, exist_ok=True)
-    use_roi = should_use_rim_roi(rim_box, frame_width, frame_height)
 
     def cut_one(candidate: Candidate) -> ClipResult:
         start = max(0.0, candidate.timestamp - pre)
         end = min(duration, candidate.timestamp + post)
+        effective_rim = candidate.rim_box or rim_box
+        use_roi = should_use_rim_roi(effective_rim, frame_width, frame_height)
         output = decision_clip_path_for(
             clips_dir,
             candidate.index,
@@ -550,6 +576,7 @@ def cut_review_clips(
             rotate180,
             height=height,
             roi=use_roi,
+            wide_roi=is_dynamic_camera,
         )
         try:
             cut_review_clip_from_source(
@@ -561,9 +588,10 @@ def cut_review_clips(
                 post=post,
                 rotate180=rotate180,
                 height=height,
-                rim_box=rim_box,
+                rim_box=effective_rim,
                 frame_width=frame_width,
                 frame_height=frame_height,
+                is_dynamic_camera=is_dynamic_camera,
                 timeout=timeout,
             )
             if logger is not None:

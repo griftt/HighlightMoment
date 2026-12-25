@@ -131,3 +131,43 @@ def test_scan_candidates_triggers_in_zone_and_clusters(monkeypatch):
     assert stats["hits"] == 2
     assert progress[-1] == pytest.approx(1.0)
     assert isinstance(candidates[0], Candidate)
+
+
+def test_scan_dynamic_candidates_tracks_hoop_and_attaches_rim_box(monkeypatch):
+    frame = np.zeros((100, 200, 3), dtype=np.uint8)
+    hoop_det = DetectedObject(
+        label="hoop",
+        confidence=0.9,
+        bbox=BoundingBox(0.40, 0.20, 0.04, 0.05),
+    )
+    ball_near = DetectedObject(
+        label="basketball",
+        confidence=0.85,
+        bbox=BoundingBox(0.41, 0.21, 0.02, 0.02),
+    )
+    responses = [
+        [hoop_det],
+        [hoop_det],
+        [hoop_det, ball_near],
+        [hoop_det],
+    ]
+    frames = [(float(i), frame) for i in range(4)]
+    monkeypatch.setattr(
+        scanner, "VideoReader", lambda *a, **k: _FakeReader(frames, duration=3.0)
+    )
+    inference = _FakeInference(responses)
+    stats = {}
+    summary_rim, candidates = scanner.scan_dynamic_candidates(
+        Path("v.mp4"),
+        inference,
+        sample_fps=8.0,
+        stats_out=stats,
+    )
+    assert summary_rim is not None
+    assert summary_rim.x == pytest.approx(0.40)
+    assert len(candidates) == 1
+    assert candidates[0].timestamp == 2.0
+    assert candidates[0].rim_box is not None
+    assert candidates[0].rim_box.x == pytest.approx(0.40)
+    assert stats["frames"] == 4
+    assert stats["hits"] == 1

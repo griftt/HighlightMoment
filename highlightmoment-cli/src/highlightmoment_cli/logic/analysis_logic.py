@@ -22,10 +22,33 @@ AMBIGUOUS_BALL_LOSS_GRACE = 1.35
 STRONG_EVIDENCE_FRAMES = 3
 MIN_CONFIRMED_BELOW_ZONE_FRAMES = 2
 MIN_NET_TO_RIM_BALL_WIDTH_RATIO = 0.5
+RIM_AS_BALL_IOU = 0.5
 REBOUND_DY = -0.008
 LATERAL_EXIT_HALF_WIDTH_FACTOR = 0.9
 DRIFT_EXIT_HALF_WIDTH_FACTOR = 1.5
 MAX_PASS_THROUGH_WINDOW_CAP = 1.10
+
+RIM_FALLBACK_MISS_THRESHOLD = 3
+DYNAMIC_SNAP_AFTER_MISSES = 4
+DYNAMIC_JUMP_THRESHOLD = 0.12
+DYNAMIC_JUMP_CONFIRM_RADIUS = 0.06
+DYNAMIC_JUMP_PENDING_EXPIRY = 0.60
+DYNAMIC_HOOP_EMA_ALPHA = 0.35
+DYNAMIC_RIM_EMA_ALPHA = 0.30
+
+
+def estimate_rim_box(hoop_box: BoundingBox) -> BoundingBox:
+    """Estimate iron rim box from a 4-class hoop (rim + net) box.
+
+    Matches VideoAnalysisSDK AnalysisLogicService.estimateRimBox(fromHoop:):
+    rim_w/hoop_w=1.000, rim_h/hoop_h p50=0.360, top offset=0.021.
+    """
+    return BoundingBox(
+        x=hoop_box.x,
+        y=hoop_box.y + hoop_box.height * 0.02,
+        width=hoop_box.width,
+        height=max(0.005, hoop_box.height * 0.36),
+    )
 
 
 @dataclass
@@ -86,12 +109,27 @@ class AnalysisLogicService:
 
         self.is_calibrated = False
         self._calibration_buffer: list[BoundingBox] = []
+        self._calibration_hoop_buffer: list[BoundingBox] = []
         self._target_box: Optional[BoundingBox] = None
         self._target_zone: Optional[BoundingBox] = None
         self._proximity_zone: Optional[BoundingBox] = None
         self._below_target_zone: Optional[BoundingBox] = None
         self._pending_recalibration_box: Optional[BoundingBox] = None
+        self._pending_recalibration_hoop_box: Optional[BoundingBox] = None
         self.needs_followup_rim_check = False
+
+        self._target_labels = {label.lower() for label in config.target_labels}
+        self._hoop_fallback_labels = {
+            label.lower() for label in config.hoop_fallback_labels
+        }
+        self._object_labels = {label.lower() for label in config.object_labels}
+        self._current_hoop_box: Optional[BoundingBox] = None
+        self._consecutive_hoop_misses = 0
+        self._consecutive_total_misses = 0
+        self._pending_jump_box: Optional[BoundingBox] = None
+        self._pending_jump_timestamp = -10.0
+        self.last_rim_source: str = "none"
+        self.did_snap_dynamic_rim: bool = False
 
         self._dense_sampling_until = -10.0
         self._current_timestamp = 0.0
@@ -117,6 +155,14 @@ class AnalysisLogicService:
         return self._target_box
 
     @property
+    def current_below_target_zone(self) -> Optional[BoundingBox]:
+        return self._below_target_zone
+
+    @staticmethod
+    def estimate_rim_box(hoop_box: BoundingBox) -> BoundingBox:
+        return estimate_rim_box(hoop_box)
+
+    @property
     def should_use_dense_sampling(self) -> bool:
         return self._current_timestamp <= self._dense_sampling_until
 
@@ -135,35 +181,79 @@ class AnalysisLogicService:
         return self._process_event_detection(objects, timestamp)
 
     def _process_calibration(self, objects: list[DetectedObject]) -> Optional[AnalysisEvent]:
-        targets = [
-            obj for obj in objects if obj.label.lower() in self.config.target_labels
+        required_samples = (
+            min(self.config.calibration_frames, 3)
+            if self.config.camera_mode == "dynamic"
+            else self.config.calibration_frames
+        )
+        hoop_min_conf = max(self.config.inference_config.confidence_threshold, 0.25)
+        rim_min_conf = max(
+            self.config.inference_config.confidence_threshold,
+            0.20 if self.config.camera_mode == "dynamic" else 0.0,
+        )
+
+        hoops = [
+            obj
+            for obj in objects
+            if obj.label.lower() in self._hoop_fallback_labels
+            and obj.confidence >= hoop_min_conf
         ]
-        if targets:
-            best = max(targets, key=lambda obj: obj.confidence)
-            self._calibration_buffer.append(best.bbox)
-            if len(self._calibration_buffer) < self.config.calibration_frames:
-                return CalibratingEvent(
-                    current=len(self._calibration_buffer),
-                    target=self.config.calibration_frames,
-                )
-        if len(self._calibration_buffer) >= self.config.calibration_frames:
-            self._finalize_calibration()
-            return CalibratedEvent(box=self._target_box or BoundingBox(0.0, 0.0, 0.0, 0.0))
-        return None
+        if hoops:
+            best_hoop = max(hoops, key=lambda obj: obj.confidence)
+            self._calibration_hoop_buffer.append(best_hoop.bbox)
+            self._calibration_buffer.append(estimate_rim_box(best_hoop.bbox))
+            self.last_rim_source = "hoop"
+        else:
+            rims = [
+                obj
+                for obj in objects
+                if obj.label.lower() in self._target_labels
+                and obj.confidence >= rim_min_conf
+            ]
+            if not rims:
+                return None
+            best_rim = max(rims, key=lambda obj: obj.confidence)
+            self._calibration_buffer.append(best_rim.bbox)
+            self.last_rim_source = "rimFallback"
+
+        if len(self._calibration_buffer) < required_samples:
+            return CalibratingEvent(
+                current=len(self._calibration_buffer),
+                target=required_samples,
+            )
+        self._finalize_calibration()
+        return CalibratedEvent(box=self._target_box or BoundingBox(0.0, 0.0, 0.0, 0.0))
 
     def _finalize_calibration(self) -> None:
-        boxes = self._calibration_buffer
-        locked = BoundingBox(
-            x=_median([b.x for b in boxes]),
-            y=_median([b.y for b in boxes]),
-            width=_median([b.width for b in boxes]),
-            height=_median([b.height for b in boxes]),
-        )
-        self._update_zones(locked)
+        if (
+            self._calibration_hoop_buffer
+            and len(self._calibration_hoop_buffer) * 2 >= len(self._calibration_buffer)
+        ):
+            hoops = self._calibration_hoop_buffer
+            med_hoop = BoundingBox(
+                x=_median([b.x for b in hoops]),
+                y=_median([b.y for b in hoops]),
+                width=_median([b.width for b in hoops]),
+                height=_median([b.height for b in hoops]),
+            )
+            self._update_zones_for_hoop(med_hoop)
+            self.last_rim_source = "hoop"
+        else:
+            boxes = self._calibration_buffer
+            locked = BoundingBox(
+                x=_median([b.x for b in boxes]),
+                y=_median([b.y for b in boxes]),
+                width=_median([b.width for b in boxes]),
+                height=_median([b.height for b in boxes]),
+            )
+            self._update_zones(locked)
+            self.last_rim_source = "rimFallback"
         self.is_calibrated = True
         self._calibration_buffer.clear()
+        self._calibration_hoop_buffer.clear()
 
     def _update_zones(self, locked_box: BoundingBox) -> None:
+        self._current_hoop_box = None
         params = sensitivity_params(self.config.sensitivity)
         self._target_box = locked_box
         entry_horizontal_inset = locked_box.width * params.entry_inset_ratio
@@ -193,6 +283,40 @@ class AnalysisLogicService:
             height=net_height,
         )
 
+    def _update_zones_for_hoop(self, hoop_box: BoundingBox) -> None:
+        self._current_hoop_box = hoop_box
+        rim_box = estimate_rim_box(hoop_box)
+        params = sensitivity_params(self.config.sensitivity)
+        self._target_box = rim_box
+        entry_horizontal_inset = rim_box.width * params.entry_inset_ratio
+        entry_above_height = max(self.config.target_zone_height, rim_box.height * 2.0)
+        self._target_zone = BoundingBox(
+            x=rim_box.min_x + entry_horizontal_inset,
+            y=rim_box.min_y - entry_above_height,
+            width=max(
+                rim_box.width - entry_horizontal_inset * 2.0,
+                rim_box.width * 0.5,
+            ),
+            height=entry_above_height + rim_box.height * 1.06,
+        )
+        proximity_margin = rim_box.width * params.entry_proximity_factor
+        self._proximity_zone = BoundingBox(
+            x=rim_box.min_x - proximity_margin,
+            y=rim_box.min_y - entry_above_height,
+            width=rim_box.width + proximity_margin * 2.0,
+            height=entry_above_height + rim_box.height * 2.0,
+        )
+        net_horizontal_margin = hoop_box.width * 0.28
+        net_top = rim_box.max_y + rim_box.height * 0.05
+        net_bottom = hoop_box.max_y + hoop_box.height * 0.35
+        net_height = max(self.config.target_zone_below_height, net_bottom - net_top)
+        self._below_target_zone = BoundingBox(
+            x=hoop_box.min_x - net_horizontal_margin,
+            y=net_top,
+            width=hoop_box.width + net_horizontal_margin * 2.0,
+            height=net_height,
+        )
+
     def check_periodic_rim_recalibration(
         self,
         objects: list[DetectedObject],
@@ -202,24 +326,38 @@ class AnalysisLogicService:
             return
         current_rim = self._target_box
         min_conf = max(self.config.inference_config.confidence_threshold, 0.40)
-        targets = [
+        hoops = [
             obj
             for obj in objects
-            if obj.label.lower() in self.config.target_labels
+            if obj.label.lower() in self._hoop_fallback_labels
             and obj.confidence >= min_conf
         ]
-        if not targets:
-            self._pending_recalibration_box = None
-            self.needs_followup_rim_check = False
-            return
-        best = max(targets, key=lambda obj: obj.confidence)
-        candidate = best.bbox
+        candidate_hoop: Optional[BoundingBox] = None
+        if hoops:
+            best_hoop = max(hoops, key=lambda obj: obj.confidence)
+            candidate_hoop = best_hoop.bbox
+            candidate = estimate_rim_box(best_hoop.bbox)
+        else:
+            targets = [
+                obj
+                for obj in objects
+                if obj.label.lower() in self._target_labels
+                and obj.confidence >= min_conf
+            ]
+            if not targets:
+                self._pending_recalibration_box = None
+                self._pending_recalibration_hoop_box = None
+                self.needs_followup_rim_check = False
+                return
+            best = max(targets, key=lambda obj: obj.confidence)
+            candidate = best.bbox
         shift = math.hypot(
             candidate.center_x - current_rim.center_x,
             candidate.center_y - current_rim.center_y,
         )
         if not (0.008 <= shift <= 0.20):
             self._pending_recalibration_box = None
+            self._pending_recalibration_hoop_box = None
             self.needs_followup_rim_check = False
             return
         pending = self._pending_recalibration_box
@@ -229,31 +367,267 @@ class AnalysisLogicService:
                 candidate.center_y - pending.center_y,
             )
             if diff_from_pending <= 0.015:
-                smoothed = BoundingBox(
-                    x=current_rim.x * 0.25 + candidate.x * 0.75,
-                    y=current_rim.y * 0.25 + candidate.y * 0.75,
-                    width=current_rim.width * 0.25 + candidate.width * 0.75,
-                    height=current_rim.height * 0.25 + candidate.height * 0.75,
-                )
-                self._update_zones(smoothed)
+                new_hoop = candidate_hoop or self._pending_recalibration_hoop_box
+                if new_hoop is not None:
+                    base_hoop = self._current_hoop_box or new_hoop
+                    smoothed_hoop = BoundingBox(
+                        x=base_hoop.x * 0.25 + new_hoop.x * 0.75,
+                        y=base_hoop.y * 0.25 + new_hoop.y * 0.75,
+                        width=base_hoop.width * 0.25 + new_hoop.width * 0.75,
+                        height=base_hoop.height * 0.25 + new_hoop.height * 0.75,
+                    )
+                    self._update_zones_for_hoop(smoothed_hoop)
+                    self.last_rim_source = "hoop"
+                    self._log(
+                        f"检测到机位轻微偏移(hoop)，已自动微调篮筐位置 -> "
+                        f"({self._target_box.center_x:.3f}, {self._target_box.center_y:.3f})"
+                    )
+                else:
+                    smoothed = BoundingBox(
+                        x=current_rim.x * 0.25 + candidate.x * 0.75,
+                        y=current_rim.y * 0.25 + candidate.y * 0.75,
+                        width=current_rim.width * 0.25 + candidate.width * 0.75,
+                        height=current_rim.height * 0.25 + candidate.height * 0.75,
+                    )
+                    self._update_zones(smoothed)
+                    self.last_rim_source = "rimFallback"
+                    self._log(
+                        f"检测到机位轻微偏移(rim兜底)，已自动微调篮筐位置 -> "
+                        f"({smoothed.center_x:.3f}, {smoothed.center_y:.3f})"
+                    )
                 self._pending_recalibration_box = None
+                self._pending_recalibration_hoop_box = None
                 self.needs_followup_rim_check = False
-                self._log(
-                    f"检测到机位轻微偏移，已自动微调篮筐位置 -> "
-                    f"({smoothed.center_x:.3f}, {smoothed.center_y:.3f})"
-                )
             else:
                 self._pending_recalibration_box = candidate
+                self._pending_recalibration_hoop_box = candidate_hoop
                 self.needs_followup_rim_check = True
         else:
             self._pending_recalibration_box = candidate
+            self._pending_recalibration_hoop_box = candidate_hoop
             self.needs_followup_rim_check = True
+
+    def _update_dynamic_rim(
+        self,
+        objects: list[DetectedObject],
+        timestamp: float,
+    ) -> None:
+        self.did_snap_dynamic_rim = False
+        if not self.is_calibrated or self._target_box is None:
+            return
+        current_rim = self._target_box
+
+        if (
+            self._pending_jump_box is not None
+            and timestamp - self._pending_jump_timestamp > DYNAMIC_JUMP_PENDING_EXPIRY
+        ):
+            self._pending_jump_box = None
+
+        hoop_min_conf = max(self.config.inference_config.confidence_threshold, 0.25)
+        hoops = [
+            obj
+            for obj in objects
+            if obj.label.lower() in self._hoop_fallback_labels
+            and obj.confidence >= hoop_min_conf
+        ]
+        best_hoop = self._select_best_dynamic_candidate(
+            hoops, current_rim, estimate_rim_box
+        )
+        if best_hoop is not None:
+            was_lost_long = self._consecutive_total_misses >= DYNAMIC_SNAP_AFTER_MISSES
+            self._consecutive_hoop_misses = 0
+            self._consecutive_total_misses = 0
+            self._apply_dynamic_hoop_candidate(
+                best_hoop.bbox, timestamp=timestamp, was_lost_long=was_lost_long
+            )
+            return
+
+        self._consecutive_hoop_misses += 1
+
+        if self._consecutive_hoop_misses >= RIM_FALLBACK_MISS_THRESHOLD:
+            rim_min_conf = max(self.config.inference_config.confidence_threshold, 0.20)
+            rims = [
+                obj
+                for obj in objects
+                if obj.label.lower() in self._target_labels
+                and obj.confidence >= rim_min_conf
+            ]
+            best_rim = self._select_best_dynamic_candidate(
+                rims, current_rim, lambda box: box
+            )
+            if best_rim is not None:
+                was_lost_long = (
+                    self._consecutive_total_misses >= DYNAMIC_SNAP_AFTER_MISSES
+                )
+                self._consecutive_total_misses = 0
+                self._apply_dynamic_rim_fallback_candidate(
+                    best_rim.bbox, timestamp=timestamp, was_lost_long=was_lost_long
+                )
+                return
+
+        self._consecutive_total_misses += 1
+        self._pending_jump_box = None
+
+    def _select_best_dynamic_candidate(
+        self,
+        candidates: list[DetectedObject],
+        current_rim: BoundingBox,
+        box_transform: Callable[[BoundingBox], BoundingBox],
+    ) -> Optional[DetectedObject]:
+        if not candidates:
+            return None
+        if len(candidates) == 1:
+            return candidates[0]
+        near = [
+            obj
+            for obj in candidates
+            if math.hypot(
+                box_transform(obj.bbox).center_x - current_rim.center_x,
+                box_transform(obj.bbox).center_y - current_rim.center_y,
+            )
+            < DYNAMIC_JUMP_THRESHOLD
+        ]
+        best_overall = max(candidates, key=lambda obj: obj.confidence)
+        if near:
+            best_near = max(near, key=lambda obj: obj.confidence)
+            if best_overall.confidence > best_near.confidence + 0.18:
+                return best_overall
+            return best_near
+        return best_overall
+
+    def _apply_dynamic_hoop_candidate(
+        self,
+        hoop_candidate: BoundingBox,
+        *,
+        timestamp: float,
+        was_lost_long: bool,
+    ) -> None:
+        if self._target_box is None:
+            return
+        current_rim = self._target_box
+        estimated_rim = estimate_rim_box(hoop_candidate)
+        shift = math.hypot(
+            estimated_rim.center_x - current_rim.center_x,
+            estimated_rim.center_y - current_rim.center_y,
+        )
+        if shift < DYNAMIC_JUMP_THRESHOLD:
+            alpha = DYNAMIC_HOOP_EMA_ALPHA
+            base_hoop = self._current_hoop_box or hoop_candidate
+            smoothed_hoop = BoundingBox(
+                x=base_hoop.x * (1.0 - alpha) + hoop_candidate.x * alpha,
+                y=base_hoop.y * (1.0 - alpha) + hoop_candidate.y * alpha,
+                width=base_hoop.width * (1.0 - alpha) + hoop_candidate.width * alpha,
+                height=base_hoop.height * (1.0 - alpha) + hoop_candidate.height * alpha,
+            )
+            self._update_zones_for_hoop(smoothed_hoop)
+            self._pending_jump_box = None
+            self.last_rim_source = "hoop"
+            return
+
+        if self._confirm_large_jump(
+            estimated_rim, timestamp=timestamp, was_lost_long=was_lost_long
+        ):
+            self._update_zones_for_hoop(hoop_candidate)
+            self.last_rim_source = "hoop"
+            self._finalize_dynamic_snap(
+                estimated_rim, source_label="hoop", timestamp=timestamp
+            )
+
+    def _apply_dynamic_rim_fallback_candidate(
+        self,
+        rim_candidate: BoundingBox,
+        *,
+        timestamp: float,
+        was_lost_long: bool,
+    ) -> None:
+        if self._target_box is None:
+            return
+        current_rim = self._target_box
+        shift = math.hypot(
+            rim_candidate.center_x - current_rim.center_x,
+            rim_candidate.center_y - current_rim.center_y,
+        )
+        if shift < DYNAMIC_JUMP_THRESHOLD:
+            alpha = DYNAMIC_RIM_EMA_ALPHA
+            smoothed = BoundingBox(
+                x=current_rim.x * (1.0 - alpha) + rim_candidate.x * alpha,
+                y=current_rim.y * (1.0 - alpha) + rim_candidate.y * alpha,
+                width=current_rim.width * (1.0 - alpha) + rim_candidate.width * alpha,
+                height=current_rim.height * (1.0 - alpha) + rim_candidate.height * alpha,
+            )
+            self._update_zones(smoothed)
+            self._pending_jump_box = None
+            self.last_rim_source = "rimFallback"
+            return
+
+        if self._confirm_large_jump(
+            rim_candidate, timestamp=timestamp, was_lost_long=was_lost_long
+        ):
+            self._update_zones(rim_candidate)
+            self.last_rim_source = "rimFallback"
+            self._finalize_dynamic_snap(
+                rim_candidate, source_label="rim兜底", timestamp=timestamp
+            )
+
+    def _confirm_large_jump(
+        self,
+        rim_anchor: BoundingBox,
+        *,
+        timestamp: float,
+        was_lost_long: bool,
+    ) -> bool:
+        if was_lost_long:
+            return True
+        pending = self._pending_jump_box
+        if (
+            pending is not None
+            and timestamp - self._pending_jump_timestamp <= DYNAMIC_JUMP_PENDING_EXPIRY
+            and math.hypot(
+                rim_anchor.center_x - pending.center_x,
+                rim_anchor.center_y - pending.center_y,
+            )
+            <= DYNAMIC_JUMP_CONFIRM_RADIUS
+        ):
+            return True
+        self._pending_jump_box = rim_anchor
+        self._pending_jump_timestamp = timestamp
+        return False
+
+    def _finalize_dynamic_snap(
+        self,
+        rim_box: BoundingBox,
+        *,
+        source_label: str,
+        timestamp: float,
+    ) -> None:
+        self._pending_jump_box = None
+        self.did_snap_dynamic_rim = True
+        self._reset_stage_two_state()
+        self.ball_tracker.reset()
+        self._log(
+            f"动态机位检测到篮筐大幅移动({source_label})，已切换 -> "
+            f"({rim_box.center_x:.3f}, {rim_box.center_y:.3f})"
+        )
+
+    def update_dynamic_rim_for_external_scan(
+        self,
+        objects: list[DetectedObject],
+        timestamp: float,
+    ) -> Optional[BoundingBox]:
+        self._current_timestamp = timestamp
+        if not self.is_calibrated:
+            self._process_calibration(objects)
+            return self._target_box
+        self._update_dynamic_rim(objects, timestamp)
+        return self._target_box
 
     def _process_event_detection(
         self,
         objects: list[DetectedObject],
         timestamp: float,
     ) -> Optional[AnalysisEvent]:
+        if self.config.camera_mode == "dynamic":
+            self._update_dynamic_rim(objects, timestamp)
         rim = self._target_box
         target_zone = self._target_zone
         proximity_zone = self._proximity_zone
@@ -279,7 +653,10 @@ class AnalysisLogicService:
             return None
 
         detected_balls = [
-            obj for obj in objects if obj.label.lower() in self.config.object_labels
+            obj
+            for obj in objects
+            if obj.label.lower() in self.config.object_labels
+            and obj.bbox.iou(rim) <= RIM_AS_BALL_IOU
         ]
         rim_center = (rim.center_x, rim.center_y)
         track_state = self.ball_tracker.update(detected_balls, timestamp, rim_center)

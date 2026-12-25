@@ -91,7 +91,15 @@ def test_detect_rim_box_samples_window_and_clusters(monkeypatch):
     assert _FakeReader.instances[-1].end_time == pytest.approx(25.0)
     assert _FakeReader.instances[-1].rotate180 is True
     assert _FakeReader.instances[-1].max_fps == 8.0
-    assert inference.labels_seen[0] == {"rim", "1", "basket", "class_1"}
+    assert inference.labels_seen[0] == {
+        "rim",
+        "1",
+        "basket",
+        "class_1",
+        "hoop",
+        "3",
+        "class_3",
+    }
 
 
 def test_detect_rim_box_returns_none_without_enough_detections(monkeypatch):
@@ -146,3 +154,24 @@ def test_detect_rim_box_clamps_coordinates_into_frame(monkeypatch):
     assert result.y >= 0.0
     assert result.x + result.width <= 1.0
     assert result.y + result.height <= 1.0
+
+
+def test_detect_rim_box_prefers_hoop_and_estimates_rim(monkeypatch):
+    _FakeReader.instances.clear()
+    hoop_box = BoundingBox(0.30, 0.20, 0.04, 0.05)
+    rim_box = BoundingBox(0.80, 0.70, 0.04, 0.02)
+    responses = [
+        [
+            DetectedObject(label="hoop", confidence=0.85, bbox=hoop_box),
+            DetectedObject(label="rim", confidence=0.95, bbox=rim_box),
+        ]
+        for _ in range(5)
+    ]
+    inference = _FakeInference(responses)
+    monkeypatch.setattr(rim, "VideoReader", _FakeReader)
+    result = rim.detect_rim_box(Path("v.mp4"), inference, min_detections=3, max_samples=5)
+    assert result is not None
+    assert result.x == pytest.approx(0.30)
+    assert result.y == pytest.approx(0.20 + 0.05 * 0.02)
+    assert result.width == pytest.approx(0.04)
+    assert result.height == pytest.approx(0.05 * 0.36)

@@ -29,7 +29,7 @@ from .gemini import (
     GeminiError,
 )
 from .rim import detect_rim_box
-from .scanner import Candidate, scan_candidates
+from .scanner import Candidate, scan_candidates, scan_dynamic_candidates
 
 DEFAULT_API_KEY_ENV = "GEMINI_API_KEY"
 
@@ -268,10 +268,10 @@ def analyze_video_with_decision(
             ErrorCode.INVALID_ARGUMENT,
             "decision clip height must be > 0",
         )
+    is_dynamic_camera = config.camera_mode == "dynamic"
     rim_box: Optional[BoundingBox] = config.initial_calibrated_box
-    rim_source = "manual"
-    if rim_box is None:
-        rim_source = "auto"
+    rim_source = "manual" if rim_box is not None else ("dynamic" if is_dynamic_camera else "auto")
+    if rim_box is None and not is_dynamic_camera:
         _log(logger, "info", "auto detecting rim", stage="calibrating")
         rim_box = detect_rim_box(
             video_path,
@@ -280,6 +280,7 @@ def analyze_video_with_decision(
             end_time=config.end_time,
             rotate180=config.rotate180,
             target_labels=config.target_labels,
+            hoop_fallback_labels=config.hoop_fallback_labels,
             logger=logger,
         )
         if rim_box is None:
@@ -324,6 +325,7 @@ def analyze_video_with_decision(
         "info",
         "decision pipeline started",
         stage="scanning",
+        camera_mode=config.camera_mode,
         model=decision_config.model,
         resolution=decision_config.resolution,
         video=str(video_path),
@@ -358,23 +360,51 @@ def analyze_video_with_decision(
                 percent=reported,
             )
 
-    candidates = scan_candidates(
-        video_path,
-        rim_box,
-        inference,
-        sample_fps=decision_config.sample_fps,
-        trigger_margin_x=decision_config.trigger_margin_x,
-        trigger_margin_y=decision_config.trigger_margin_y,
-        crop_margin_x=decision_config.crop_margin_x,
-        crop_margin_y=decision_config.crop_margin_y,
-        cluster_gap=decision_config.cluster_gap,
-        start_time=config.start_time,
-        end_time=config.end_time,
-        rotate180=config.rotate180,
-        progress_cb=scan_progress,
-        stats_out=scan_stats,
-        logger=logger,
-    )
+    if is_dynamic_camera:
+        summary_rim, candidates = scan_dynamic_candidates(
+            video_path,
+            inference,
+            analysis_config=config,
+            sample_fps=decision_config.sample_fps,
+            trigger_margin_x=decision_config.trigger_margin_x,
+            trigger_margin_y=decision_config.trigger_margin_y,
+            cluster_gap=decision_config.cluster_gap,
+            start_time=config.start_time,
+            end_time=config.end_time,
+            rotate180=config.rotate180,
+            progress_cb=scan_progress,
+            stats_out=scan_stats,
+            logger=logger,
+        )
+        if summary_rim is None:
+            raise HMError(
+                ErrorCode.INVALID_ARGUMENT,
+                "cannot locate the rim automatically in dynamic camera mode",
+                hint=(
+                    "动态机位全片未检测到篮筐；检查画面是否倒置（--rotate180），"
+                    "或改用固定机位 + --rim-box 手动指定篮筐位置"
+                ),
+            )
+        rim_box = summary_rim
+    else:
+        assert rim_box is not None
+        candidates = scan_candidates(
+            video_path,
+            rim_box,
+            inference,
+            sample_fps=decision_config.sample_fps,
+            trigger_margin_x=decision_config.trigger_margin_x,
+            trigger_margin_y=decision_config.trigger_margin_y,
+            crop_margin_x=decision_config.crop_margin_x,
+            crop_margin_y=decision_config.crop_margin_y,
+            cluster_gap=decision_config.cluster_gap,
+            start_time=config.start_time,
+            end_time=config.end_time,
+            rotate180=config.rotate180,
+            progress_cb=scan_progress,
+            stats_out=scan_stats,
+            logger=logger,
+        )
     total_candidates = len(candidates)
     truncated = total_candidates > decision_config.max_candidates
     if truncated:
@@ -440,6 +470,7 @@ def analyze_video_with_decision(
             rim_box=rim_box,
             frame_width=meta.width,
             frame_height=meta.height,
+            is_dynamic_camera=is_dynamic_camera,
             workers=decision_config.clip_workers,
             logger=logger,
             progress_cb=cut_progress,
@@ -772,6 +803,7 @@ def analyze_video_with_decision(
         "rotate180": config.rotate180,
     }
     config_info = {
+        "cameraMode": config.camera_mode,
         "sensitivity": config.sensitivity,
         "frameSkip": config.frame_skip,
         "startTime": config.start_time,
@@ -825,7 +857,18 @@ def analyze_video_with_decision(
             "audio": "aac 64k mono",
             "reviewMode": (
                 "roi_2x"
-                if should_use_rim_roi(rim_box, meta.width, meta.height)
+                if (
+                    any(
+                        should_use_rim_roi(
+                            item.candidate.rim_box or rim_box,
+                            meta.width,
+                            meta.height,
+                        )
+                        for item in decisions
+                    )
+                    if decisions
+                    else should_use_rim_roi(rim_box, meta.width, meta.height)
+                )
                 else "full_1.5x"
             ),
         },

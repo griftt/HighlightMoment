@@ -92,7 +92,28 @@ def test_resolve_provider_preserves_model_load_failure_auto():
             platform_name="macos",
         )
     assert exc.value.code is ErrorCode.MODEL_LOAD_FAILED
-    assert calls == ["mps"]
+    assert calls == ["mps", "coreml", "cpu"]
+
+
+def test_resolve_provider_auto_falls_back_on_provider_model_load_failure():
+    warnings = []
+    calls = []
+
+    def warmup(candidate):
+        calls.append(candidate.name)
+        if candidate.name in {"mps", "coreml"}:
+            raise HMError(ErrorCode.MODEL_LOAD_FAILED, "coreml unsupported node")
+
+    chosen = resolve_provider(
+        "auto",
+        ["CoreMLExecutionProvider", "CPUExecutionProvider"],
+        warmup,
+        warnings=warnings,
+        platform_name="macos",
+    )
+    assert chosen == "cpu"
+    assert calls == ["mps", "coreml", "cpu"]
+    assert warnings[0]["code"] == WarningCode.PROVIDER_FALLBACK.value
 
 
 def test_resolve_provider_preserves_model_load_failure_forced():

@@ -2,7 +2,7 @@
 """把训练好的 YOLO .pt 导出为 CLI 使用的 ONNX 模型。
 
 用法:
-  python scripts/export_onnx.py --pt ../models/yolo26s_3cls_mix_20261213.pt
+  python scripts/export_onnx.py --pt ../models/yolo26s_4cls_v2_20261222.pt
 """
 from __future__ import annotations
 
@@ -15,7 +15,9 @@ from pathlib import Path
 
 import numpy as np
 
-EXPECTED_CLASS_NAMES = {0: "basketball", 1: "rim", 2: "person"}
+EXPECTED_CLASS_NAMES_3CLS = {0: "basketball", 1: "rim", 2: "person"}
+EXPECTED_CLASS_NAMES_4CLS = {0: "basketball", 1: "rim", 2: "person", 3: "hoop"}
+SUPPORTED_CLASS_NAMES = (EXPECTED_CLASS_NAMES_4CLS, EXPECTED_CLASS_NAMES_3CLS)
 
 
 def main() -> int:
@@ -33,9 +35,9 @@ def main() -> int:
         raise SystemExit(f"pt not found: {pt}")
     model = YOLO(str(pt))
     names = {int(k): str(v) for k, v in model.names.items()}
-    if names != EXPECTED_CLASS_NAMES:
+    if names not in SUPPORTED_CLASS_NAMES:
         raise SystemExit(
-            f"unexpected class names/order: {names} (expected {EXPECTED_CLASS_NAMES})"
+            f"unexpected class names/order: {names} (expected {EXPECTED_CLASS_NAMES_4CLS} or {EXPECTED_CLASS_NAMES_3CLS})"
         )
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -78,7 +80,7 @@ def main() -> int:
         "url": args.url or f"https://github.com/griftt/HighlightMoment/releases/download/models-v1/{dest.name}",
         "size_bytes": dest.stat().st_size,
     }
-    manifest["models"] = [m for m in manifest["models"] if m["name"] != entry["name"]] + [entry]
+    manifest["models"] = [entry] + [m for m in manifest["models"] if m["name"] != entry["name"]]
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(entry, ensure_ascii=False, indent=2))
     return 0

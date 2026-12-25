@@ -89,12 +89,12 @@ macOS 的 `requirements.txt` 会自动安装 `pyobjc-framework-AVFoundation` 与
 
 ```bash
 # macOS
-shasum -a 256 ~/Library/Caches/highlightmoment/models/yolo26s_3cls_mix_20261213.onnx
+shasum -a 256 ~/Library/Caches/highlightmoment/models/yolo26s_4cls_v2_20261222.onnx
 ```
 
 ```powershell
 # Windows
-certutil -hashfile "%LOCALAPPDATA%\highlightmoment\models\yolo26s_3cls_mix_20261213.onnx" SHA256
+certutil -hashfile "%LOCALAPPDATA%\highlightmoment\models\yolo26s_4cls_v2_20261222.onnx" SHA256
 ```
 
 ## 5. 自检

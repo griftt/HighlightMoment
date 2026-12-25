@@ -58,6 +58,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze.add_argument("video")
     p_analyze.add_argument("--out", help="输出目录")
     p_analyze.add_argument(
+        "--camera-mode",
+        choices=["fixed", "dynamic"],
+        default="fixed",
+        help="机位模式：fixed（固定机位，默认）或 dynamic（动态机位，每帧追踪篮筐，远景用宽 ROI）",
+    )
+    p_analyze.add_argument(
         "--sensitivity",
         choices=["strict", "balanced", "highRecall"],
         default="highRecall",
@@ -462,6 +468,7 @@ def _run_analyze(args: argparse.Namespace) -> int:
             "analyze started",
             video=str(video_path),
             out=str(out_dir),
+            camera_mode=args.camera_mode,
             sensitivity=args.sensitivity,
             frame_skip=args.frame_skip,
             start=args.start,
@@ -478,6 +485,7 @@ def _run_analyze(args: argparse.Namespace) -> int:
             frame_skip=args.frame_skip,
             start_time=args.start,
             end_time=args.end,
+            camera_mode=args.camera_mode,
             sensitivity=args.sensitivity,
             rotate180=args.rotate180,
             debug_mode=args.debug,
@@ -488,7 +496,9 @@ def _run_analyze(args: argparse.Namespace) -> int:
             net_motion_confirm_threshold=args.net_motion_confirm_threshold,
             initial_calibrated_box=rim_box,
             periodic_recalibration_interval=(
-                None if rim_box is not None else 60.0
+                None
+                if (rim_box is not None or args.camera_mode == "dynamic")
+                else 60.0
             ),
         )
         clip_config = ClipConfig(

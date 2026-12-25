@@ -110,14 +110,22 @@ def resolve_provider(
         return candidate.name
 
     errors: list[str] = []
+    attempted = 0
+    model_load_failures = 0
+    last_model_load_error: Optional[HMError] = None
     for candidate in chain:
         if candidate.ort_name not in available_set:
             continue
+        attempted += 1
         try:
             warmup(candidate)
         except HMError as exc:
             if exc.code is ErrorCode.MODEL_LOAD_FAILED:
-                raise
+                # 某些 provider（如 macOS CoreML EP）在运行不支持的算子图时
+                # 也会包装成 MODEL_LOAD_FAILED；auto 模式继续尝试下一后端，
+                # 只有全部后端都加载失败才按模型加载失败上报。
+                model_load_failures += 1
+                last_model_load_error = exc
             errors.append(f"{candidate.name}: {exc}")
             continue
         except Exception as exc:  # noqa: BLE001
@@ -136,6 +144,8 @@ def resolve_provider(
                     }
                 )
         return candidate.name
+    if attempted > 0 and model_load_failures == attempted and last_model_load_error is not None:
+        raise last_model_load_error
     raise HMError(
         ErrorCode.PROVIDER_INIT_FAILED,
         "all available providers failed warmup: " + "; ".join(errors or ["none available"]),

@@ -8,6 +8,7 @@
 |---|---|
 | `video` | 输入视频路径（MP4/MOV 等 OpenCV/ffmpeg 可读格式） |
 | `--out DIR` | 输出目录；默认在视频同目录创建 `<视频名>_highlightmoment/` |
+| `--camera-mode fixed\|dynamic` | 机位模式，默认 `fixed`（固定机位）；`dynamic` 启用每帧追踪篮筐（`hoop` 优先、`rim` 兜底），AI 决策远景按每候选实时篮筐裁宽 ROI |
 | `--sensitivity strict\|balanced\|highRecall` | 灵敏度预设，默认 `highRecall`（宽松，减少漏检）；`strict` 减少误检，`balanced` 平衡 |
 | `--start S` / `--end S` | 只分析指定时间范围（秒） |
 | `--rotate180` | 将画面旋转 180° 后再分析/剪辑（适配倒置机位） |
@@ -73,13 +74,14 @@
     "rotate180": false
   },
   "config": {
+    "cameraMode": "fixed",
     "sensitivity": "highRecall",
     "frameSkip": 3,
     "startTime": null,
     "endTime": null,
     "rimBox": null
   },
-  "model": {"name": "yolo26s_3cls_mix_20261213", "sha256": "..."},
+  "model": {"name": "yolo26s_4cls_v2_20261222", "sha256": "..."},
   "summary": {
     "goals": 2,
     "confirmed": 2,

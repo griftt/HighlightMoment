@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 import numpy as np
 
+from ..config import AnalysisConfig
 from ..domain import BoundingBox
+from ..logic.analysis_logic import AnalysisLogicService
 from ..models.yolo_onnx import YoloOnnxInference
 from ..video.reader import VideoReader
 
@@ -27,6 +29,7 @@ class Candidate:
     distance: float
     source: str = "rim_trigger"
     index: int = 0
+    rim_box: Optional[BoundingBox] = None
 
 
 def expand_box(rim: BoundingBox, margin_x: float, margin_y: float) -> BoundingBox:
@@ -58,20 +61,31 @@ def crop_frame(
 
 
 def cluster_hits(
-    hits: list[tuple[float, float, float]],
+    hits: Sequence[tuple],
     cluster_gap: float = DEFAULT_CLUSTER_GAP,
     max_cluster_span: float = DEFAULT_MAX_CLUSTER_SPAN,
 ) -> list[Candidate]:
     """Merge hits within cluster_gap and max_cluster_span; keep nearest to rim.
 
+    Supports both 3-tuples ``(timestamp, confidence, distance)`` and 4-tuples
+    ``(timestamp, confidence, distance, rim_box)`` for dynamic camera tracking.
     The max_cluster_span cap prevents long chains of adjacent hits (e.g. rapid
     shots or highlights) from collapsing multiple goals into one candidate.
     """
     if not hits:
         return []
-    ordered = sorted(hits, key=lambda item: item[0])
+    normalized: list[tuple[float, float, float, Optional[BoundingBox]]] = [
+        (
+            float(item[0]),
+            float(item[1]),
+            float(item[2]),
+            item[3] if len(item) >= 4 else None,
+        )
+        for item in hits
+    ]
+    ordered = sorted(normalized, key=lambda item: item[0])
     candidates: list[Candidate] = []
-    cluster: list[tuple[float, float, float]] = []
+    cluster: list[tuple[float, float, float, Optional[BoundingBox]]] = []
 
     def flush() -> None:
         if not cluster:
@@ -82,6 +96,7 @@ def cluster_hits(
                 timestamp=round(best[0], 3),
                 confidence=round(best[1], 4),
                 distance=round(best[2], 5),
+                rim_box=best[3],
             )
         )
 
@@ -171,3 +186,102 @@ def scan_candidates(
             "height": crop_box.height,
         }
     return cluster_hits(hits, cluster_gap=cluster_gap)
+
+
+def scan_dynamic_candidates(
+    video_path: Path,
+    inference: YoloOnnxInference,
+    *,
+    analysis_config: Optional[AnalysisConfig] = None,
+    sample_fps: float = DEFAULT_SAMPLE_FPS,
+    trigger_margin_x: float = DEFAULT_TRIGGER_MARGIN_X,
+    trigger_margin_y: float = DEFAULT_TRIGGER_MARGIN_Y,
+    cluster_gap: float = DEFAULT_CLUSTER_GAP,
+    max_cluster_span: float = DEFAULT_MAX_CLUSTER_SPAN,
+    ball_confidence_threshold: float = BALL_CONFIDENCE_THRESHOLD,
+    start_time: Optional[float] = None,
+    end_time: Optional[float] = None,
+    rotate180: bool = False,
+    progress_cb: Optional[Callable[[float], None]] = None,
+    stats_out: Optional[dict] = None,
+    logger=None,
+) -> tuple[Optional[BoundingBox], list[Candidate]]:
+    """Full-frame dynamic-camera scan with per-frame hoop-first rim tracking.
+
+    Matches VideoAnalysisSDK GoalDecisionAnalysisService.scanDynamicWithSystemTracking:
+    tracks the active rim box on every sampled frame and records that frame's
+    rim box on each candidate hit so distant candidates can use wide ROI crops.
+    """
+    base_cfg = analysis_config or AnalysisConfig()
+    dynamic_cfg = replace(base_cfg, camera_mode="dynamic")
+    logic = AnalysisLogicService(dynamic_cfg)
+    dynamic_labels = (
+        set(dynamic_cfg.target_labels)
+        | set(dynamic_cfg.hoop_fallback_labels)
+        | set(dynamic_cfg.object_labels)
+    )
+    ball_labels = {label.lower() for label in dynamic_cfg.object_labels}
+
+    reader = VideoReader(
+        Path(video_path),
+        start_time=start_time,
+        end_time=end_time,
+        rotate180=rotate180,
+        max_fps=sample_fps,
+        logger=logger,
+    )
+    duration = max(1e-6, reader.meta.duration - reader.start_time)
+    hits: list[tuple[float, float, float, Optional[BoundingBox]]] = []
+    frame_count = 0
+    first_found_rim: Optional[BoundingBox] = logic.locked_rim_box
+    last_known_rim: Optional[BoundingBox] = logic.locked_rim_box
+
+    for timestamp, frame in reader.frames():
+        frame_count += 1
+        detections = inference.detect(frame, label_filter=dynamic_labels)
+        active_rim = logic.update_dynamic_rim_for_external_scan(
+            detections, timestamp
+        )
+        if active_rim is not None:
+            if first_found_rim is None:
+                first_found_rim = active_rim
+            last_known_rim = active_rim
+            trigger_zone = clamp_box(
+                expand_box(active_rim, trigger_margin_x, trigger_margin_y)
+            )
+            for detection in detections:
+                if (
+                    detection.label.lower() in ball_labels
+                    and detection.confidence >= ball_confidence_threshold
+                ):
+                    cx = detection.bbox.center_x
+                    cy = detection.bbox.center_y
+                    if trigger_zone.contains(cx, cy):
+                        distance = (
+                            (cx - active_rim.center_x) ** 2
+                            + (cy - active_rim.center_y) ** 2
+                        ) ** 0.5
+                        hits.append(
+                            (timestamp, detection.confidence, distance, active_rim)
+                        )
+        if progress_cb is not None:
+            progress_cb(
+                min(1.0, max(0.0, (timestamp - reader.start_time) / duration))
+            )
+
+    if logger is not None:
+        logger.info(
+            "decision",
+            "dynamic candidate scan finished",
+            frames=frame_count,
+            hits=len(hits),
+            rim_found=(last_known_rim or first_found_rim) is not None,
+        )
+    if stats_out is not None:
+        stats_out["frames"] = frame_count
+        stats_out["hits"] = len(hits)
+    summary_rim = last_known_rim or first_found_rim
+    candidates = cluster_hits(
+        hits, cluster_gap=cluster_gap, max_cluster_span=max_cluster_span
+    )
+    return summary_rim, candidates

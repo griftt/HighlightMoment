@@ -5,6 +5,7 @@ from statistics import median
 from typing import Optional
 
 from ..domain import BoundingBox
+from ..logic.analysis_logic import estimate_rim_box
 from ..video.reader import VideoReader
 
 DEFAULT_AUTO_SAMPLE_FPS = 8.0
@@ -70,6 +71,7 @@ def detect_rim_box(
     end_time: Optional[float] = None,
     rotate180: bool = False,
     target_labels: Optional[set[str]] = None,
+    hoop_fallback_labels: Optional[set[str]] = None,
     sample_fps: float = DEFAULT_AUTO_SAMPLE_FPS,
     window_seconds: float = DEFAULT_AUTO_WINDOW_SECONDS,
     max_samples: int = DEFAULT_AUTO_MAX_SAMPLES,
@@ -78,8 +80,23 @@ def detect_rim_box(
     max_windows: int = DEFAULT_AUTO_MAX_WINDOWS,
     logger=None,
 ) -> Optional[BoundingBox]:
-    """Locate the rim automatically by sampling frames and clustering detections."""
+    """Locate the rim automatically by sampling frames and clustering detections.
+
+    Matches VideoAnalysisSDK hoop-first strategy: prefers 4-class ``hoop``
+    detections (converted to iron rim via ``estimate_rim_box``) and falls back
+    to ``rim`` detections when ``hoop`` is absent or using a 3-class model.
+    """
     labels = {label.lower() for label in (target_labels or {"rim", "1", "basket", "class_1"})}
+    hoop_labels = {
+        label.lower()
+        for label in (
+            {"hoop", "3", "class_3"}
+            if hoop_fallback_labels is None
+            else hoop_fallback_labels
+        )
+    }
+    query_labels = labels | hoop_labels
+    hoop_min_confidence = max(min_confidence, 0.25)
     video_path = Path(video_path)
     reader_probe = VideoReader(video_path, start_time=start_time, end_time=end_time)
     duration = reader_probe.meta.duration
@@ -109,18 +126,28 @@ def detect_rim_box(
             samples += 1
             window_samples += 1
             try:
-                detections = inference.detect(frame, label_filter=labels)
+                detections = inference.detect(frame, label_filter=query_labels)
             except Exception:  # noqa: BLE001
                 detections = []
-            candidates = [
+            hoops = [
                 detection
                 for detection in detections
-                if detection.label.lower() in labels
-                and detection.confidence >= min_confidence
+                if detection.label.lower() in hoop_labels
+                and detection.confidence >= hoop_min_confidence
             ]
-            if candidates:
-                best = max(candidates, key=lambda item: item.confidence)
-                boxes.append(best.bbox)
+            if hoops:
+                best_hoop = max(hoops, key=lambda item: item.confidence)
+                boxes.append(estimate_rim_box(best_hoop.bbox))
+            else:
+                candidates = [
+                    detection
+                    for detection in detections
+                    if detection.label.lower() in labels
+                    and detection.confidence >= min_confidence
+                ]
+                if candidates:
+                    best = max(candidates, key=lambda item: item.confidence)
+                    boxes.append(best.bbox)
             if window_samples >= max_samples:
                 break
         detections_count += len(boxes)

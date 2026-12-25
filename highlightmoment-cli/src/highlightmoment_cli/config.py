@@ -50,6 +50,7 @@ class AnalysisConfig:
     event_cooldown: float = 2.5
     target_zone_height: float = 0.06
     target_zone_below_height: float = 0.08
+    camera_mode: str = "fixed"
     sensitivity: str = "highRecall"
     ball_tracker: str = "ocSort"
     periodic_recalibration_interval: Optional[float] = 60.0
@@ -63,6 +64,9 @@ class AnalysisConfig:
     net_motion_confirm_threshold: float = 0.02
     target_labels: set[str] = field(
         default_factory=lambda: {"rim", "1", "basket", "class_1"}
+    )
+    hoop_fallback_labels: set[str] = field(
+        default_factory=lambda: {"hoop", "3", "class_3"}
     )
     object_labels: set[str] = field(
         default_factory=lambda: {"ball", "0", "basketball", "sport ball", "class_0"}

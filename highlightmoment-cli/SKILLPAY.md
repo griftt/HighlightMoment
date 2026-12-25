@@ -30,8 +30,8 @@ dist/highlightmoment-cli-skillpay.zip
 `models-v1` Release 已创建并上传模型资产：
 
 - 地址：<https://github.com/griftt/HighlightMoment/releases/tag/models-v1>
-- 文件：`yolo26s_3cls_mix_20261213.onnx`（38,170,290 字节）
-- sha256：`8f1d2eff9b9dc3c436a9542641045dd483e4f5180c2fd14646e22bc76567ff61`（与 `models/manifest.json` 及 GitHub asset digest 一致）
+- 默认 4 类模型：`yolo26s_4cls_v2_20261222.onnx`（38,162,497 字节，sha256 `fcfc669a97b7f74c6a40e89cccb749e0e9b32afe2d3fdb70bddc7801a230ec34`）
+- 历史 3 类回退模型：`yolo26s_3cls_mix_20261213.onnx`（38,170,290 字节，sha256 `8f1d2eff9b9dc3c436a9542641045dd483e4f5180c2fd14646e22bc76567ff61`）
 
 ## 2. 卖家上架步骤
 

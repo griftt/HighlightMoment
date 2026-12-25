@@ -271,13 +271,19 @@ def analyze_video(
         ),
     )
 
-    label_filter = set(config.target_labels)
+    rim_labels = set(config.target_labels) | set(config.hoop_fallback_labels)
+    dynamic_labels = rim_labels | set(config.object_labels)
+    is_dynamic_camera = config.camera_mode == "dynamic"
+    label_filter = set(rim_labels)
     oriented_aspect = max(0.1, meta.width / max(1, meta.height))
     active_roi: Optional[BoundingBox] = None
     last_roi_logged: Optional[BoundingBox] = None
 
     def refresh_locked_rim_roi() -> None:
         nonlocal active_roi, last_roi_logged
+        if is_dynamic_camera:
+            active_roi = None
+            return
         rim_box = logic.locked_rim_box
         if rim_box is not None and should_apply_locked_rim_roi(
             rim_box, oriented_aspect, config.enable_locked_rim_roi
@@ -297,7 +303,7 @@ def analyze_video(
             active_roi = None
 
     if logic.is_calibrated and logic.locked_rim_box is not None:
-        label_filter = set(config.object_labels)
+        label_filter = set(dynamic_labels) if is_dynamic_camera else set(config.object_labels)
         _log_info(
             logger,
             "using preset locked rim",
@@ -533,7 +539,9 @@ def analyze_video(
             )
             return
         if isinstance(event, CalibratedEvent):
-            label_filter = set(config.object_labels)
+            label_filter = (
+                set(dynamic_labels) if is_dynamic_camera else set(config.object_labels)
+            )
             _log_info(
                 logger,
                 "rim calibrated",
@@ -582,7 +590,8 @@ def analyze_video(
 
             due_for_periodic_check = False
             if (
-                logic.is_calibrated
+                not is_dynamic_camera
+                and logic.is_calibrated
                 and config.periodic_recalibration_interval is not None
                 and config.periodic_recalibration_interval > 0
             ):
@@ -597,7 +606,7 @@ def analyze_video(
 
             frame_label_filter = label_filter
             if due_for_periodic_check:
-                frame_label_filter = config.target_labels | config.object_labels
+                frame_label_filter = set(dynamic_labels)
 
             frame_roi = None if due_for_periodic_check else active_roi
             inference_frame = frame
@@ -777,20 +786,28 @@ def analyze_video(
         "height": meta.height,
         "rotate180": config.rotate180,
     }
+    final_rim_box = logic.locked_rim_box or config.initial_calibrated_box
     rim_box_info = None
-    if config.initial_calibrated_box is not None:
+    if final_rim_box is not None:
         rim_box_info = {
-            "x": config.initial_calibrated_box.x,
-            "y": config.initial_calibrated_box.y,
-            "width": config.initial_calibrated_box.width,
-            "height": config.initial_calibrated_box.height,
+            "x": final_rim_box.x,
+            "y": final_rim_box.y,
+            "width": final_rim_box.width,
+            "height": final_rim_box.height,
         }
+    rim_box_source = (
+        "manual"
+        if config.initial_calibrated_box is not None
+        else ("dynamic" if is_dynamic_camera else ("auto" if final_rim_box is not None else None))
+    )
     config_info = {
+        "cameraMode": config.camera_mode,
         "sensitivity": config.sensitivity,
         "frameSkip": config.frame_skip,
         "startTime": config.start_time,
         "endTime": config.end_time,
         "rimBox": rim_box_info,
+        "rimBoxSource": rim_box_source,
     }
     model_info = {"name": model_name, "sha256": model_sha256}
     summary = {

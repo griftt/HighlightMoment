@@ -377,3 +377,68 @@ def test_cut_review_clips_tags_roi_filename_for_distant_rim(
     )
     assert results[1].decision_path is not None
     assert results[1].decision_path.name.endswith("_review_roi.mp4")
+
+
+def test_cut_review_clip_uses_wide_roi_for_dynamic_camera(
+    tmp_path: Path, monkeypatch
+):
+    captured = {}
+
+    def fake_run(args, **kwargs):
+        captured["args"] = args
+        Path(args[-1]).write_bytes(b"review-wide-roi")
+        return type("Proc", (), {"returncode": 0, "stderr": ""})()
+
+    monkeypatch.setattr(clips.subprocess, "run", fake_run)
+    video = tmp_path / "game.mp4"
+    video.write_bytes(b"x")
+    output = tmp_path / "review_wide_roi.mp4"
+    far_rim = BoundingBox(0.4497, 0.3506, 0.0276, 0.0125)
+
+    clips.cut_review_clip_from_source(
+        video,
+        10.0,
+        output,
+        duration=60.0,
+        rim_box=far_rim,
+        frame_width=1920,
+        frame_height=1080,
+        is_dynamic_camera=True,
+    )
+    vf = captured["args"][captured["args"].index("-vf") + 1]
+    # min_side = round(0.55 * 1080) = 594; desired = round(12.0 * 0.0276 * 1920) = 636
+    assert vf.startswith("crop=636:636:")
+
+
+def test_cut_review_clips_uses_per_candidate_rim_box(tmp_path: Path, monkeypatch):
+    video = tmp_path / "game.mp4"
+    video.write_bytes(b"x")
+    seen = []
+
+    def fake_review(video_arg, timestamp, output, **kwargs):
+        seen.append((timestamp, kwargs.get("rim_box"), kwargs.get("is_dynamic_camera")))
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        Path(output).write_bytes(b"review")
+        return output
+
+    monkeypatch.setattr(clips, "cut_review_clip_from_source", fake_review)
+    far_rim = BoundingBox(0.45, 0.35, 0.028, 0.013)
+    near_rim = BoundingBox(0.40, 0.20, 0.12, 0.05)
+    cands = [
+        Candidate(timestamp=5.0, confidence=0.8, distance=0.1, index=1, rim_box=far_rim),
+        Candidate(timestamp=15.0, confidence=0.8, distance=0.1, index=2, rim_box=near_rim),
+    ]
+    results = clips.cut_review_clips(
+        video,
+        cands,
+        tmp_path / "clips",
+        duration=30.0,
+        rim_box=near_rim,
+        frame_width=1920,
+        frame_height=1080,
+        is_dynamic_camera=True,
+        workers=1,
+    )
+    assert results[1].decision_path.name.endswith("_review_wide_roi.mp4")
+    assert results[2].decision_path.name.endswith("_review.mp4")
+    assert all(item[2] is True for item in seen)
