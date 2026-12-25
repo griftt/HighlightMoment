@@ -1,0 +1,49 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SiteNav from '../components/SiteNav.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import Hero from '../components/Hero.astro';
+import Marquee from '../components/Marquee.astro';
+import Workflow from '../components/sections/Workflow.astro';
+import Cameras from '../components/sections/Cameras.astro';
+import Benchmarks from '../components/sections/Benchmarks.astro';
+import Facts from '../components/sections/Facts.astro';
+import Pricing from '../components/sections/Pricing.astro';
+import Faq from '../components/sections/Faq.astro';
+import EarlyAccess from '../components/sections/EarlyAccess.astro';
+import { DEFAULT_CONTACT_EMAIL, DEFAULT_SITE_URL, LAST_UPDATED } from '../data/content';
+import { buildSiteSchemas } from '../lib/schema';
+
+const siteUrl = Astro.site?.toString().replace(/\/$/, '') || DEFAULT_SITE_URL;
+const contactEmail = import.meta.env.PUBLIC_CONTACT_EMAIL || DEFAULT_CONTACT_EMAIL;
+const schemas = buildSiteSchemas({ siteUrl, contactEmail, lastUpdated: LAST_UPDATED });
+---
+
+<BaseLayout
+  title="HighlightMoment — AI Basketball Video Editor for Mac, Offline"
+  description="Offline basketball highlights app for Mac. Drop in a game: AI finds every make, groups clips by player, and exports 9:16 reels — no cloud, no subscriptions."
+  canonicalPath="/"
+  jsonLd={schemas}
+>
+  <SiteNav />
+
+  <Hero />
+
+  <Marquee />
+
+  <main>
+    <Workflow />
+    <Cameras />
+    <Benchmarks />
+    <Facts />
+    <Pricing />
+    <Faq />
+    <EarlyAccess />
+  </main>
+
+  <SiteFooter />
+
+  <script>
+    import '../scripts/main';
+  </script>
+</BaseLayout>

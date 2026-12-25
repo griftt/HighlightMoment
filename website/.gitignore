@@ -1,0 +1,11 @@
+dist/
+node_modules/
+.astro/
+.taste-skill/
+.vercel/
+.DS_Store
+
+.env
+.env.local
+.vercel
+.env*

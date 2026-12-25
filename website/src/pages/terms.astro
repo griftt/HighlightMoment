@@ -1,0 +1,85 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { DEFAULT_CONTACT_EMAIL, DEFAULT_SITE_URL } from '../data/content';
+import { buildBreadcrumbSchema } from '../lib/schema';
+
+const contactEmail = import.meta.env.PUBLIC_CONTACT_EMAIL || DEFAULT_CONTACT_EMAIL;
+const siteUrl = Astro.site?.toString().replace(/\/$/, '') || DEFAULT_SITE_URL;
+const breadcrumbSchema = buildBreadcrumbSchema(siteUrl, [
+  { name: 'Home', path: '/' },
+  { name: 'Terms of Service & Refund Policy', path: '/terms' },
+]);
+---
+
+<BaseLayout
+  title="Terms of Service & Refund Policy — HighlightMoment"
+  description="License terms, acceptable use, and 14-day refund policy for HighlightMoment on macOS."
+  canonicalPath="/terms"
+  jsonLd={[breadcrumbSchema]}
+>
+  <div class="legal-shell">
+    <header style="background-color: var(--field-4); color: var(--field-4-ink); padding: 22px 0;">
+      <div class="page-wrap top-nav">
+        <a href="/" class="t-small">← Back to home</a>
+        <a href="/" class="wordmark">HighlightMoment</a>
+        <a href="/privacy" class="nav-right">Privacy Policy</a>
+      </div>
+    </header>
+
+    <main class="page-wrap legal-content">
+      <h1 class="t-head" style="margin: 0;">Terms & Refund Policy</h1>
+      <p class="t-small" style="margin-top: 16px;">Last updated: December 24, 2026</p>
+
+      <h2>License</h2>
+      <p>
+        When you purchase a HighlightMoment license (via the Mac App Store or our website), you receive a non-exclusive, non-transferable license to install and use the software in accordance with the plan you purchased (Personal or Team/Coach license).
+      </p>
+
+      <h2>Acceptable Use</h2>
+      <ul>
+        <li>
+          You may use HighlightMoment to edit and export your own personal, team, or client basketball footage.
+        </li>
+        <li>
+          You may not redistribute, resell, rent, or share license keys outside the device count permitted by your license.
+        </li>
+      </ul>
+
+      <h2>Optional AI Services</h2>
+      <p>
+        If you enable optional Bring-Your-Own-Key (BYOK) AI features, you are responsible for complying with the terms of your chosen AI provider and for any API usage fees billed by that provider.
+      </p>
+
+      <h2>Disclaimer & Limitation of Liability</h2>
+      <p>
+        HighlightMoment is provided "as is." Detection accuracy depends on camera angle, lighting, video quality, and court visibility. Please keep backups of your original game recordings. To the maximum extent permitted by law, total liability is limited to the amount you paid for the software.
+      </p>
+
+      <h2>Refund Policy</h2>
+      <p>We want you to be confident HighlightMoment works with your camera setup before you pay.</p>
+      <ul>
+        <li>
+          <strong>Free Trial First:</strong> Try HighlightMoment on your own game footage before purchasing.
+        </li>
+        <li>
+          <strong>Direct Website Purchases:</strong> We offer a 14-day, no-questions-asked refund from the date of purchase. Email{' '}
+          <a href={`mailto:${contactEmail}`} style="text-decoration: underline; font-weight: 500;">
+            {contactEmail}
+          </a>{' '}
+          with your order number or purchase email and we will process a full refund promptly.
+        </li>
+        <li>
+          <strong>Mac App Store Purchases:</strong> Refunds for App Store purchases are handled directly by Apple at{' '}
+          <a
+            href="https://reportaproblem.apple.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            style="text-decoration: underline; font-weight: 500;"
+          >
+            reportaproblem.apple.com
+          </a>.
+        </li>
+      </ul>
+    </main>
+  </div>
+</BaseLayout>

@@ -1,0 +1,26 @@
+---
+import { STEPS } from '../../data/content';
+---
+
+<section id="workflow" aria-labelledby="workflow-title">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <h2 id="workflow-title">
+        <span data-i18n="Four steps.">Four steps.</span> <span class="hl" data-i18n="One pass.">One pass.</span>
+      </h2>
+      <p data-i18n="How to make basketball highlights from raw game film—player-sorted reels, all on your Mac, no upload.">
+        How to make basketball highlights from raw game film—player-sorted reels, all on your Mac, no upload.
+      </p>
+    </div>
+
+    <div class="modules">
+      {STEPS.map((step) => (
+        <article class="tcard rv">
+          <div class="mod-icon c-orange" aria-hidden="true"><span class="mono-num">{step.n}</span></div>
+          <h3 data-i18n={step.title}>{step.title}</h3>
+          <p data-i18n={step.desc}>{step.desc}</p>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>

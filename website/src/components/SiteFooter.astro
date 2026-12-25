@@ -1,0 +1,23 @@
+---
+import { DEFAULT_CONTACT_EMAIL } from '../data/content';
+
+const contactEmail = import.meta.env.PUBLIC_CONTACT_EMAIL || DEFAULT_CONTACT_EMAIL;
+---
+
+<footer>
+  <div class="wrap foot">
+    <a href="#top" class="logo" aria-label="HighlightMoment home">
+      <img src="/images/app-icon.png" alt="" width="28" height="28" />
+      Highlight<b>Moment</b>
+    </a>
+    <nav class="foot-links" aria-label="Footer">
+      <a href="#cameras" data-i18n="Cameras">Cameras</a>
+      <a href="#benchmarks" data-i18n="Benchmarks">Benchmarks</a>
+      <a href="/privacy" data-i18n="Privacy">Privacy</a>
+      <a href="/terms" data-i18n="Terms">Terms</a>
+      <a href={`mailto:${contactEmail}`} data-i18n="Support">Support</a>
+    </nav>
+    <span data-i18n="Last updated: December 25, 2026">Last updated: December 25, 2026</span>
+    <span>© 2026 HighlightMoment</span>
+  </div>
+</footer>
