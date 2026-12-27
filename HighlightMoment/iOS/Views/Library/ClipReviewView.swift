@@ -30,6 +30,7 @@ struct ClipReviewView: View {
 
     @State private var selectedClipId: UUID?
     @State private var hasInitializedSelection: Bool = false
+    @State private var shouldAutoPlayOnNextSelection: Bool = false
     @State private var localDemoStatuses: [UUID: ClipSelectionStatus] = [:]
 
     // Single shared AVPlayer bound ONLY to the active clip for strict memory hygiene
@@ -95,6 +96,10 @@ struct ClipReviewView: View {
 
     private var currentClipStatus: ClipSelectionStatus {
         guard let clip = currentClip else { return .keep }
+        return selectionStatus(for: clip)
+    }
+
+    private func selectionStatus(for clip: IOSClipItem) -> ClipSelectionStatus {
         if clipsOverride != nil, let local = localDemoStatuses[clip.id] {
             return local
         }
@@ -163,10 +168,12 @@ struct ClipReviewView: View {
         }
         .onChange(of: selectedClipId) { oldValue, newValue in
             guard oldValue != newValue else { return }
-            if hasInitializedSelection {
+            let forceAutoPlay = shouldAutoPlayOnNextSelection
+            shouldAutoPlayOnNextSelection = false
+            if hasInitializedSelection && !forceAutoPlay {
                 IOSHaptics.light()
             }
-            loadCurrentClipIntoPlayer(autoPlay: isPlaying)
+            loadCurrentClipIntoPlayer(autoPlay: forceAutoPlay || isPlaying)
         }
     }
 
@@ -570,7 +577,7 @@ struct ClipReviewView: View {
     // MARK: - Actions & AVPlayer
 
     private func toggleKeepDiscard(for clip: IOSClipItem) {
-        let nextStatus: ClipSelectionStatus = (currentClipStatus == .excluded) ? .keep : .excluded
+        let nextStatus: ClipSelectionStatus = (selectionStatus(for: clip) == .excluded) ? .keep : .excluded
         if clipsOverride != nil {
             localDemoStatuses[clip.id] = nextStatus
         } else {
@@ -582,15 +589,43 @@ struct ClipReviewView: View {
         } else {
             IOSHaptics.medium()
             showToast(IOSLocalization.t("ios_review_toast_discarded"), showsUndo: clipsOverride == nil)
+
+            if let nextTargetId = IOSClipReviewNavigationPlanner.nextClipIdAfterDiscard(
+                clips: reviewClips,
+                discardedClipId: clip.id,
+                statusResolver: { selectionStatus(for: $0) }
+            ), nextTargetId != selectedClipId {
+                shouldAutoPlayOnNextSelection = true
+                withAnimation(IOSMotion.adaptive(IOSMotion.fluid, reduceMotion: reduceMotion)) {
+                    selectedClipId = nextTargetId
+                }
+            }
         }
     }
 
     private func performUndo() {
         guard let restoredId = store.undo(inSession: sessionName) else { return }
         IOSHaptics.light()
-        withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
-            selectedClipId = restoredId
-            toastMessage = nil
+        if selectedClipId != restoredId {
+            shouldAutoPlayOnNextSelection = true
+            withAnimation(IOSMotion.adaptive(IOSMotion.fluid, reduceMotion: reduceMotion)) {
+                selectedClipId = restoredId
+                toastMessage = nil
+            }
+        } else {
+            withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
+                toastMessage = nil
+            }
+            if player.currentItem == nil {
+                loadCurrentClipIntoPlayer(autoPlay: true)
+            } else if !isPlaying {
+                if clipDuration > 0 && currentTime >= clipDuration - 0.08 {
+                    player.seek(to: .zero)
+                    currentTime = 0
+                }
+                player.playImmediately(atRate: playbackRate)
+                isPlaying = true
+            }
         }
     }
 
@@ -770,6 +805,43 @@ struct ClipReviewView: View {
         if abs(rate - 1.0) < 0.01 { return "1x" }
         if abs(rate - 2.0) < 0.01 { return "2x" }
         return String(format: "%.1fx", rate)
+    }
+}
+
+// MARK: - Pure Review Navigation Helper (Post-Discard Auto-Advance)
+
+enum IOSClipReviewNavigationPlanner {
+    /// Computes the target clip ID to auto-advance to after discarding `discardedClipId`.
+    /// 1. Prefer the first non-discarded clip after the current index.
+    /// 2. If all following clips are already discarded, fall back to the immediate next index.
+    /// 3. If the discarded clip is the last clip, fall back cleanly to the nearest previous
+    ///    non-discarded clip (or the immediate previous clip if all prior clips are discarded).
+    /// 4. Return `nil` when there is only 1 clip or the ID is not found.
+    static func nextClipIdAfterDiscard(
+        clips: [IOSClipItem],
+        discardedClipId: UUID,
+        statusResolver: (IOSClipItem) -> ClipSelectionStatus = { $0.selectionStatus }
+    ) -> UUID? {
+        guard clips.count > 1,
+              let currentIndex = clips.firstIndex(where: { $0.id == discardedClipId }) else {
+            return nil
+        }
+
+        if currentIndex + 1 < clips.count {
+            if let nextAvailable = clips[(currentIndex + 1)...].first(where: { statusResolver($0) != .excluded }) {
+                return nextAvailable.id
+            }
+            return clips[currentIndex + 1].id
+        }
+
+        if currentIndex > 0 {
+            if let previousAvailable = clips[..<currentIndex].last(where: { statusResolver($0) != .excluded }) {
+                return previousAvailable.id
+            }
+            return clips[currentIndex - 1].id
+        }
+
+        return nil
     }
 }
 

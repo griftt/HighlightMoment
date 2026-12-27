@@ -168,4 +168,85 @@ struct IOSCommercialFlowTests {
         #expect(IOSAnalysisTelemetryFormatter.formatClock(nil) == "--:--")
         #expect(IOSAnalysisTelemetryFormatter.formatClock(-1) == "--:--")
     }
+
+    private func makeClip(number: Int, status: ClipSelectionStatus = .keep) -> IOSClipItem {
+        IOSClipItem(
+            sessionName: "Game_Demo",
+            relativeVideoPath: "Clips/Game_Demo/goal_\(number).mp4",
+            clipNumber: number,
+            duration: 6.0,
+            timestamp: TimeInterval(number * 20),
+            goalTimestamp: TimeInterval(number * 20),
+            leadTime: 4.0,
+            trailTime: 2.0,
+            rotate180: false,
+            selectionStatus: status
+        )
+    }
+
+    @Test("审片剔除后自动切换目标：优先下一非剔除球、跳过已剔除、末球回退前球、单球返回 nil")
+    func clipReviewPostDiscardAutoAdvanceTargets() {
+        // 1. 中间球 -> 自动切至紧邻下一保留球
+        let a1 = makeClip(number: 1, status: .keep)
+        let a2 = makeClip(number: 2, status: .excluded)
+        let a3 = makeClip(number: 3, status: .keep)
+        #expect(
+            IOSClipReviewNavigationPlanner.nextClipIdAfterDiscard(
+                clips: [a1, a2, a3],
+                discardedClipId: a2.id
+            ) == a3.id
+        )
+
+        // 2. 跳过紧邻已剔除球，命中后续首个非剔除球；若后续全已剔除则回退到 index + 1
+        let b1 = makeClip(number: 1, status: .excluded)
+        let b2 = makeClip(number: 2, status: .excluded)
+        let b3 = makeClip(number: 3, status: .excluded)
+        let b4 = makeClip(number: 4, status: .keep)
+        #expect(
+            IOSClipReviewNavigationPlanner.nextClipIdAfterDiscard(
+                clips: [b1, b2, b3, b4],
+                discardedClipId: b1.id
+            ) == b4.id
+        )
+        #expect(
+            IOSClipReviewNavigationPlanner.nextClipIdAfterDiscard(
+                clips: [b1, b2, b3],
+                discardedClipId: b1.id
+            ) == b2.id
+        )
+
+        // 3. 末球回退：优先最近前序非剔除球，全已剔除则回退到 index - 1
+        let c1 = makeClip(number: 1, status: .keep)
+        let c2 = makeClip(number: 2, status: .excluded)
+        let c3 = makeClip(number: 3, status: .excluded)
+        #expect(
+            IOSClipReviewNavigationPlanner.nextClipIdAfterDiscard(
+                clips: [c1, c2, c3],
+                discardedClipId: c3.id
+            ) == c1.id
+        )
+        let d1 = makeClip(number: 1, status: .excluded)
+        let d2 = makeClip(number: 2, status: .excluded)
+        #expect(
+            IOSClipReviewNavigationPlanner.nextClipIdAfterDiscard(
+                clips: [d1, d2],
+                discardedClipId: d2.id
+            ) == d1.id
+        )
+
+        // 4. 单球边界与未知 ID：返回 nil 优雅停留在当前页
+        let solo = makeClip(number: 1, status: .excluded)
+        #expect(
+            IOSClipReviewNavigationPlanner.nextClipIdAfterDiscard(
+                clips: [solo],
+                discardedClipId: solo.id
+            ) == nil
+        )
+        #expect(
+            IOSClipReviewNavigationPlanner.nextClipIdAfterDiscard(
+                clips: [a1, a3],
+                discardedClipId: UUID()
+            ) == nil
+        )
+    }
 }
