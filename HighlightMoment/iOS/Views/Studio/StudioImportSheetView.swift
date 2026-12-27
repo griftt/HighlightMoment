@@ -33,7 +33,6 @@ struct StudioImportSheetView: View {
     @State private var isPresetExpanded = false
 
     @State private var showAddPhotosPicker = false
-    @State private var showAddFileImporter = false
     @State private var extraPhotoItems: [PhotosPickerItem] = []
 
     private var compactPresetSummary: String {
@@ -83,15 +82,6 @@ struct StudioImportSheetView: View {
             matching: .videos,
             preferredItemEncoding: .current
         )
-        .fileImporter(
-            isPresented: $showAddFileImporter,
-            allowedContentTypes: [.movie, .video],
-            allowsMultipleSelection: true
-        ) { result in
-            if case .success(let urls) = result, !urls.isEmpty {
-                appendFromFiles(urls)
-            }
-        }
         .onChange(of: extraPhotoItems) { _, newItems in
             guard !newItems.isEmpty else { return }
             let captured = newItems
@@ -154,13 +144,9 @@ struct StudioImportSheetView: View {
 
                     Spacer()
 
-                    Menu {
-                        Button { showAddPhotosPicker = true } label: {
-                            Label(IOSLocalization.t("ios_studio_import_photos"), systemImage: "photo.on.rectangle")
-                        }
-                        Button { showAddFileImporter = true } label: {
-                            Label(IOSLocalization.t("ios_studio_import_files"), systemImage: "folder")
-                        }
+                    Button {
+                        IOSHaptics.light()
+                        showAddPhotosPicker = true
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "plus")
@@ -179,6 +165,7 @@ struct StudioImportSheetView: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .disabled(importService.isImporting)
                 }
                 .padding(.horizontal, 14)
@@ -642,16 +629,6 @@ struct StudioImportSheetView: View {
     private func appendFromPhotos(_ items: [PhotosPickerItem]) {
         Task {
             if let added = try? await importService.importPhotosPickerItems(items), !added.isEmpty {
-                withAnimation(IOSMotion.adaptive(IOSMotion.fluid, reduceMotion: reduceMotion)) {
-                    draft.segments.append(contentsOf: added)
-                }
-            }
-        }
-    }
-
-    private func appendFromFiles(_ urls: [URL]) {
-        Task {
-            if let added = try? await importService.importFileURLs(urls), !added.isEmpty {
                 withAnimation(IOSMotion.adaptive(IOSMotion.fluid, reduceMotion: reduceMotion)) {
                     draft.segments.append(contentsOf: added)
                 }

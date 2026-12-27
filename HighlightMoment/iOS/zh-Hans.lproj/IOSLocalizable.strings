@@ -267,6 +267,11 @@
 "ios_review_quick_share" = "极速转发";
 "ios_review_save_photos" = "存相册";
 "ios_review_saved_badge" = "已存相册";
+"ios_review_rail_discard" = "剔除";
+"ios_review_rail_restore" = "恢复";
+"ios_review_rail_share" = "转发";
+"ios_review_rail_save" = "保存";
+"ios_review_rail_saved" = "已存";
 "ios_review_toast_discarded" = "已剔除该进球";
 "ios_review_toast_kept" = "已恢复保留";
 
@@ -291,6 +296,8 @@
 "ios_v3_home_resume_section" = "继续识别";
 "ios_v3_home_resume_meta" = "第 %d 段 · 共 %d 段 · 已抓 %d 球";
 "ios_v3_home_shortcut_games" = "全部场次";
+"ios_v3_home_shortcut_guide" = "拍摄指南";
+"ios_v3_home_shortcut_guide_sub" = "机位与 1080p/4K";
 "ios_v3_home_shortcut_files" = "文件导入";
 "ios_v3_home_shortcut_files_sub" = "多段合并";
 

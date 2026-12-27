@@ -5,12 +5,11 @@
 //
 //  一级页 Tab 1 · 首页（全 App 唯一导入入口）：
 //  HIGHLIGHT 品牌字标 + 右上拍摄指南、时段问候、最近一场电影感主卡、
-//  条件断点续跑烟熏玻璃卡、双列快捷磁贴（全部场次 / 文件导入）与全宽纯白胶囊「导入新比赛」主 CTA
+//  条件断点续跑烟熏玻璃卡、双列快捷磁贴（全部场次 / 拍摄指南）与全宽纯白胶囊「导入新比赛」主 CTA
 //
 
 import SwiftUI
 import PhotosUI
-import UniformTypeIdentifiers
 import AVFoundation
 import UIKit
 
@@ -27,7 +26,6 @@ struct HomeTabView: View {
     @ObservedObject private var localization = LocalizationManager.shared
 
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
-    @State private var showFileImporter = false
     @State private var dismissedErrorBanner = false
     @State private var showDiscardCheckpointConfirm = false
 
@@ -125,20 +123,6 @@ struct HomeTabView: View {
         }
         .onChange(of: importService.errorMessage) { _, _ in dismissedErrorBanner = false }
         .onChange(of: engine.errorMessage) { _, _ in dismissedErrorBanner = false }
-        .fileImporter(
-            isPresented: $showFileImporter,
-            allowedContentTypes: [.movie, .video],
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls):
-                guard !urls.isEmpty else { return }
-                startFilesImport(urls)
-            case .failure(let error):
-                dismissedErrorBanner = false
-                importService.errorMessage = error.localizedDescription
-            }
-        }
         .alert(
             IOSLocalization.t("ios_checkpoint_discard_confirm_title"),
             isPresented: $showDiscardCheckpointConfirm
@@ -385,71 +369,88 @@ struct HomeTabView: View {
         }
     }
 
-    // MARK: - 2-Column Smoked-Glass Shortcut Tiles
+    // MARK: - Smoked-Glass Shortcut Tiles (All Games + Shooting Guide)
 
     private var shortcutTilesGrid: some View {
-        HStack(spacing: 10) {
-            Button {
-                IOSHaptics.light()
-                onSwitchToGames()
-            } label: {
-                IOSSmokedGlassCard(cornerRadius: 16, padding: 13) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "square.stack.3d.up")
-                            .font(.system(size: 17, weight: .regular))
-                            .foregroundStyle(Color.white.opacity(0.86))
-                            .frame(width: 24)
-                            .accessibilityHidden(true)
+        Group {
+            if !displayedSessions.isEmpty {
+                HStack(spacing: 10) {
+                    Button {
+                        IOSHaptics.light()
+                        onSwitchToGames()
+                    } label: {
+                        IOSSmokedGlassCard(cornerRadius: 16, padding: 13) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "square.stack.3d.up")
+                                    .font(.system(size: 17, weight: .regular))
+                                    .foregroundStyle(Color.white.opacity(0.86))
+                                    .frame(width: 24)
+                                    .accessibilityHidden(true)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(IOSLocalization.t("ios_v3_home_shortcut_games"))
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(IOSDesign.textPrimary)
-                                .lineLimit(1)
-                            Text(IOSLocalization.t("ios_home_games_count", displayedSessions.count))
-                                .font(.system(size: 11.5))
-                                .monospacedDigit()
-                                .foregroundStyle(IOSDesign.textSecondary)
-                                .lineLimit(1)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(IOSLocalization.t("ios_v3_home_shortcut_games"))
+                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .foregroundStyle(IOSDesign.textPrimary)
+                                        .lineLimit(1)
+                                    Text(IOSLocalization.t("ios_home_games_count", displayedSessions.count))
+                                        .font(.system(size: 11.5))
+                                        .monospacedDigit()
+                                        .foregroundStyle(IOSDesign.textSecondary)
+                                        .lineLimit(1)
+                                }
+
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 34)
                         }
-
-                        Spacer(minLength: 0)
                     }
-                    .frame(minHeight: 34)
+                    .buttonStyle(.plain)
+
+                    shootingGuideShortcutTile(showsChevron: false)
                 }
+            } else {
+                shootingGuideShortcutTile(showsChevron: true)
             }
-            .buttonStyle(.plain)
-
-            Button {
-                IOSHaptics.light()
-                showFileImporter = true
-            } label: {
-                IOSSmokedGlassCard(cornerRadius: 16, padding: 13) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "folder")
-                            .font(.system(size: 17, weight: .regular))
-                            .foregroundStyle(Color.white.opacity(0.86))
-                            .frame(width: 24)
-                            .accessibilityHidden(true)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(IOSLocalization.t("ios_v3_home_shortcut_files"))
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundStyle(IOSDesign.textPrimary)
-                                .lineLimit(1)
-                            Text(IOSLocalization.t("ios_v3_home_shortcut_files_sub"))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(IOSDesign.textSecondary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: 34)
-                }
-            }
-            .buttonStyle(.plain)
         }
+    }
+
+    private func shootingGuideShortcutTile(showsChevron: Bool) -> some View {
+        Button {
+            IOSHaptics.light()
+            onOpenCameraGuide()
+        } label: {
+            IOSSmokedGlassCard(cornerRadius: 16, padding: 13) {
+                HStack(spacing: 10) {
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: 17, weight: .regular))
+                        .foregroundStyle(IOSDesign.themeOrangeWarm)
+                        .frame(width: 24)
+                        .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(IOSLocalization.t("ios_v3_home_shortcut_guide"))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(IOSDesign.textPrimary)
+                            .lineLimit(1)
+                        Text(IOSLocalization.t("ios_v3_home_shortcut_guide_sub"))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(IOSDesign.textSecondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    if showsChevron {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(IOSDesign.textTertiary)
+                    }
+                }
+                .frame(minHeight: 34)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Import Progress & Error Banner
@@ -532,17 +533,6 @@ struct HomeTabView: View {
         Task {
             do {
                 let segments = try await importService.importPhotosPickerItems(items)
-                presentImport(segments: segments)
-            } catch {}
-        }
-    }
-
-    private func startFilesImport(_ urls: [URL]) {
-        dismissedErrorBanner = false
-        engine.errorMessage = nil
-        Task {
-            do {
-                let segments = try await importService.importFileURLs(urls)
                 presentImport(segments: segments)
             } catch {}
         }

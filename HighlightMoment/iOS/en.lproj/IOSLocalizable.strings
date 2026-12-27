@@ -267,6 +267,11 @@
 "ios_review_quick_share" = "Share";
 "ios_review_save_photos" = "Save";
 "ios_review_saved_badge" = "Saved";
+"ios_review_rail_discard" = "Discard";
+"ios_review_rail_restore" = "Keep";
+"ios_review_rail_share" = "Share";
+"ios_review_rail_save" = "Save";
+"ios_review_rail_saved" = "Saved";
 "ios_review_toast_discarded" = "Clip discarded";
 "ios_review_toast_kept" = "Clip restored";
 
@@ -291,6 +296,8 @@
 "ios_v3_home_resume_section" = "Resume Analysis";
 "ios_v3_home_resume_meta" = "Segment %d of %d · %d goals caught";
 "ios_v3_home_shortcut_games" = "All Games";
+"ios_v3_home_shortcut_guide" = "Shooting Guide";
+"ios_v3_home_shortcut_guide_sub" = "1080p/4K & Angles";
 "ios_v3_home_shortcut_files" = "Import Files";
 "ios_v3_home_shortcut_files_sub" = "Multi-clip merge";
 

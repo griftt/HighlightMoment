@@ -3,9 +3,11 @@
 //  ClipReviewView.swift
 //  HighlightMoment
 //
-//  非一级页 · Step 4 全屏沉浸审片播放器（主题橙烟熏玻璃影院 HUD）：
+//  非一级页 · Step 4 抖音式全屏沉浸审片播放器（主题橙烟熏玻璃影院 HUD）：
+//  竖向分页滑动切换上下球（单 AVPlayer 仅绑定当前激活片段，邻页仅渲染轻量缩略图）、
 //  左上圆形玻璃返回键 `<` + 居中烟熏玻璃序号/时间/球员胶囊 + 右上倍速胶囊、
-//  顶部烟熏玻璃撤销 Toast、底部发光主题橙进度条 + 3 键浮层（剔除/恢复 · 纯白胶囊「极速转发」 · 存相册）
+//  顶部烟熏玻璃撤销 Toast、右下拇指区半透明磨砂竖排 2 字动作条（剔除/恢复 · 转发 · 保存）、
+//  底部极简透明细进度条。
 //
 
 import SwiftUI
@@ -27,9 +29,10 @@ struct ClipReviewView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var selectedClipId: UUID?
+    @State private var hasInitializedSelection: Bool = false
     @State private var localDemoStatuses: [UUID: ClipSelectionStatus] = [:]
 
-    // Playback state
+    // Single shared AVPlayer bound ONLY to the active clip for strict memory hygiene
     @State private var player: AVPlayer = AVPlayer()
     @State private var isPlaying: Bool = false
     @State private var playbackRate: Float = 1.0
@@ -39,7 +42,6 @@ struct ClipReviewView: View {
     @State private var videoAspectRatio: CGFloat = 16.0 / 9.0
     @State private var timeObserverToken: Any?
     @State private var endObserver: NSObjectProtocol?
-    @State private var fallbackPosterImage: UIImage?
 
     // Instant share & save state
     @State private var isPreparingShare: Bool = false
@@ -64,6 +66,7 @@ struct ClipReviewView: View {
         self.initialClipId = initialClipId
         self.playersOverride = playersOverride
         self.filteredClipIds = filteredClipIds
+        _selectedClipId = State(initialValue: initialClipId ?? clipsOverride?.first?.id)
     }
 
     private var reviewClips: [IOSClipItem] {
@@ -103,21 +106,15 @@ struct ClipReviewView: View {
 
         ZStack {
             // 纯黑影院舞台 + 极克制右上主题橙微光
-            IOSObsidianAmbientCanvas(glowIntensity: 0.36)
+            IOSObsidianAmbientCanvas(glowIntensity: 0.30)
 
-            videoStage
-                .gesture(
-                    DragGesture(minimumDistance: 36, coordinateSpace: .local)
-                        .onEnded { value in
-                            guard abs(value.translation.width) > abs(value.translation.height) * 1.2 else { return }
-                            if value.translation.width < -48 {
-                                stepClip(delta: 1)
-                            } else if value.translation.width > 48 {
-                                stepClip(delta: -1)
-                            }
-                        }
-                )
+            // 抖音式竖滑全屏分页舞台
+            verticalPagedVideoStage
 
+            // 顶部 & 底部极轻渐变护底，保证亮场地视频上的文字/图标清晰可读（无厚重卡片）
+            edgeLegibilityScrims
+
+            // 悬浮 HUD 层：顶部返回/信息/倍速 + 右下竖排半透明 2 字动作条 + 底部极简细进度条
             VStack(spacing: 0) {
                 topHUDBar
 
@@ -125,12 +122,23 @@ struct ClipReviewView: View {
                     undoToastView(message: toastMessage)
                         .padding(.top, 10)
                         .transition(.move(edge: .top).combined(with: .opacity))
+                } else if currentClipStatus == .excluded {
+                    discardedStatusBadge
+                        .padding(.top, 10)
+                        .transition(.opacity)
                 }
 
                 Spacer(minLength: 0)
 
                 if let clip = currentClip {
-                    bottomHUDBar(for: clip)
+                    HStack(alignment: .bottom, spacing: 0) {
+                        Spacer(minLength: 0)
+                        rightActionRail(for: clip)
+                    }
+                    .padding(.trailing, 14)
+                    .padding(.bottom, 18)
+
+                    minimalBottomScrubber(for: clip)
                 }
             }
         }
@@ -145,57 +153,107 @@ struct ClipReviewView: View {
             }
             installPlayerObservers()
             loadCurrentClipIntoPlayer(autoPlay: false)
+            hasInitializedSelection = true
         }
         .onDisappear {
             toastDismissTask?.cancel()
             teardownPlayerObservers()
             player.pause()
+            player.replaceCurrentItem(with: nil)
         }
-        .onChange(of: currentClip?.id) { _, _ in
+        .onChange(of: selectedClipId) { oldValue, newValue in
+            guard oldValue != newValue else { return }
+            if hasInitializedSelection {
+                IOSHaptics.light()
+            }
             loadCurrentClipIntoPlayer(autoPlay: isPlaying)
         }
     }
 
-    // MARK: - Full-Bleed Cinema Video Stage
+    // MARK: - Douyin-Style Vertical Paged Video Stage (Single Shared AVPlayer)
 
-    private var videoStage: some View {
-        ZStack {
-            if let fallbackPosterImage, !isPlaying {
-                Image(uiImage: fallbackPosterImage)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-
-            IOSAspectVideoPlayerLayerView(player: player)
-                .aspectRatio(videoAspectRatio, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            Button {
-                togglePlayPause()
-            } label: {
-                ZStack {
-                    Color.clear
-                    if !isPlaying {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 24, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 64, height: 64)
-                            .background {
-                                Circle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
-                                Circle().fill(Color.white.opacity(0.10))
-                            }
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
-                    }
+    private var verticalPagedVideoStage: some View {
+        ScrollView(.vertical) {
+            LazyVStack(spacing: 0) {
+                ForEach(reviewClips) { clip in
+                    clipPageView(for: clip)
+                        .containerRelativeFrame([.horizontal, .vertical])
+                        .id(clip.id)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(
-                Text(isPlaying ? IOSLocalization.t("ios_analysis_pause") : IOSLocalization.t("ios_analysis_resume"))
+            .scrollTargetLayout()
+        }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $selectedClipId)
+        .ignoresSafeArea()
+    }
+
+    private func clipPageView(for clip: IOSClipItem) -> some View {
+        let isActive = clip.id == currentClip?.id
+
+        return ZStack {
+            // 始终以轻量海报图兜底；非当前页不创建任何 AVPlayer，控制端侧内存峰值
+            IOSClipStagePosterView(clip: clip)
+                .opacity((isActive && isPlaying && player.currentItem != nil) ? 0 : 1)
+
+            if isActive {
+                IOSAspectVideoPlayerLayerView(player: player)
+                    .aspectRatio(videoAspectRatio, contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .opacity(player.currentItem == nil ? 0 : 1)
+            }
+
+            if isActive && !isPlaying {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(.white)
+                    .offset(x: 1.5)
+                    .frame(width: 62, height: 62)
+                    .background {
+                        Circle().fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+                        Circle().fill(Color.white.opacity(0.11))
+                    }
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.24), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.38), radius: 14, x: 0, y: 6)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard isActive else { return }
+            togglePlayPause()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(
+            Text(isPlaying ? IOSLocalization.t("ios_analysis_pause") : IOSLocalization.t("ios_analysis_resume"))
+        )
+    }
+
+    // MARK: - Subtle Edge Scrims (Legibility Without Boxed HUD)
+
+    private var edgeLegibilityScrims: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                colors: [Color.black.opacity(0.50), Color.clear],
+                startPoint: .top,
+                endPoint: .bottom
             )
+            .frame(height: 112)
+
+            Spacer(minLength: 0)
+
+            LinearGradient(
+                colors: [Color.clear, Color.black.opacity(0.56)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 132)
         }
         .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
     // MARK: - Floating Top HUD (Left Circular Back < + Center Info Pill + Speed Pill)
@@ -284,136 +342,206 @@ struct ClipReviewView: View {
         .accessibilityLabel(Text(IOSLocalization.t("ios_review_speed_label")))
     }
 
-    // MARK: - Bottom Smoked-Glass HUD (Scrubber + 3 Actions with Pure White Pill Share)
-
-    private func bottomHUDBar(for clip: IOSClipItem) -> some View {
-        let total = max(0.1, clipDuration > 0 ? clipDuration : clip.duration)
-        let sliderBinding = Binding<TimeInterval>(
-            get: { min(currentTime, total) },
-            set: { newValue in
-                currentTime = newValue
-                let target = CMTime(seconds: newValue, preferredTimescale: 600)
-                player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
-            }
+    private var discardedStatusBadge: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "trash.slash.fill")
+                .font(.system(size: 10.5, weight: .semibold))
+            Text(IOSLocalization.t("ios_workspace_clip_excluded"))
+                .font(.system(size: 11.5, weight: .semibold))
+        }
+        .foregroundStyle(Color(red: 1.0, green: 0.56, blue: 0.52))
+        .padding(.horizontal, 11)
+        .padding(.vertical, 5)
+        .background {
+            Capsule(style: .continuous).fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
+            Capsule(style: .continuous).fill(Color(red: 1.0, green: 0.27, blue: 0.23).opacity(0.18))
+        }
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(Color(red: 1.0, green: 0.42, blue: 0.38).opacity(0.45), lineWidth: 1)
         )
+    }
+
+    // MARK: - Right-Side Vertical Translucent 2-Char Action Rail
+
+    private func rightActionRail(for clip: IOSClipItem) -> some View {
         let isExcluded = currentClipStatus == .excluded
         let isSaved = savedClipIDs.contains(clip.id)
 
-        return IOSSmokedGlassCard(cornerRadius: 24, padding: 14) {
-            VStack(spacing: 12) {
-                HStack(spacing: 8) {
-                    Button { stepClip(delta: -1) } label: {
-                        Image(systemName: "backward.end.fill")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
+        return VStack(spacing: 16) {
+            // 1. 剔除 / 恢复
+            railActionButton(
+                systemImage: isExcluded ? "arrow.uturn.backward" : "trash",
+                label: IOSLocalization.t(isExcluded ? "ios_review_rail_restore" : "ios_review_rail_discard"),
+                iconColor: isExcluded ? Color(red: 1.0, green: 0.62, blue: 0.58) : .white,
+                tintFill: isExcluded ? Color(red: 1.0, green: 0.27, blue: 0.23).opacity(0.24) : .clear,
+                borderColor: isExcluded
+                    ? Color(red: 1.0, green: 0.44, blue: 0.40).opacity(0.54)
+                    : Color.white.opacity(0.22),
+                isBusy: false
+            ) {
+                toggleKeepDiscard(for: clip)
+            }
+
+            // 2. 转发 (1-tap instant native Share Sheet, warm orange glass tint/border)
+            railActionButton(
+                systemImage: "square.and.arrow.up",
+                label: IOSLocalization.t("ios_review_rail_share"),
+                iconColor: IOSDesign.themeOrangeSoftText,
+                tintFill: IOSDesign.themeOrange.opacity(0.22),
+                borderColor: IOSDesign.themeOrangeWarm.opacity(0.56),
+                isBusy: isPreparingShare
+            ) {
+                triggerInstantShare(for: clip)
+            }
+            .disabled(isPreparingShare)
+
+            // 3. 保存 (1-tap Save to Photo Library)
+            railActionButton(
+                systemImage: isSaved ? "checkmark" : "arrow.down.to.line",
+                label: IOSLocalization.t(isSaved ? "ios_review_rail_saved" : "ios_review_rail_save"),
+                iconColor: isSaved ? Color(red: 0.54, green: 0.94, blue: 0.66) : .white,
+                tintFill: isSaved ? Color(uiColor: .systemGreen).opacity(0.22) : .clear,
+                borderColor: isSaved
+                    ? Color(uiColor: .systemGreen).opacity(0.50)
+                    : Color.white.opacity(0.22),
+                isBusy: isSavingToPhotos
+            ) {
+                saveClipToPhotos(clip)
+            }
+            .disabled(isSavingToPhotos)
+        }
+    }
+
+    private func railActionButton(
+        systemImage: String,
+        label: String,
+        iconColor: Color,
+        tintFill: Color,
+        borderColor: Color,
+        isBusy: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                ZStack {
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .environment(\.colorScheme, .dark)
+                    Circle()
+                        .fill(Color.white.opacity(0.12))
+                    if tintFill != .clear {
+                        Circle()
+                            .fill(tintFill)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(currentIndex <= 0)
-                    .opacity(currentIndex <= 0 ? 0.35 : 1)
 
-                    Text(formatTimestamp(currentTime))
-                        .font(.system(size: 11, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(IOSDesign.textSecondary)
+                    if isBusy {
+                        ProgressView()
+                            .tint(.white)
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: systemImage)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(iconColor)
+                            .shadow(color: Color.black.opacity(0.35), radius: 2, x: 0, y: 1)
+                    }
+                }
+                .frame(width: 46, height: 46)
+                .overlay(Circle().strokeBorder(borderColor, lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.32), radius: 8, x: 0, y: 4)
 
-                    Slider(
-                        value: sliderBinding,
-                        in: 0...total,
-                        onEditingChanged: { editing in
-                            isScrubbing = editing
-                            if !editing && isPlaying {
+                Text(label)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.95))
+                    .lineLimit(1)
+                    .shadow(color: Color.black.opacity(0.80), radius: 3, x: 0, y: 1)
+            }
+            .frame(minWidth: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(IOSRailPressButtonStyle())
+        .accessibilityLabel(Text(label))
+    }
+
+    // MARK: - Ultra-Slim Minimal Bottom Video Scrubber
+
+    private func minimalBottomScrubber(for clip: IOSClipItem) -> some View {
+        let total = max(0.1, clipDuration > 0 ? clipDuration : clip.duration)
+        let clampedCurrent = min(max(0, currentTime), total)
+        let progress = CGFloat(clampedCurrent / total)
+
+        return HStack(spacing: 10) {
+            Text(formatTimestamp(clampedCurrent))
+                .font(.system(size: 11, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.88))
+                .shadow(color: Color.black.opacity(0.75), radius: 2, x: 0, y: 1)
+
+            GeometryReader { geo in
+                let width = max(1, geo.size.width)
+                let fillWidth = max(0, min(width, width * progress))
+                let trackHeight: CGFloat = isScrubbing ? 5 : 3
+                let thumbSize: CGFloat = isScrubbing ? 13 : 8
+
+                ZStack(alignment: .leading) {
+                    Capsule(style: .continuous)
+                        .fill(Color.white.opacity(0.24))
+                        .frame(height: trackHeight)
+
+                    Capsule(style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [IOSDesign.themeOrange, IOSDesign.themeOrangeWarm],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: fillWidth, height: trackHeight)
+
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: thumbSize, height: thumbSize)
+                        .shadow(color: IOSDesign.themeOrange.opacity(0.55), radius: isScrubbing ? 6 : 3, x: 0, y: 0)
+                        .offset(x: max(0, min(width - thumbSize, fillWidth - thumbSize / 2)))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            if !isScrubbing {
+                                isScrubbing = true
+                            }
+                            let ratio = min(max(0, value.location.x / width), 1)
+                            let targetSeconds = Double(ratio) * total
+                            currentTime = targetSeconds
+                            let target = CMTime(seconds: targetSeconds, preferredTimescale: 600)
+                            player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+                        }
+                        .onEnded { value in
+                            let ratio = min(max(0, value.location.x / width), 1)
+                            let targetSeconds = Double(ratio) * total
+                            currentTime = targetSeconds
+                            let target = CMTime(seconds: targetSeconds, preferredTimescale: 600)
+                            player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
+                            isScrubbing = false
+                            if isPlaying {
                                 player.playImmediately(atRate: playbackRate)
                             }
                         }
-                    )
-                    .tint(IOSDesign.themeOrange)
-
-                    Text(formatTimestamp(total))
-                        .font(.system(size: 11, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(IOSDesign.textTertiary)
-
-                    Button { stepClip(delta: 1) } label: {
-                        Image(systemName: "forward.end.fill")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(currentIndex >= reviewClips.count - 1)
-                    .opacity(currentIndex >= reviewClips.count - 1 ? 0.35 : 1)
-                }
-
-                // 3 键底部操作栏：剔除/恢复 · 纯白胶囊「极速转发」 · 存相册
-                HStack(spacing: 9) {
-                    Button {
-                        toggleKeepDiscard(for: clip)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: isExcluded ? "arrow.uturn.backward" : "trash")
-                                .font(.system(size: 13.5, weight: .semibold))
-                            Text(IOSLocalization.t(isExcluded ? "ios_review_toggle_keep" : "ios_review_toggle_discard"))
-                                .font(.system(size: 13, weight: .semibold))
-                                .lineLimit(1)
-                        }
-                    }
-                    .buttonStyle(
-                        .iosAction(
-                            isExcluded ? .tinted(Color(uiColor: .systemGreen)) : .destructive,
-                            compact: true,
-                            expandsHorizontally: true
-                        )
-                    )
-
-                    Button {
-                        triggerInstantShare(for: clip)
-                    } label: {
-                        HStack(spacing: 5) {
-                            if isPreparingShare {
-                                ProgressView()
-                                    .tint(Color(red: 11 / 255, green: 10 / 255, blue: 10 / 255))
-                                    .controlSize(.small)
-                            } else {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 13.5, weight: .bold))
-                            }
-                            Text(IOSLocalization.t("ios_review_quick_share"))
-                                .font(.system(size: 13.5, weight: .bold))
-                                .lineLimit(1)
-                        }
-                    }
-                    .buttonStyle(.iosAction(.primary, compact: true, expandsHorizontally: true))
-                    .disabled(isPreparingShare)
-
-                    Button {
-                        saveClipToPhotos(clip)
-                    } label: {
-                        HStack(spacing: 5) {
-                            if isSavingToPhotos {
-                                ProgressView().tint(.white).controlSize(.small)
-                            } else {
-                                Image(systemName: isSaved ? "checkmark.circle.fill" : "arrow.down.to.line")
-                                    .font(.system(size: 13.5, weight: .semibold))
-                            }
-                            Text(IOSLocalization.t(isSaved ? "ios_review_saved_badge" : "ios_review_save_photos"))
-                                .font(.system(size: 13, weight: .semibold))
-                                .lineLimit(1)
-                        }
-                    }
-                    .buttonStyle(
-                        .iosAction(
-                            isSaved ? .tinted(Color(uiColor: .systemGreen)) : .secondary,
-                            compact: true,
-                            expandsHorizontally: true
-                        )
-                    )
-                    .disabled(isSavingToPhotos)
-                }
+                )
             }
+            .frame(height: 32)
+            .animation(IOSMotion.adaptive(IOSMotion.microPress, reduceMotion: reduceMotion), value: isScrubbing)
+
+            Text(formatTimestamp(total))
+                .font(.system(size: 11, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.62))
+                .shadow(color: Color.black.opacity(0.75), radius: 2, x: 0, y: 1)
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
     }
 
     private func undoToastView(message: String) -> some View {
@@ -441,15 +569,6 @@ struct ClipReviewView: View {
 
     // MARK: - Actions & AVPlayer
 
-    private func stepClip(delta: Int) {
-        let targetIndex = currentIndex + delta
-        guard reviewClips.indices.contains(targetIndex) else { return }
-        IOSHaptics.light()
-        withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
-            selectedClipId = reviewClips[targetIndex].id
-        }
-    }
-
     private func toggleKeepDiscard(for clip: IOSClipItem) {
         let nextStatus: ClipSelectionStatus = (currentClipStatus == .excluded) ? .keep : .excluded
         if clipsOverride != nil {
@@ -469,8 +588,8 @@ struct ClipReviewView: View {
     private func performUndo() {
         guard let restoredId = store.undo(inSession: sessionName) else { return }
         IOSHaptics.light()
-        selectedClipId = restoredId
         withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
+            selectedClipId = restoredId
             toastMessage = nil
         }
     }
@@ -577,11 +696,9 @@ struct ClipReviewView: View {
             isPlaying = false
             currentTime = 0
             clipDuration = 0
-            fallbackPosterImage = nil
             return
         }
 
-        fallbackPosterImage = IOSThumbnailCache.image(forRelativePath: clip.relativeVideoPath)
         currentTime = 0
         clipDuration = clip.duration
 
@@ -653,6 +770,58 @@ struct ClipReviewView: View {
         if abs(rate - 1.0) < 0.01 { return "1x" }
         if abs(rate - 2.0) < 0.01 { return "2x" }
         return String(format: "%.1fx", rate)
+    }
+}
+
+// MARK: - Lightweight Per-Page Poster View (Zero AVPlayer Overhead for Adjacent Clips)
+
+private struct IOSClipStagePosterView: View {
+    let clip: IOSClipItem
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image = image ?? IOSThumbnailCache.image(forRelativePath: clip.relativeVideoPath) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Color.clear
+            }
+        }
+        .task(id: clip.relativeVideoPath) {
+            if let cached = IOSThumbnailCache.image(forRelativePath: clip.relativeVideoPath) {
+                image = cached
+                return
+            }
+            let url = clip.videoURL
+            guard FileManager.default.fileExists(atPath: url.path) else { return }
+            let loaded: UIImage? = await Task.detached(priority: .utility) {
+                let asset = AVURLAsset(url: url)
+                let generator = AVAssetImageGenerator(asset: asset)
+                generator.appliesPreferredTrackTransform = true
+                generator.maximumSize = CGSize(width: 960, height: 960)
+                let time = CMTime(seconds: 0.35, preferredTimescale: 600)
+                guard let cgImage = try? generator.copyCGImage(at: time, actualTime: nil) else {
+                    return nil
+                }
+                return UIImage(cgImage: cgImage)
+            }.value
+            if let loaded {
+                IOSThumbnailCache.setImage(loaded, forRelativePath: clip.relativeVideoPath)
+                image = loaded
+            }
+        }
+    }
+}
+
+private struct IOSRailPressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
+            .opacity(configuration.isPressed ? 0.84 : 1.0)
+            .animation(.snappy(duration: 0.16, extraBounce: 0.0), value: configuration.isPressed)
     }
 }
 
