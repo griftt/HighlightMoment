@@ -469,6 +469,67 @@ final class SerialGroupingParityTests: XCTestCase {
         }
     }
 
+    func testMultiInstanceMaskEvidenceMarksReviewInBothModesWithoutChangingGroups() async throws {
+        let (inputs, baseDrafts) = buildParityDrafts(for: .maskDebackground)
+        var flaggedDrafts = baseDrafts
+        flaggedDrafts["clip_p1_1"]!.primaryMaskInstanceCount = 2
+        flaggedDrafts["clip_p1_1"]!.multiInstanceMaskFrameCount = 1
+        flaggedDrafts["clip_p1_1"]!.keptMaskFrameCount = 1
+        flaggedDrafts["clip_p1_1"]!.maskRetryUsed = true
+        flaggedDrafts["clip_p1_2"]!.primaryMaskInstanceCount = 1
+        flaggedDrafts["clip_p1_2"]!.multiInstanceMaskFrameCount = 1
+        flaggedDrafts["clip_p1_2"]!.keptMaskFrameCount = 5
+        flaggedDrafts["clip_p1_2"]!.maskRetryUsed = true
+
+        func makeDependencies(
+            drafts: [String: ShooterGroupingService.Stage1ClipDraft]
+        ) -> ShooterGroupingService.Dependencies {
+            ShooterGroupingService.Dependencies(
+                loadModel: { _, _ in MLModel() },
+                stage1ExtractorOverride: { input, _ in drafts[input.clipId]! },
+                osnetExtractorOverride: { image, _ in self.mockOSNetVector(for: image) },
+                dinoExtractorOverride: { image, _ in self.mockDINOv2Vector(for: image) },
+                visionFPExtractorOverride: { self.mockVisionFPVector(for: $0) }
+            )
+        }
+
+        func makeService(
+            drafts: [String: ShooterGroupingService.Stage1ClipDraft],
+            serial: Bool
+        ) throws -> ShooterGroupingService {
+            try ShooterGroupingService(
+                detectorModelURL: detectorURL,
+                poseModelURL: poseURL,
+                reidModelURL: reidURL,
+                dinoModelURL: nil,
+                config: ShooterGroupingConfig(localStrategy: .maskDebackground, lowMemorySerialLoading: serial),
+                dependencies: makeDependencies(drafts: drafts)
+            )
+        }
+
+        let baseEager = await try makeService(drafts: baseDrafts, serial: false).groupClips(inputs)
+        let flaggedEager = await try makeService(drafts: flaggedDrafts, serial: false).groupClips(inputs)
+        let flaggedSerial = await try makeService(drafts: flaggedDrafts, serial: true).groupClips(inputs)
+
+        let baseById = Dictionary(uniqueKeysWithValues: baseEager.items.map { ($0.clipId, $0) })
+        let eagerById = Dictionary(uniqueKeysWithValues: flaggedEager.items.map { ($0.clipId, $0) })
+        let serialById = Dictionary(uniqueKeysWithValues: flaggedSerial.items.map { ($0.clipId, $0) })
+
+        XCTAssertEqual(baseById["clip_p1_1"]?.needsReview, false)
+        XCTAssertEqual(eagerById["clip_p1_1"]?.needsReview, true, "eager 路径多实例 Mask 应置 needsReview")
+        XCTAssertEqual(serialById["clip_p1_1"]?.needsReview, true, "serial 路径多实例 Mask 应置 needsReview")
+        XCTAssertEqual(eagerById["clip_p1_2"]?.needsReview, false, "非主帧单帧多实例噪声（1/5）不应误报 needsReview")
+        XCTAssertEqual(serialById["clip_p1_2"]?.needsReview, false)
+
+        XCTAssertEqual(flaggedEager.groupCount, baseEager.groupCount, "仅标记复核不得改变聚类组数")
+        XCTAssertEqual(flaggedSerial.groupCount, baseEager.groupCount)
+        for item in baseEager.items {
+            XCTAssertEqual(eagerById[item.clipId]?.groupId, item.groupId, "多实例标记不得改变 groupId: \(item.clipId)")
+            XCTAssertEqual(serialById[item.clipId]?.groupId, item.groupId, "serial 与 eager groupId 应一致: \(item.clipId)")
+            XCTAssertEqual(serialById[item.clipId]?.needsReview, eagerById[item.clipId]?.needsReview)
+        }
+    }
+
     func testSerialModeHandlesEmptyInputsAndStageLoadFailureGracefully() async throws {
         var loadAttempts = 0
         let emptyService = try ShooterGroupingService(
