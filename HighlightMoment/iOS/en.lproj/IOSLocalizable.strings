@@ -310,6 +310,15 @@
 
 "ios_v3_me_headline" = "One more make worth rewatching.";
 "ios_v3_me_stats_line" = "%d games · %d goals caught · %d reels ready";
+"ios_v3_me_stats_total_goals" = "TOTAL MAKES";
+"ios_v3_me_stats_goal_unit" = "goals";
+"ios_v3_me_stats_recent_trend" = "RECENT FORM";
+"ios_v3_me_stats_games_label" = "Games";
+"ios_v3_me_stats_games_value" = "%d";
+"ios_v3_me_stats_avg_label" = "Avg / Game";
+"ios_v3_me_stats_avg_value" = "%.1f /g";
+"ios_v3_me_stats_reels_label" = "Reels";
+"ios_v3_me_stats_reels_value" = "%d";
 "ios_v3_me_value_offline" = "100% on-device detection, zero video uploads";
 "ios_v3_me_value_players" = "Automatic shooter grouping for personal reels";
 "ios_v3_me_value_share" = "Original-aspect 1-tap instant clip sharing";

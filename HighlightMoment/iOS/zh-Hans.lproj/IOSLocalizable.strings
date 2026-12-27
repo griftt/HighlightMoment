@@ -310,6 +310,15 @@
 
 "ios_v3_me_headline" = "多一记，值得回看的高光。";
 "ios_v3_me_stats_line" = "累计 %d 场比赛 · 捕捉 %d 个进球 · 导出 %d 支集锦";
+"ios_v3_me_stats_total_goals" = "捕捉进球总数";
+"ios_v3_me_stats_goal_unit" = "球";
+"ios_v3_me_stats_recent_trend" = "近期场次";
+"ios_v3_me_stats_games_label" = "比赛场次";
+"ios_v3_me_stats_games_value" = "%d 场";
+"ios_v3_me_stats_avg_label" = "场均进球";
+"ios_v3_me_stats_avg_value" = "%.1f 球/场";
+"ios_v3_me_stats_reels_label" = "导出集锦";
+"ios_v3_me_stats_reels_value" = "%d 支";
 "ios_v3_me_value_offline" = "端侧离线识别，原始录像不上传云端";
 "ios_v3_me_value_players" = "按球员自动分组，一键筛出个人集锦";
 "ios_v3_me_value_share" = "原比例高清，单条高光一键极速转发";
