@@ -577,7 +577,11 @@ final class IOSAnalysisEngine: ObservableObject {
             leadTime: clipResult.leadTime,
             trailTime: clipResult.trailTime,
             rotate180: clipResult.rotate180,
-            verdict: clipResult.verdict
+            verdict: clipResult.verdict,
+            rimBox: clipResult.rimBox,
+            sourceVideoRelativePath: clipResult.sourceVideoURL.map {
+                IOSAppPaths.relativePath(for: $0)
+            }
         )
         runCreatedPayloads.append(payload)
         runSegmentCreatedPayloads.append(payload)

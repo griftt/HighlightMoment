@@ -72,6 +72,10 @@ struct IOSClipItem: Identifiable, Codable, Equatable, Sendable {
     var leadTime: TimeInterval
     var trailTime: TimeInterval
     var rotate180: Bool
+    /// 锁定的篮筐归一化区域（左上角原点 0~1），分组时用于推导 rimAnchor
+    var rimBox: CGRect?
+    /// 源视频相对 `Application Support/HighlightMomentIOS/` 的路径
+    var sourceVideoRelativePath: String?
     var selectionStatus: ClipSelectionStatus
     var selectionStatusBeforeExclusion: ClipSelectionStatus?
     var playerGroupId: String?
@@ -85,6 +89,13 @@ struct IOSClipItem: Identifiable, Codable, Equatable, Sendable {
 
     var videoURL: URL {
         IOSAppPaths.resolve(relativePath: relativeVideoPath)
+    }
+
+    var sourceVideoURL: URL? {
+        guard let sourceVideoRelativePath else { return nil }
+        let trimmed = sourceVideoRelativePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return IOSAppPaths.resolve(relativePath: trimmed)
     }
 
     var playerAvatarURL: URL? {
@@ -119,6 +130,8 @@ struct IOSClipItem: Identifiable, Codable, Equatable, Sendable {
         leadTime: TimeInterval,
         trailTime: TimeInterval,
         rotate180: Bool,
+        rimBox: CGRect? = nil,
+        sourceVideoRelativePath: String? = nil,
         selectionStatus: ClipSelectionStatus = .keep,
         selectionStatusBeforeExclusion: ClipSelectionStatus? = nil,
         playerGroupId: String? = nil,
@@ -139,6 +152,8 @@ struct IOSClipItem: Identifiable, Codable, Equatable, Sendable {
         self.leadTime = leadTime
         self.trailTime = trailTime
         self.rotate180 = rotate180
+        self.rimBox = rimBox
+        self.sourceVideoRelativePath = sourceVideoRelativePath
         self.selectionStatus = selectionStatus
         self.selectionStatusBeforeExclusion = selectionStatusBeforeExclusion
         self.playerGroupId = playerGroupId
@@ -162,6 +177,8 @@ struct IOSClipItem: Identifiable, Codable, Equatable, Sendable {
         leadTime = try c.decodeIfPresent(TimeInterval.self, forKey: .leadTime) ?? 4.0
         trailTime = try c.decodeIfPresent(TimeInterval.self, forKey: .trailTime) ?? 2.0
         rotate180 = try c.decodeIfPresent(Bool.self, forKey: .rotate180) ?? false
+        rimBox = try c.decodeIfPresent(CGRect.self, forKey: .rimBox)
+        sourceVideoRelativePath = try c.decodeIfPresent(String.self, forKey: .sourceVideoRelativePath)
         selectionStatus = try c.decodeIfPresent(ClipSelectionStatus.self, forKey: .selectionStatus) ?? .keep
         selectionStatusBeforeExclusion = try c.decodeIfPresent(
             ClipSelectionStatus.self,

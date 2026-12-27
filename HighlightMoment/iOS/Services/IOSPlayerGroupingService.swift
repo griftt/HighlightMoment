@@ -53,21 +53,7 @@ final class IOSPlayerGroupingService: ObservableObject {
         let dinoModelURL = Self.resolveBundledModelURL(name: "dinov2_vits14")
         let localStrategy = SettingsService.shared.activeLocalShooterStrategy
 
-        // VideoClipService 已把 rotate180 烘焙进切片的 preferredTransform，
-        // 故切片级识别固定传入 rotate180: false；V1 也不读取或传入外部云端配置。
-        let inputs: [ClipGroupingInput] = targetClips.compactMap { clip in
-            let url = clip.videoURL
-            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-            return ClipGroupingInput(
-                clipId: clip.id.uuidString,
-                videoURL: url,
-                goalTimestampInClip: clip.leadTime,
-                sourceVideoURL: nil,
-                sourceGoalTimestamp: nil,
-                rotate180: false,
-                rimAnchor: nil
-            )
-        }
+        let inputs: [ClipGroupingInput] = Self.makeGroupingInputs(from: targetClips)
 
         guard !inputs.isEmpty else {
             let message = IOSLocalization.t("ios_grouping_err_no_clips")
@@ -203,6 +189,40 @@ final class IOSPlayerGroupingService: ObservableObject {
     }
 
     // MARK: - Helpers
+
+    /// 将 iOS 持久化片段映射为分组输入（与 macOS ResultsViewModel 的字段透传对齐）。
+    /// 仅保留磁盘上仍存在的切片文件。
+    nonisolated static func makeGroupingInputs(from clips: [IOSClipItem]) -> [ClipGroupingInput] {
+        clips.compactMap { clip in
+            let url = clip.videoURL
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return makeGroupingInput(for: clip)
+        }
+    }
+
+    nonisolated static func makeGroupingInput(for clip: IOSClipItem) -> ClipGroupingInput {
+        ClipGroupingInput(
+            clipId: clip.id.uuidString,
+            videoURL: clip.videoURL,
+            goalTimestampInClip: clip.leadTime,
+            sourceVideoURL: clip.sourceVideoURL,
+            sourceGoalTimestamp: clip.goalTimestamp,
+            rotate180: clip.rotate180,
+            rimAnchor: makeRimAnchor(from: clip.rimBox)
+        )
+    }
+
+    /// 由已锁定的篮筐框推导归一化中心锚点；无效/缺失时安全回退为 nil。
+    nonisolated static func makeRimAnchor(from rimBox: CGRect?) -> CGPoint? {
+        guard let rimBox,
+              rimBox.width.isFinite, rimBox.height.isFinite,
+              rimBox.width > 0, rimBox.height > 0 else {
+            return nil
+        }
+        let anchor = CGPoint(x: rimBox.midX, y: rimBox.midY)
+        guard anchor.x.isFinite, anchor.y.isFinite else { return nil }
+        return anchor
+    }
 
     private nonisolated static func resolveBundledModelURL(name: String) -> URL? {
         let extensions = ["mlmodelc", "mlpackage"]

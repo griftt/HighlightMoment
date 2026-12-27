@@ -112,6 +112,8 @@ final class IOSLibraryStore: ObservableObject {
                 updated.leadTime = payload.leadTime
                 updated.trailTime = payload.trailTime
                 updated.rotate180 = payload.rotate180
+                updated.rimBox = payload.rimBox
+                updated.sourceVideoRelativePath = payload.sourceVideoRelativePath
                 updated.verdict = payload.verdict
                 clips[matchIdx] = updated
             } else {
@@ -126,6 +128,8 @@ final class IOSLibraryStore: ObservableObject {
                     leadTime: payload.leadTime,
                     trailTime: payload.trailTime,
                     rotate180: payload.rotate180,
+                    rimBox: payload.rimBox,
+                    sourceVideoRelativePath: payload.sourceVideoRelativePath,
                     selectionStatus: initialStatus,
                     selectionStatusBeforeExclusion: nil,
                     verdict: payload.verdict,
