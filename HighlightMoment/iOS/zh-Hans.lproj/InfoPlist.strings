@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "高光时刻";
+"NSPhotoLibraryUsageDescription" = "高光时刻需要访问您的相册，以导入篮球录像并进行端侧进球识别。";
+"NSPhotoLibraryAddUsageDescription" = "高光时刻需要保存权限，以将生成的篮球精彩进球片段导出到您的相册。";

@@ -1,0 +1,384 @@
+/*
+  IOSLocalizable.strings (English)
+  HighlightMoment iOS V1
+*/
+
+// MARK: - Tabs & Appearance
+"ios_tab_studio" = "Studio";
+"ios_tab_library" = "Library";
+"ios_tab_settings" = "Settings";
+"ios_appearance_dark" = "Dark";
+"ios_appearance_system" = "System";
+"ios_appearance_light" = "Light";
+
+// MARK: - Common
+"ios_common_ok" = "OK";
+"ios_common_cancel" = "Cancel";
+"ios_common_close" = "Close";
+"ios_common_done" = "Done";
+"ios_common_save" = "Save";
+"ios_common_delete" = "Delete";
+"ios_common_rename" = "Rename";
+"ios_common_error" = "Error";
+"ios_common_retry" = "Retry";
+"ios_common_all" = "All";
+
+// MARK: - Studio Idle & Import
+"ios_studio_title" = "AI Studio";
+"ios_studio_subtitle" = "On-device basketball goal detection & highlight clipping";
+"ios_studio_offline_badge" = "100% On-Device";
+"ios_studio_import_title" = "Import Game Footage";
+"ios_studio_import_subtitle" = "Select one or more court videos from Photos or Files. Analysis runs locally on your iPhone.";
+"ios_studio_import_photos" = "Import from Photos";
+"ios_studio_import_files" = "Import from Files";
+"ios_studio_camera_guide" = "Camera Setup Guide";
+"ios_studio_importing_progress" = "Importing video %d of %d…";
+"ios_studio_import_err_icloud" = "Could not download this video from iCloud. Check your connection or save it locally first.";
+"ios_studio_import_err_empty" = "No playable video was found in your selection.";
+"ios_studio_import_err_access" = "Permission to read the selected file was denied.";
+"ios_studio_import_err_copy" = "Failed to copy video into app storage: %@";
+"ios_studio_import_err_cancelled" = "Video import was cancelled.";
+
+// MARK: - Checkpoint Resume Banner
+"ios_checkpoint_title" = "Resume Interrupted Analysis";
+"ios_checkpoint_subtitle" = "Segment %d/%d · %d goals saved";
+"ios_checkpoint_resume" = "Resume";
+"ios_checkpoint_discard" = "Discard";
+"ios_checkpoint_discard_confirm_title" = "Discard Saved Progress?";
+"ios_checkpoint_discard_confirm_message" = "This removes the saved checkpoint. Clips already added to your Library will be kept.";
+
+// MARK: - Import Setup Sheet
+"ios_import_sheet_title" = "Analysis Setup";
+"ios_import_segments_header" = "Video Segments";
+"ios_import_segment_count" = "%d Segments";
+"ios_import_add_more" = "Add More";
+"ios_import_move_up" = "Move Up";
+"ios_import_move_down" = "Move Down";
+"ios_import_remove_segment" = "Remove Segment";
+"ios_import_trim_range" = "Trim Range";
+"ios_import_trim_summary" = "%@ – %@";
+"ios_import_merge_same_game" = "Merge as Same Game";
+"ios_import_merge_same_game_desc" = "Combine clips from all segments into one session and share rim calibration.";
+"ios_import_rotate_180" = "Flip Video 180°";
+"ios_import_rotate_180_desc" = "Use when your phone was mounted upside down on a fence or tripod.";
+"ios_import_rotate_preview_label" = "Orientation Preview";
+"ios_import_rotate_badge_on" = "180° Flipped";
+"ios_import_camera_mode" = "Camera Mode";
+"ios_import_camera_fixed" = "Fixed";
+"ios_import_camera_dynamic" = "Dynamic";
+"ios_import_camera_fixed_desc" = "Locks onto the rim after initial calibration. Best for tripods and fence mounts.";
+"ios_import_camera_dynamic_desc" = "Tracks the rim every frame to handle panning, handheld footage, and angle changes.";
+"ios_import_start_analysis" = "Start Analysis";
+
+// MARK: - Analysis Progress & Thermal
+"ios_analysis_title" = "Analyzing Footage";
+"ios_analysis_segment_indicator" = "Segment %d / %d";
+"ios_analysis_keep_awake" = "Screen stays on during analysis";
+"ios_analysis_stage_init" = "Preparing Model";
+"ios_analysis_stage_calib" = "Calibrating Rim";
+"ios_analysis_stage_analyz" = "Detecting Goals";
+"ios_analysis_stage_clip" = "Clipping Highlights";
+"ios_analysis_stage_paused" = "Paused";
+"ios_analysis_stage_cooldown" = "Cooling Down";
+"ios_analysis_metric_goals" = "Goals";
+"ios_analysis_metric_fps" = "FPS";
+"ios_analysis_metric_eta" = "ETA";
+"ios_analysis_eta_calculating" = "Calculating…";
+"ios_analysis_pause" = "Pause";
+"ios_analysis_resume" = "Resume";
+"ios_analysis_stop" = "Stop";
+"ios_analysis_stop_confirm_title" = "Stop Analysis?";
+"ios_analysis_stop_confirm_message" = "Progress is checkpointed automatically so you can resume later or keep goals already detected.";
+"ios_analysis_err_model_missing" = "CoreML detection model could not be loaded from the app bundle.";
+"ios_analysis_err_invalid_range" = "The selected time range is too short to analyze.";
+"ios_analysis_err_failed" = "Analysis failed: %@";
+
+"ios_thermal_nominal" = "Thermal Normal";
+"ios_thermal_fair" = "Warm — steady performance";
+"ios_thermal_serious" = "Cooling down — frame skip adjusted";
+"ios_thermal_critical" = "Device hot — analysis slowed; pause recommended";
+
+// MARK: - Completion Summary
+"ios_summary_title" = "Analysis Complete";
+"ios_summary_subtitle" = "%d goals detected in %@";
+"ios_summary_goals" = "Goals Found";
+"ios_summary_elapsed" = "Elapsed";
+"ios_summary_avg_fps" = "Avg FPS";
+"ios_summary_open_library" = "Open in Library";
+"ios_summary_new_session" = "New Session";
+
+// MARK: - Camera Setup Guide
+"ios_guide_title" = "Camera Setup Guide";
+"ios_guide_subtitle" = "Best practices for accurate on-device rim and net detection";
+"ios_guide_tip_angle_title" = "Clear Rim & Net View";
+"ios_guide_tip_angle_desc" = "Keep the backboard, rim, and net clearly visible with minimal obstruction from nearby hoops.";
+"ios_guide_tip_stability_title" = "Tripod or Fence Mount";
+"ios_guide_tip_stability_desc" = "Use Fixed mode for stationary mounts. Switch to Dynamic mode for handheld panning.";
+"ios_guide_tip_lighting_title" = "Avoid Strong Backlight";
+"ios_guide_tip_lighting_desc" = "Position your iPhone with the sun or gym lights behind or beside the camera rather than directly behind the backboard.";
+"ios_guide_tip_upside_down_title" = "Mounted Upside Down?";
+"ios_guide_tip_upside_down_desc" = "Enable Flip Video 180° during import setup so detection and exported clips stay upright.";
+
+// MARK: - Library & Sessions
+"ios_library_title" = "Highlight Library";
+"ios_library_empty_title" = "No Highlights Yet";
+"ios_library_empty_subtitle" = "Import a basketball video in Studio to automatically detect and clip every make.";
+"ios_library_empty_cta" = "Go to Studio";
+"ios_library_hero_badge" = "Ready to Review";
+"ios_library_clips_count" = "%d clips";
+"ios_library_players_count" = "%d players";
+"ios_library_pending_count" = "%d to review";
+"ios_library_open_review" = "Review Clips";
+"ios_library_rename_title" = "Rename Session";
+"ios_library_rename_placeholder" = "Session name";
+"ios_library_rename_duplicate" = "A session with that name already exists.";
+"ios_library_delete_confirm_title" = "Delete Session?";
+"ios_library_delete_confirm_message" = "This permanently removes \"%@\" and all %d highlight clips from this device.";
+
+// MARK: - Clip Review
+"ios_review_title" = "Clip Review";
+"ios_review_filter_all" = "All";
+"ios_review_filter_keep" = "Keep";
+"ios_review_filter_pending" = "Pending";
+"ios_review_filter_excluded" = "Excluded";
+"ios_review_empty_filter" = "No clips match the current filter.";
+"ios_review_clear_filter" = "Show All Clips";
+"ios_review_action_reject" = "Reject";
+"ios_review_action_keep" = "Keep";
+"ios_review_action_undo" = "Undo";
+"ios_review_action_export" = "Export";
+"ios_review_status_keep" = "Kept";
+"ios_review_status_pending" = "Pending";
+"ios_review_status_excluded" = "Excluded";
+"ios_review_clip_number" = "Goal #%d";
+"ios_review_speed_label" = "Playback Speed";
+"ios_review_landscape_hint" = "Rotate for full-screen review";
+
+// MARK: - Shooter Grouping & Add Player
+"ios_grouping_title" = "Players";
+"ios_grouping_cta" = "Group Shooters";
+"ios_grouping_rerun" = "Re-group Shooters";
+"ios_grouping_all_players" = "All Players";
+"ios_grouping_not_started" = "Tap Group Shooters to identify players on-device";
+"ios_grouping_queued" = "Waiting in queue…";
+"ios_grouping_running" = "Identifying players %d / %d";
+"ios_grouping_loading_model" = "Loading on-device models…";
+"ios_grouping_done_summary" = "%d players grouped";
+"ios_grouping_review_needed" = "%d need review";
+"ios_grouping_failed" = "Grouping failed: %@";
+"ios_grouping_err_busy" = "Player grouping is already running for another session.";
+"ios_grouping_err_model_missing" = "Required on-device player recognition models were not found in the app bundle.";
+"ios_grouping_err_no_clips" = "There are no clips in this session to group.";
+
+"ios_player_assign_current" = "Assign to Current Clip";
+"ios_player_merge_into" = "Merge into Player";
+"ios_player_rename" = "Rename Player";
+"ios_player_needs_review" = "Needs Review";
+"ios_player_unassigned" = "Unassigned";
+"ios_player_add_title" = "Add Player";
+"ios_player_name_label" = "Player Name";
+"ios_player_name_placeholder" = "e.g. #23 Jordan or Alex";
+"ios_player_assign_toggle" = "Assign to current clip";
+"ios_player_add_confirm" = "Add Player";
+"ios_player_err_empty_name" = "Enter a player name.";
+"ios_player_err_duplicate_name" = "That player name already exists in this session.";
+
+// MARK: - Export Sheet
+"ios_export_title" = "Export Highlights";
+"ios_export_scope_label" = "Export Scope";
+"ios_export_scope_single" = "Single Clip";
+"ios_export_scope_full_game" = "Full Game";
+"ios_export_scope_per_player" = "By Player";
+"ios_export_select_player" = "Player";
+"ios_export_aspect_badge" = "Original Aspect Ratio";
+"ios_export_aspect_desc" = "Exported clips preserve the exact aspect ratio and orientation of your source video.";
+"ios_export_summary" = "%d clips · %@";
+"ios_export_no_clips" = "No kept clips are available for the selected scope.";
+"ios_export_preparing" = "Preparing export %d%%…";
+"ios_export_save_photos" = "Save to Photos";
+"ios_export_prepare_share" = "Prepare & Share";
+"ios_export_share_now" = "Share Video";
+"ios_export_photos_success" = "Saved to your Photo Library.";
+"ios_export_photos_denied" = "Photo Library access is needed to save videos. Enable it in iOS Settings.";
+"ios_export_err_failed" = "Export failed: %@";
+
+// MARK: - Settings
+"ios_settings_title" = "Settings";
+"ios_settings_section_appearance" = "Appearance & Language";
+"ios_settings_appearance_mode" = "Appearance";
+"ios_settings_theme" = "Color Theme";
+"ios_settings_language" = "Language";
+"ios_settings_section_detection" = "Detection & Clipping";
+"ios_settings_camera_mode" = "Default Camera Mode";
+"ios_settings_sensitivity" = "Detection Sensitivity";
+"ios_settings_lead_time" = "Lead Time (Before Goal)";
+"ios_settings_trail_time" = "Trail Time (After Goal)";
+"ios_settings_seconds_value" = "%.1fs";
+"ios_settings_section_storage" = "Storage";
+"ios_settings_import_cache" = "Imported Video Cache";
+"ios_settings_clear_cache" = "Clear Import Cache";
+"ios_settings_clear_cache_title" = "Clear Imported Video Cache?";
+"ios_settings_clear_cache_message" = "Removes temporary imported source videos while keeping your exported highlight clips intact.";
+"ios_settings_clear_cache_busy" = "Stop the active analysis before clearing the import cache.";
+"ios_settings_cache_cleared" = "Freed %@";
+"ios_settings_section_about" = "About";
+"ios_settings_version" = "Version";
+"ios_settings_privacy_note" = "All goal detection, player grouping, and video exports run 100% offline on your iPhone. No videos or frames are uploaded.";
+
+// MARK: - Commercial Single-Axis Flow (V2)
+"ios_home_title" = "My Games";
+"ios_home_empty_headline" = "Every Make, Ready to Share";
+"ios_home_empty_subheadline" = "Import game footage to automatically clip every bucket and build reels by player.";
+"ios_home_step_1" = "Import Footage";
+"ios_home_step_2" = "Detect Makes";
+"ios_home_step_3" = "Share Reels";
+"ios_home_import_primary" = "Import Game Video";
+"ios_home_import_new" = "Import New Game";
+"ios_home_import_files_short" = "Import from Files";
+"ios_home_camera_tips_short" = "Camera Tips";
+"ios_home_resume_cta" = "Continue";
+"ios_home_games_count" = "%d Games";
+"ios_home_goals_count" = "%d goals";
+"ios_home_kept_goals" = "%d kept";
+
+"ios_preflight_preset_label" = "Detection Preset";
+"ios_preflight_start_cta" = "Detect Goals";
+
+"ios_live_goals_found" = "%d Goals Found";
+"ios_live_recent_header" = "Latest Makes (Last 3)";
+"ios_live_scanning_placeholder" = "Scanning court footage — your first detected make will appear here…";
+"ios_live_checkpoint_active" = "Screen awake · Auto-checkpoint on";
+
+"ios_workspace_export_all" = "Export Game (%d)";
+"ios_workspace_export_player" = "Export %@ (%d)";
+"ios_workspace_export_generic" = "Export Highlights";
+"ios_workspace_group_banner_title" = "Group by Player";
+"ios_workspace_group_banner_desc" = "Identify each shooter on-device for instant personal reels";
+"ios_workspace_group_start" = "Group";
+"ios_workspace_manage_players" = "Manage";
+"ios_workspace_unassigned" = "Unassigned";
+"ios_workspace_quick_share" = "Quick Share";
+"ios_workspace_all_clips" = "All";
+"ios_workspace_filter_excluded_toggle" = "Show Discarded (%d)";
+"ios_workspace_clip_excluded" = "Discarded";
+
+"ios_review_toggle_keep" = "Keep";
+"ios_review_toggle_discard" = "Discard";
+"ios_review_quick_share" = "Share";
+"ios_review_save_photos" = "Save";
+"ios_review_saved_badge" = "Saved";
+"ios_review_rail_discard" = "Discard";
+"ios_review_rail_restore" = "Keep";
+"ios_review_rail_share" = "Share";
+"ios_review_rail_save" = "Save";
+"ios_review_rail_saved" = "Saved";
+"ios_review_toast_discarded" = "Clip discarded";
+"ios_review_toast_kept" = "Clip restored";
+
+"ios_export_hd_badge" = "Original HD";
+"ios_export_start_cta" = "Start Export";
+"ios_export_complete_title" = "Highlight Reel Ready";
+"ios_export_share_friends" = "Share with Teammates";
+
+// MARK: - V3 Theme-Orange Smoked Glass UI
+"ios_v3_tab_home" = "Home";
+"ios_v3_tab_highlights" = "Highlights";
+"ios_v3_tab_me" = "Me";
+
+"ios_v3_splash_subtitle" = "Basketball Highlight Editor";
+"ios_v3_splash_footer" = "v%@ · ON-DEVICE COREML";
+
+"ios_v3_greeting_morning" = "Good morning, ready to hoop.";
+"ios_v3_greeting_afternoon" = "Good afternoon, great run.";
+"ios_v3_greeting_evening" = "Good evening, great run.";
+"ios_v3_home_editorial_sub" = "Keep every clutch bucket from your full-game footage.";
+"ios_v3_home_latest_kicker" = "LATEST GAME";
+"ios_v3_home_resume_section" = "Resume Analysis";
+"ios_v3_home_resume_meta" = "Segment %d of %d · %d goals caught";
+"ios_v3_home_shortcut_games" = "All Games";
+"ios_v3_home_shortcut_guide" = "Shooting Guide";
+"ios_v3_home_shortcut_guide_sub" = "1080p/4K & Angles";
+"ios_v3_home_shortcut_files" = "Import Files";
+"ios_v3_home_shortcut_files_sub" = "Multi-clip merge";
+
+"ios_v3_games_header_title" = "Highlight Games";
+"ios_v3_games_header_sub" = "Tap any game to filter by player or export reels.";
+"ios_v3_games_search_placeholder" = "Search games by name…";
+"ios_v3_games_search_empty" = "No games matching \"%@\".";
+"ios_v3_games_groupable_tag" = "Group Players";
+"ios_v3_games_empty_hint" = "Import your first basketball game from Home to get started.";
+
+"ios_v3_me_headline" = "One more make worth rewatching.";
+"ios_v3_me_stats_line" = "%d games · %d goals caught · %d reels ready";
+"ios_v3_me_stats_total_goals" = "TOTAL MAKES";
+"ios_v3_me_stats_goal_unit" = "goals";
+"ios_v3_me_stats_recent_trend" = "RECENT FORM";
+"ios_v3_me_stats_games_label" = "Games";
+"ios_v3_me_stats_games_value" = "%d";
+"ios_v3_me_stats_avg_label" = "Avg / Game";
+"ios_v3_me_stats_avg_value" = "%.1f /g";
+"ios_v3_me_stats_reels_label" = "Reels";
+"ios_v3_me_stats_reels_value" = "%d";
+"ios_v3_me_value_offline" = "100% on-device detection, zero video uploads";
+"ios_v3_me_value_players" = "Automatic shooter grouping for personal reels";
+"ios_v3_me_value_share" = "Original-aspect 1-tap instant clip sharing";
+"ios_v3_me_plan_title" = "V1 Founding Free Edition";
+"ios_v3_me_plan_badge" = "Free for Early Hoopers";
+"ios_v3_me_plan_sub" = "Full on-device detection, grouping & HD export unlocked";
+"ios_v3_me_plan_short_title" = "V1 Founding";
+"ios_v3_me_plan_short_badge" = "Free";
+"ios_v3_me_row_detection" = "Detection";
+"ios_v3_me_row_guide" = "Shooting Guide";
+"ios_v3_me_row_guide_tag" = "1080p / 4K";
+"ios_v3_me_row_language" = "Language";
+"ios_v3_me_row_clear_cache" = "Clear Cache";
+"ios_v3_me_cam_fixed" = "Fixed";
+"ios_v3_me_cam_dynamic" = "Dynamic";
+"ios_v3_me_sens_balanced" = "Balanced";
+"ios_v3_me_sens_loose" = "High Recall";
+"ios_v3_me_preset_title" = "Default Detection & Clipping";
+"ios_v3_me_guide_row" = "Camera & Video Quality Guide";
+"ios_v3_me_clear_cache_inline" = "Clear Cache %@";
+
+"ios_v3_import_add_clip" = "Add Clip";
+"ios_v3_import_preset_title" = "Detection Preset for This Game";
+
+"ios_v3_analysis_elapsed_eta_fps" = "Elapsed %@ · ETA %@ · %@";
+"ios_v3_analysis_live_fps_label" = "Live Speed";
+
+"ios_v3_workspace_view_grid" = "Grid";
+"ios_v3_workspace_view_list" = "List";
+"ios_v3_workspace_export_hint" = "Original HD export · 1-tap share when done";
+"ios_v3_workspace_export_all_pill" = "Export Full Game (%d)";
+
+"ios_v3_export_badge_hd" = "Original HD · Uncropped";
+"ios_v3_export_start_and_save" = "Export & Save to Photos";
+"ios_v3_export_saved_title" = "Saved to Photo Library";
+"ios_v3_export_back_to_games" = "Back to Highlights";
+"ios_v3_share_wechat" = "WeChat";
+"ios_v3_share_douyin" = "Douyin";
+"ios_v3_share_airdrop" = "AirDrop";
+"ios_v3_share_system" = "More";
+
+"ios_v3_guide_title" = "Camera & Quality Guide";
+"ios_v3_guide_sub" = "Clear footage + full rim in frame = highest accuracy";
+"ios_v3_guide_fixed_tag" = "Fixed Mount · Best";
+"ios_v3_guide_fixed_title" = "Tripod or Fence Mount";
+"ios_v3_guide_fixed_badge" = "Auto Rim Lock";
+"ios_v3_guide_fixed_desc" = "Mount steadily on a tripod or fence. Automatic rim lock stays rock-solid for unattended full-game recording.";
+"ios_v3_guide_dynamic_tag" = "Dynamic · Supported";
+"ios_v3_guide_dynamic_title" = "Handheld or Gimbal Panning";
+"ios_v3_guide_dynamic_badge" = "Live Tracking";
+"ios_v3_guide_dynamic_desc" = "Supports sideline handheld or gimbal follow-cam. Keep the rim fully in frame on shot release and makes.";
+"ios_v3_guide_res_4k_sub" = "Best Accuracy";
+"ios_v3_guide_res_1080_sub" = "Minimum";
+"ios_v3_guide_res_720_sub" = "Avoid";
+"ios_v3_guide_res_sharp_title" = "1080p / 4K Crisp Edges";
+"ios_v3_guide_res_sharp_sub" = "Sharp ball & net · reliable detection";
+"ios_v3_guide_res_blur_sub" = "Blurry · misses";
+"ios_v3_guide_res_desc" = "Record at least 1080p, preferably 4K (30/60fps), so distant basketball and net edges stay crisp.";
+"ios_v3_guide_tip_flip_title" = "180° Upside-Down OK";
+"ios_v3_guide_tip_flip_sub" = "1-tap flip on import";
+"ios_v3_guide_tip_light_title" = "Avoid Hard Backlight";
+"ios_v3_guide_tip_light_sub" = "Keep sun/lights off lens";
+"ios_v3_guide_got_it" = "Got It";

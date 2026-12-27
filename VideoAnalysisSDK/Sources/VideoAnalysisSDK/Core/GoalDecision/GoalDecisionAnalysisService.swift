@@ -173,10 +173,12 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
         defer { resetRunningState() }
 
         do {
-            notifyLog("🤖 启动 AI 决策模式 (策略: \(strategy.id), 阈值: \(decisionConfig.confirmThreshold))")
+            notifyLog(VideoAnalysisLocalization.format("goal_decision.log.started", default: "🤖 Starting AI decision mode (strategy: %@, threshold: %.2f)", strategy.id, decisionConfig.confirmThreshold))
             let asset = AVAsset(url: videoURL)
             guard let track = asset.tracks(withMediaType: .video).first else {
-                throw VideoAnalysisError.readerCreationFailed("找不到视频轨道")
+                throw VideoAnalysisError.readerCreationFailed(
+                    VideoAnalysisLocalization.string("video_analysis.error.video_track_not_found", default: "Video track not found")
+                )
             }
 
             let videoDuration = asset.duration.seconds
@@ -196,7 +198,7 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
             guard isRunning else { return }
 
             let limitedCandidates = Array(candidates.prefix(decisionConfig.maxCandidates))
-            notifyLog("🎯 轻量候选扫描完成：扫描 \(scannedFrames) 帧，得到 \(limitedCandidates.count) 个候选")
+            notifyLog(VideoAnalysisLocalization.format("goal_decision.log.scan_complete", default: "🎯 Candidate scan complete: scanned %d frame(s), found %d candidate(s)", scannedFrames, limitedCandidates.count))
             notifyProgress(0.35)
 
             // 阶段 3 & 4：原生 AVFoundation 准备素材 + 策略并发裁决
@@ -218,7 +220,11 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
             let rejectedCount = evaluated.filter { $0.status == .rejected }.count
             let errorCount = evaluated.filter { $0.status == .error }.count
             notifyLog(
-                "✅ AI 裁决完成：确认进球 \(confirmedItems.count)（忽略 review=\(reviewCount), rejected=\(rejectedCount), error=\(errorCount)）"
+                VideoAnalysisLocalization.format(
+                    "goal_decision.log.evaluation_complete",
+                    default: "✅ AI decision complete: confirmed %d goal(s) (ignored review=%d, rejected=%d, error=%d)",
+                    confirmedItems.count, reviewCount, rejectedCount, errorCount
+                )
             )
 
             var emittedEvents: [AnalysisEvent] = [.calibrated(box: rimBox)]
@@ -263,7 +269,7 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
                 AnalysisResult(events: emittedEvents, totalFrames: scannedFrames, duration: elapsed)
             )
         } catch is CancellationError {
-            notifyLog("🛑 AI 决策分析已取消")
+            notifyLog(VideoAnalysisLocalization.string("goal_decision.log.cancelled", default: "🛑 AI decision analysis cancelled"))
         } catch {
             notifyError(error)
         }
@@ -287,7 +293,7 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
 
         if let presetRim = logicService.lockedRimBox {
             notifyEvent(.calibrated(box: presetRim))
-            notifyLog("🔗 已直接复用预设篮筐坐标")
+            notifyLog(VideoAnalysisLocalization.string("goal_decision.log.preset_rim", default: "🔗 Reused preset rim coordinates"))
         }
 
         let naturalSize = track.naturalSize
@@ -331,7 +337,9 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
             calOutput.alwaysCopiesSampleData = false
             calReader.add(calOutput)
             guard calReader.startReading() else {
-                throw VideoAnalysisError.readerCreationFailed(calReader.error?.localizedDescription ?? "无法启动校准读取器")
+                throw VideoAnalysisError.readerCreationFailed(
+                    calReader.error?.localizedDescription ?? VideoAnalysisLocalization.string("goal_decision.error.calibration_reader_start_failed", default: "Unable to start calibration reader")
+                )
             }
             var foundRim: CGRect?
             var calFrames = 0
@@ -356,7 +364,7 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
                         notifyEvent(event)
                     case .calibrated(let box):
                         notifyEvent(event)
-                        notifyLog("📍 系统篮筐校准完成，从起点开始 8fps 轻量篮球候选扫描")
+                        notifyLog(VideoAnalysisLocalization.string("goal_decision.log.calibration_complete", default: "📍 Rim calibration complete; starting 8fps basketball candidate scan from start"))
                         foundRim = box
                     default:
                         break
@@ -368,7 +376,11 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
             calReader.cancelReading()
             guard let rim = foundRim else {
                 throw VideoAnalysisError.unknown(
-                    "系统自动篮筐校准失败 (frames=\(calFrames), detections=\(calDetections), status=\(calStatus), err=\(calErr))，请检查视频画面或手动传入篮筐位置"
+                    VideoAnalysisLocalization.format(
+                        "goal_decision.error.auto_calibration_failed",
+                        default: "Automatic rim calibration failed (frames=%d, detections=%d, status=%d, err=%@); please check video framing or specify the rim position manually",
+                        calFrames, calDetections, calStatus, calErr
+                    )
                 )
             }
             lockedRim = rim
@@ -401,7 +413,9 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
         output.alwaysCopiesSampleData = false
         reader.add(output)
         guard reader.startReading() else {
-            throw VideoAnalysisError.readerCreationFailed(reader.error?.localizedDescription ?? "无法启动扫描读取器")
+            throw VideoAnalysisError.readerCreationFailed(
+                reader.error?.localizedDescription ?? VideoAnalysisLocalization.string("goal_decision.error.scan_reader_start_failed", default: "Unable to start scan reader")
+            )
         }
 
         let sampleInterval = 1.0 / max(1.0, decisionConfig.sampleFPS)
@@ -482,7 +496,9 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
         output.alwaysCopiesSampleData = false
         reader.add(output)
         guard reader.startReading() else {
-            throw VideoAnalysisError.readerCreationFailed(reader.error?.localizedDescription ?? "无法启动动态扫描读取器")
+            throw VideoAnalysisError.readerCreationFailed(
+                reader.error?.localizedDescription ?? VideoAnalysisLocalization.string("goal_decision.error.dynamic_scan_reader_start_failed", default: "Unable to start dynamic scan reader")
+            )
         }
 
         let sampleInterval = 1.0 / max(1.0, decisionConfig.sampleFPS)
@@ -494,7 +510,7 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
         var lastKnownRim: CGRect? = logicService.lockedRimBox
         let lowercaseBallLabels = Set(analysisConfig.objectLabels.map { $0.lowercased() })
 
-        notifyLog("📍 动态机位 AI 决策模式：全图 8fps 每帧追踪篮筐（hoop 优先 / rim 兜底），远景按候选实时篮筐裁宽 ROI 慢放送审")
+        notifyLog(VideoAnalysisLocalization.string("goal_decision.log.dynamic_mode_start", default: "📍 Dynamic-camera AI decision mode: 8fps full-frame rim tracking (hoop-first / rim fallback) with adaptive ROI slow-motion review"))
 
         while isRunning {
             while isPaused && isRunning {
@@ -519,7 +535,7 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
                 if firstFoundRim == nil {
                     firstFoundRim = activeRim
                     notifyEvent(.calibrated(box: activeRim))
-                    notifyLog("📍 动态机位已锁定首个篮筐，继续全片实时追踪")
+                    notifyLog(VideoAnalysisLocalization.string("goal_decision.log.dynamic_first_rim", default: "📍 Dynamic camera locked initial rim; continuing full-video tracking"))
                 } else if logicService.didSnapDynamicRim {
                     notifyEvent(.calibrated(box: activeRim))
                 }
@@ -549,7 +565,13 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
         reader.cancelReading()
 
         guard let summaryRim = lastKnownRim ?? firstFoundRim else {
-            throw VideoAnalysisError.unknown("动态机位全片未检测到篮筐 (frames=\(scannedFrames))，请检查视频画面")
+            throw VideoAnalysisError.unknown(
+                VideoAnalysisLocalization.format(
+                    "goal_decision.error.dynamic_no_rim",
+                    default: "No rim detected in dynamic-camera video (frames=%d); please check video framing",
+                    scannedFrames
+                )
+            )
         }
         let candidates = Self.clusterHitsWithRim(
             hits,
@@ -680,7 +702,7 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
                 answer: nil,
                 status: .error,
                 cached: false,
-                error: "准备送审素材失败: \(error.localizedDescription)"
+                error: VideoAnalysisLocalization.format("goal_decision.error.media_prep_failed", default: "Failed to prepare review media: %@", error.localizedDescription)
             )
         }
 
@@ -771,7 +793,7 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
             answer: nil,
             status: .error,
             cached: false,
-            error: lastError?.localizedDescription ?? "未知决策错误"
+            error: lastError?.localizedDescription ?? VideoAnalysisLocalization.string("goal_decision.error.unknown", default: "Unknown decision error")
         )
     }
 
@@ -801,7 +823,7 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
                     )
                     self?.notifyClipCreated(enriched)
                 } else if case .failure(let error) = result {
-                    self?.notifyLog("⚠️ 导出确认进球 #\(index) 切片失败: \(error.localizedDescription)")
+                    self?.notifyLog(VideoAnalysisLocalization.format("goal_decision.log.clip_export_failed", default: "⚠️ Failed to export confirmed goal clip #%d: %@", index, error.localizedDescription))
                 }
                 continuation.resume()
             }

@@ -183,7 +183,11 @@ public enum GoalDecisionError: Error, LocalizedError, Sendable {
              .invalidResponse(let message):
             return message
         case .unsupportedMedia(let kind):
-            return "策略不支持媒体类型: \(kind.rawValue)"
+            return VideoAnalysisLocalization.format(
+                "goal_decision.error.unsupported_media",
+                default: "Strategy does not support media type: %@",
+                kind.rawValue
+            )
         }
     }
 }

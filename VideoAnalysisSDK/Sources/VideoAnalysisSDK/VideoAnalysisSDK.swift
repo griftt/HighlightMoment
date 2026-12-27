@@ -18,6 +18,11 @@ public final class VideoAnalysisSDK {
     private static var modelCache: [URL: MLModel] = [:]
     private static let modelCacheLock = NSLock()
 
+    /// 内部模型加载闭包（默认走 CoreML `MLModel(contentsOf:configuration:)`，供单测注入验证缓存生命周期）
+    internal static var modelLoader: (URL, MLModelConfiguration) throws -> MLModel = { url, config in
+        try MLModel(contentsOf: url, configuration: config)
+    }
+
     private init() {}
 
     /// 获取或加载已启用全计算单元（CPU + GPU + Neural Engine）的缓存模型
@@ -32,12 +37,51 @@ public final class VideoAnalysisSDK {
 
         let mlConfig = MLModelConfiguration()
         mlConfig.computeUnits = .all
-        let loaded = try MLModel(contentsOf: key, configuration: mlConfig)
+        let loaded = try modelLoader(key, mlConfig)
 
         modelCacheLock.lock()
         modelCache[key] = loaded
         modelCacheLock.unlock()
         return loaded
+    }
+
+    /// 释放全部已缓存的 CoreML 模型，降低峰值内存占用（如 iOS 收到内存警告或检测完成切换球员分组前）
+    public static func clearModelCache() {
+        let removed: [URL: MLModel]
+        modelCacheLock.lock()
+        removed = modelCache
+        modelCache.removeAll()
+        modelCacheLock.unlock()
+        _ = removed
+    }
+
+    /// 释放指定 URL 对应的缓存 CoreML 模型；后续分析将按需重新加载
+    public static func releaseCachedModel(contentsOf url: URL) {
+        let key = url.standardizedFileURL
+        let removed: MLModel?
+        modelCacheLock.lock()
+        removed = modelCache.removeValue(forKey: key)
+        modelCacheLock.unlock()
+        _ = removed
+    }
+
+    internal static var cachedModelCount: Int {
+        modelCacheLock.lock()
+        defer { modelCacheLock.unlock() }
+        return modelCache.count
+    }
+
+    internal static func isModelCached(contentsOf url: URL) -> Bool {
+        let key = url.standardizedFileURL
+        modelCacheLock.lock()
+        defer { modelCacheLock.unlock() }
+        return modelCache[key] != nil
+    }
+
+    internal static func resetModelLoader() {
+        modelLoader = { url, config in
+            try MLModel(contentsOf: url, configuration: config)
+        }
     }
 
     // MARK: - 推理服务创建

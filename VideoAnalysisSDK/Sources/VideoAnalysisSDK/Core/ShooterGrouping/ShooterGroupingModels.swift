@@ -113,6 +113,9 @@ public struct ShooterGroupingConfig: Sendable {
     /// 本地端侧分组算法方案（仅纯本地模式生效，默认 `.maskDebackground`）
     public var localStrategy: LocalShooterStrategy
 
+    /// 低内存串行加载模式（默认 `false` 保持 macOS 原有并行常驻行为；iOS 建议设为 `true` 按阶段串行加载并及时释放模型）
+    public var lowMemorySerialLoading: Bool
+
     public init(
         similarityThreshold: Float = 0.78,
         frameStride: Int = 2,
@@ -123,7 +126,8 @@ public struct ShooterGroupingConfig: Sendable {
         buildTolerance: Float = 0.12,
         buildPenaltyWeight: Float = 0.35,
         geminiConfig: GeminiShooterConfig? = nil,
-        localStrategy: LocalShooterStrategy = .maskDebackground
+        localStrategy: LocalShooterStrategy = .maskDebackground,
+        lowMemorySerialLoading: Bool = false
     ) {
         self.similarityThreshold = similarityThreshold
         self.frameStride = max(1, frameStride)
@@ -135,6 +139,7 @@ public struct ShooterGroupingConfig: Sendable {
         self.buildPenaltyWeight = max(0, buildPenaltyWeight)
         self.geminiConfig = geminiConfig
         self.localStrategy = localStrategy
+        self.lowMemorySerialLoading = lowMemorySerialLoading
     }
 }
 
