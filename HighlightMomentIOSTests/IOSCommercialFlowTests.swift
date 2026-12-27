@@ -249,4 +249,86 @@ struct IOSCommercialFlowTests {
             ) == nil
         )
     }
+
+    @Test("连续剔除并伴随底层列表实时收缩时，审片播放状态机稳定推进 loadedClipId 且永不残留旧球或停滞")
+    func clipReviewStateMachineRepeatedDiscardsWithShrinkingArray() {
+        var backingClips = (1...8).map { makeClip(number: $0, status: .keep) }
+        var sm = IOSClipReviewStateMachine(selectedClipId: backingClips[0].id)
+
+        // 1. 初始加载第 1 球（暂停态进入）
+        let initDirective = sm.select(clipId: backingClips[0].id, in: backingClips)
+        #expect(initDirective == IOSClipReviewPlaybackDirective(
+            targetClipId: backingClips[0].id,
+            shouldReloadPlayer: true,
+            shouldAutoPlay: false
+        ))
+        #expect(sm.loadedClipId == backingClips[0].id)
+
+        // 2. 模拟暂停状态下连续剔除 6 次（列表实时从 8 收缩到 2，复现 103 -> 97 场景）
+        for step in 0..<6 {
+            let discarded = backingClips[0]
+            let expectedNext = backingClips[1]
+
+            let discardDirective = sm.handleDiscard(
+                discardedClipId: discarded.id,
+                clipsBeforeMutation: backingClips,
+                statusResolver: { $0.id == discarded.id ? .excluded : $0.selectionStatus }
+            )
+            #expect(discardDirective.targetClipId == expectedNext.id, "step \(step) should target next clip")
+            #expect(discardDirective.shouldReloadPlayer == true)
+            #expect(discardDirective.shouldAutoPlay == true)
+            #expect(sm.loadedClipId == expectedNext.id)
+            #expect(sm.isDesiredPlaying == true)
+
+            // 底层列表立即移除已剔除片段，触发 reconcile（不得误判重载或回到旧球）
+            backingClips.removeFirst()
+            let reconcileAfterShrink = sm.reconcile(clips: backingClips)
+            #expect(reconcileAfterShrink.targetClipId == expectedNext.id)
+            #expect(reconcileAfterShrink.shouldReloadPlayer == false)
+            #expect(reconcileAfterShrink.shouldAutoPlay == true)
+
+            // 即使 ScrollView 在列表收缩时瞬态回写 nil，reconcile 也必须保住当前球与播放态
+            let reconcileAfterNilBounce = sm.reconcile(clips: backingClips)
+            #expect(reconcileAfterNilBounce.targetClipId == expectedNext.id)
+            #expect(reconcileAfterNilBounce.shouldAutoPlay == true)
+        }
+
+        // 剩余 2 球：[goal_7, goal_8]，当前位于 goal_7
+        #expect(backingClips.count == 2)
+        #expect(sm.selectedClipId == backingClips[0].id)
+        #expect(sm.loadedClipId == backingClips[0].id)
+
+        // 3. 切到末球 goal_8 并剔除 -> 自动回退到前序 goal_7 且强制重载播放
+        let moveToLast = sm.select(clipId: backingClips[1].id, in: backingClips)
+        #expect(moveToLast.targetClipId == backingClips[1].id)
+        #expect(moveToLast.shouldReloadPlayer == true)
+        #expect(moveToLast.shouldAutoPlay == true)
+
+        let discardLast = sm.handleDiscard(
+            discardedClipId: backingClips[1].id,
+            clipsBeforeMutation: backingClips,
+            statusResolver: { $0.id == backingClips[1].id ? .excluded : $0.selectionStatus }
+        )
+        #expect(discardLast.targetClipId == backingClips[0].id)
+        #expect(discardLast.shouldReloadPlayer == true)
+        #expect(discardLast.shouldAutoPlay == true)
+
+        let removedLast = backingClips.removeLast()
+        let reconcileLast = sm.reconcile(clips: backingClips)
+        #expect(reconcileLast.targetClipId == backingClips[0].id)
+        #expect(reconcileLast.shouldReloadPlayer == false)
+
+        // 4. 撤销恢复 removedLast -> 立刻重新加载并自动播放恢复的片段
+        backingClips.append(removedLast)
+        let undoDirective = sm.handleUndo(restoredClipId: removedLast.id)
+        #expect(undoDirective == IOSClipReviewPlaybackDirective(
+            targetClipId: removedLast.id,
+            shouldReloadPlayer: true,
+            shouldAutoPlay: true
+        ))
+        let reconcileAfterUndo = sm.reconcile(clips: backingClips)
+        #expect(reconcileAfterUndo.targetClipId == removedLast.id)
+        #expect(reconcileAfterUndo.shouldReloadPlayer == false)
+        #expect(reconcileAfterUndo.shouldAutoPlay == true)
+    }
 }
