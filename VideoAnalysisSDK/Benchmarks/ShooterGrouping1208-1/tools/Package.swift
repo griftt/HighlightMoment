@@ -10,7 +10,7 @@ let package = Package(
         .executable(name: "group-bench", targets: ["group-bench"])
     ],
     dependencies: [
-        .package(path: "/Users/grifftwu/IdeaProjects/HighlightMoment/VideoAnalysisSDK")
+        .package(path: "../../..")
     ],
     targets: [
         .executableTarget(

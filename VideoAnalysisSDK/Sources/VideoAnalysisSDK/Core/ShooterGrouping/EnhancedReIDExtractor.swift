@@ -57,8 +57,8 @@ internal enum EnhancedReIDExtractor {
     /// 块级加权拼接融合：保证融合后向量为单位向量，余弦相似度等于两路余弦相似度的加权平均
     /// - Parameters:
     ///   - osnet: OSNet 512 维特征（可为 nil）
-    ///   - visionFP: Vision FeaturePrint 特征（可为 nil）
-    ///   - osnetWeight: OSNet 权重（0...1），其余权重归 Vision FeaturePrint
+    ///   - visionFP: Vision FeaturePrint / DINOv2 特征（可为 nil）
+    ///   - osnetWeight: OSNet 权重（0...1），其余权重归视觉基座模型
     static func fuse(osnet: [Float]?, visionFP: [Float]?, osnetWeight: Float = 0.60) -> [Float]? {
         let normO = osnet.flatMap(l2Normalize)
         let normV = visionFP.flatMap(l2Normalize)
@@ -74,6 +74,16 @@ internal enum EnhancedReIDExtractor {
             return l2Normalize(out)
         }
         return normO ?? normV
+    }
+
+    /// 构造结构化双模态特征槽位，保留各路独立向量以防单路缺失造成维度不匹配归零
+    static func makeModalityEmbedding(
+        osnet: [Float]?,
+        foundation: [Float]?,
+        osnetWeight: Float = 0.60
+    ) -> ModalityEmbedding? {
+        let emb = ModalityEmbedding(osnet: osnet, foundation: foundation, osnetWeight: osnetWeight)
+        return emb.isEmpty ? nil : emb
     }
 
     static func l2Normalize(_ vec: [Float]) -> [Float]? {
