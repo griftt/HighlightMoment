@@ -96,7 +96,9 @@ public enum GoalDecisionMediaBuilder {
         isDynamicCamera: Bool = false
     ) async throws -> (media: GoalDecisionMedia, reviewMode: GoalDecisionReviewMode) {
         guard let videoTrack = asset.tracks(withMediaType: .video).first else {
-            throw VideoAnalysisError.readerCreationFailed("找不到视频轨道")
+            throw VideoAnalysisError.readerCreationFailed(
+                VideoAnalysisLocalization.string("video_analysis.error.video_track_not_found", default: "Video track not found")
+            )
         }
         let orientedSize = displaySize(for: videoTrack)
         let frameW = max(2, Int(orientedSize.width.rounded()))
@@ -161,7 +163,9 @@ public enum GoalDecisionMediaBuilder {
                 cropRect: cropRect
             )
             guard !frames.isEmpty, let jpeg = encodeGridJPEG(frames: frames, columns: 3, rows: 2) else {
-                throw VideoAnalysisError.exportFailed("无法生成关键帧拼图")
+                throw VideoAnalysisError.exportFailed(
+                    VideoAnalysisLocalization.string("goal_decision.error.keyframe_grid_failed", default: "Failed to generate keyframe grid")
+                )
             }
             return (.keyframeGrid(data: jpeg, frameCount: frames.count), reviewMode)
 
@@ -176,7 +180,9 @@ public enum GoalDecisionMediaBuilder {
             )
             let jpegs = frames.compactMap { encodeJPEG(image: $0, quality: 0.82) }
             guard !jpegs.isEmpty else {
-                throw VideoAnalysisError.exportFailed("无法生成关键帧序列")
+                throw VideoAnalysisError.exportFailed(
+                    VideoAnalysisLocalization.string("goal_decision.error.keyframe_sequence_failed", default: "Failed to generate keyframe sequence")
+                )
             }
             return (.keyframeSequence(frames: jpegs), reviewMode)
         }
@@ -210,7 +216,9 @@ public enum GoalDecisionMediaBuilder {
             withMediaType: .video,
             preferredTrackID: kCMPersistentTrackID_Invalid
         ) else {
-            throw VideoAnalysisError.exportFailed("无法创建合成视频轨")
+            throw VideoAnalysisError.exportFailed(
+                VideoAnalysisLocalization.string("goal_decision.error.composition_track_failed", default: "Failed to create composition video track")
+            )
         }
 
         let sourceRange = CMTimeRange(
@@ -305,7 +313,7 @@ public enum GoalDecisionMediaBuilder {
         readerOutput.videoComposition = videoComposition
         readerOutput.alwaysCopiesSampleData = false
         guard reader.canAdd(readerOutput) else {
-            throw VideoAnalysisError.exportFailed("无法添加 AVAssetReaderVideoCompositionOutput")
+            throw VideoAnalysisError.exportFailed("Unable to add AVAssetReaderVideoCompositionOutput")
         }
         reader.add(readerOutput)
 
@@ -325,16 +333,16 @@ public enum GoalDecisionMediaBuilder {
         let writerInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         writerInput.expectsMediaDataInRealTime = false
         guard writer.canAdd(writerInput) else {
-            throw VideoAnalysisError.exportFailed("无法添加 AVAssetWriterInput")
+            throw VideoAnalysisError.exportFailed("Unable to add AVAssetWriterInput")
         }
         writer.add(writerInput)
 
         guard reader.startReading() else {
-            throw VideoAnalysisError.exportFailed(reader.error?.localizedDescription ?? "无法启动送审视频读取")
+            throw VideoAnalysisError.exportFailed(reader.error?.localizedDescription ?? "Unable to start reading review video")
         }
         guard writer.startWriting() else {
             reader.cancelReading()
-            throw VideoAnalysisError.exportFailed(writer.error?.localizedDescription ?? "无法启动送审视频写入")
+            throw VideoAnalysisError.exportFailed(writer.error?.localizedDescription ?? "Unable to start writing review video")
         }
         writer.startSession(atSourceTime: .zero)
 
@@ -357,7 +365,7 @@ public enum GoalDecisionMediaBuilder {
                         if !writerInput.append(sampleBuffer) {
                             reader.cancelReading()
                             writerInput.markAsFinished()
-                            let err = writer.error ?? VideoAnalysisError.exportFailed("写入送审视频帧失败")
+                            let err = writer.error ?? VideoAnalysisError.exportFailed("Failed to write review video frame")
                             writer.cancelWriting()
                             finish(.failure(err))
                             return
@@ -365,7 +373,7 @@ public enum GoalDecisionMediaBuilder {
                     } else {
                         writerInput.markAsFinished()
                         if reader.status == .failed {
-                            let err = reader.error ?? VideoAnalysisError.exportFailed("读取送审视频帧失败")
+                            let err = reader.error ?? VideoAnalysisError.exportFailed("Failed to read review video frame")
                             writer.cancelWriting()
                             finish(.failure(err))
                             return
@@ -374,7 +382,7 @@ public enum GoalDecisionMediaBuilder {
                             if writer.status == .completed {
                                 finish(.success(()))
                             } else {
-                                let err = writer.error ?? VideoAnalysisError.exportFailed("完成送审视频写入失败 (status=\(writer.status.rawValue))")
+                                let err = writer.error ?? VideoAnalysisError.exportFailed("Failed to finalize review video (status=\(writer.status.rawValue))")
                                 finish(.failure(err))
                             }
                         }

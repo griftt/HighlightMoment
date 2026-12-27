@@ -8,7 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		D5367DF72F3C2FFF00016CFA /* VideoAnalysisSDK in Frameworks */ = {isa = PBXBuildFile; productRef = D5367DF62F3C2FFF00016CFA /* VideoAnalysisSDK */; };
-		D5367E012F3C566C00016CFA /* CompleteTest in Frameworks */ = {isa = PBXBuildFile; productRef = D5367E002F3C566C00016CFA /* CompleteTest */; };
+		D5B200092F91000100016CFA /* VideoAnalysisSDK in Frameworks */ = {isa = PBXBuildFile; productRef = D5B200082F91000100016CFA /* VideoAnalysisSDK */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -26,16 +26,27 @@
 			remoteGlobalIDString = D50EED602ED99C3B00DCEE98;
 			remoteInfo = HighlightMoment;
 		};
+		D5B200102F91000100016CFA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D50EED592ED99C3B00DCEE98 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D5B200122F91000100016CFA;
+			remoteInfo = HighlightMomentIOS;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		D50EED612ED99C3B00DCEE98 /* HighlightMoment.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HighlightMoment.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D50EED722ED99C3C00DCEE98 /* HighlightMomentTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HighlightMomentTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		D50EED7C2ED99C3C00DCEE98 /* HighlightMomentUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HighlightMomentUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D5B200012F91000100016CFA /* HighlightMomentIOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HighlightMomentIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D5B200022F91000100016CFA /* HighlightMomentIOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HighlightMomentIOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D5B200032F91000100016CFA /* macOS.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = macOS.xcconfig; sourceTree = "<group>"; };
+		D5B200042F91000100016CFA /* iOS.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = iOS.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		D51F81BC2EDAEEA70012B2FF /* Exceptions for "HighlightMoment" folder in "HighlightMoment" target */ = {
+		D51F81BC2EDAEEA70012B2FF /* Exceptions for "macOS" folder in "HighlightMoment" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
@@ -45,12 +56,22 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		D50EED632ED99C3B00DCEE98 /* HighlightMoment */ = {
+		D5A100012F90000100016CFA /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		D5A100022F90000100016CFA /* SharedResources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SharedResources;
+			sourceTree = "<group>";
+		};
+		D5A100032F90000100016CFA /* macOS */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				D51F81BC2EDAEEA70012B2FF /* Exceptions for "HighlightMoment" folder in "HighlightMoment" target */,
+				D51F81BC2EDAEEA70012B2FF /* Exceptions for "macOS" folder in "HighlightMoment" target */,
 			);
-			path = HighlightMoment;
+			path = macOS;
 			sourceTree = "<group>";
 		};
 		D50EED752ED99C3C00DCEE98 /* HighlightMomentTests */ = {
@@ -63,6 +84,16 @@
 			path = HighlightMomentUITests;
 			sourceTree = "<group>";
 		};
+		D5B200062F91000100016CFA /* iOS */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = iOS;
+			sourceTree = "<group>";
+		};
+		D5B200072F91000100016CFA /* HighlightMomentIOSTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HighlightMomentIOSTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -71,7 +102,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				D5367DF72F3C2FFF00016CFA /* VideoAnalysisSDK in Frameworks */,
-				D5367E012F3C566C00016CFA /* CompleteTest in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -89,14 +119,31 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D5B2000C2F91000100016CFA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D5B200092F91000100016CFA /* VideoAnalysisSDK in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D5B2000D2F91000100016CFA /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		D50EED582ED99C3B00DCEE98 = {
 			isa = PBXGroup;
 			children = (
+				D5B200052F91000100016CFA /* Config */,
 				D50EED632ED99C3B00DCEE98 /* HighlightMoment */,
 				D50EED752ED99C3C00DCEE98 /* HighlightMomentTests */,
+				D5B200072F91000100016CFA /* HighlightMomentIOSTests */,
 				D50EED7F2ED99C3C00DCEE98 /* HighlightMomentUITests */,
 				D5367DF52F3C2FF800016CFA /* Frameworks */,
 				D50EED622ED99C3B00DCEE98 /* Products */,
@@ -109,8 +156,21 @@
 				D50EED612ED99C3B00DCEE98 /* HighlightMoment.app */,
 				D50EED722ED99C3C00DCEE98 /* HighlightMomentTests.xctest */,
 				D50EED7C2ED99C3C00DCEE98 /* HighlightMomentUITests.xctest */,
+				D5B200012F91000100016CFA /* HighlightMomentIOS.app */,
+				D5B200022F91000100016CFA /* HighlightMomentIOSTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		D50EED632ED99C3B00DCEE98 /* HighlightMoment */ = {
+			isa = PBXGroup;
+			children = (
+				D5A100012F90000100016CFA /* Shared */,
+				D5A100022F90000100016CFA /* SharedResources */,
+				D5A100032F90000100016CFA /* macOS */,
+				D5B200062F91000100016CFA /* iOS */,
+			);
+			path = HighlightMoment;
 			sourceTree = "<group>";
 		};
 		D5367DF52F3C2FF800016CFA /* Frameworks */ = {
@@ -118,6 +178,15 @@
 			children = (
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		D5B200052F91000100016CFA /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				D5B200032F91000100016CFA /* macOS.xcconfig */,
+				D5B200042F91000100016CFA /* iOS.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -136,12 +205,13 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				D50EED632ED99C3B00DCEE98 /* HighlightMoment */,
+				D5A100012F90000100016CFA /* Shared */,
+				D5A100022F90000100016CFA /* SharedResources */,
+				D5A100032F90000100016CFA /* macOS */,
 			);
 			name = HighlightMoment;
 			packageProductDependencies = (
 				D5367DF62F3C2FFF00016CFA /* VideoAnalysisSDK */,
-				D5367E002F3C566C00016CFA /* CompleteTest */,
 			);
 			productName = HighlightMoment;
 			productReference = D50EED612ED99C3B00DCEE98 /* HighlightMoment.app */;
@@ -193,6 +263,54 @@
 			productReference = D50EED7C2ED99C3C00DCEE98 /* HighlightMomentUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		D5B200122F91000100016CFA /* HighlightMomentIOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D5B200182F91000100016CFA /* Build configuration list for PBXNativeTarget "HighlightMomentIOS" */;
+			buildPhases = (
+				D5B2000A2F91000100016CFA /* Sources */,
+				D5B2000C2F91000100016CFA /* Frameworks */,
+				D5B2000E2F91000100016CFA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				D5A100012F90000100016CFA /* Shared */,
+				D5A100022F90000100016CFA /* SharedResources */,
+				D5B200062F91000100016CFA /* iOS */,
+			);
+			name = HighlightMomentIOS;
+			packageProductDependencies = (
+				D5B200082F91000100016CFA /* VideoAnalysisSDK */,
+			);
+			productName = HighlightMomentIOS;
+			productReference = D5B200012F91000100016CFA /* HighlightMomentIOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D5B200132F91000100016CFA /* HighlightMomentIOSTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D5B200192F91000100016CFA /* Build configuration list for PBXNativeTarget "HighlightMomentIOSTests" */;
+			buildPhases = (
+				D5B2000B2F91000100016CFA /* Sources */,
+				D5B2000D2F91000100016CFA /* Frameworks */,
+				D5B2000F2F91000100016CFA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D5B200112F91000100016CFA /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				D5B200072F91000100016CFA /* HighlightMomentIOSTests */,
+			);
+			name = HighlightMomentIOSTests;
+			packageProductDependencies = (
+			);
+			productName = HighlightMomentIOSTests;
+			productReference = D5B200022F91000100016CFA /* HighlightMomentIOSTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -213,6 +331,13 @@
 					D50EED7B2ED99C3C00DCEE98 = {
 						CreatedOnToolsVersion = 16.1;
 						TestTargetID = D50EED602ED99C3B00DCEE98;
+					};
+					D5B200122F91000100016CFA = {
+						CreatedOnToolsVersion = 16.1;
+					};
+					D5B200132F91000100016CFA = {
+						CreatedOnToolsVersion = 16.1;
+						TestTargetID = D5B200122F91000100016CFA;
 					};
 				};
 			};
@@ -237,6 +362,8 @@
 				D50EED602ED99C3B00DCEE98 /* HighlightMoment */,
 				D50EED712ED99C3C00DCEE98 /* HighlightMomentTests */,
 				D50EED7B2ED99C3C00DCEE98 /* HighlightMomentUITests */,
+				D5B200122F91000100016CFA /* HighlightMomentIOS */,
+				D5B200132F91000100016CFA /* HighlightMomentIOSTests */,
 			);
 		};
 /* End PBXProject section */
@@ -257,6 +384,20 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		D50EED7A2ED99C3C00DCEE98 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D5B2000E2F91000100016CFA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D5B2000F2F91000100016CFA /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -287,6 +428,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D5B2000A2F91000100016CFA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D5B2000B2F91000100016CFA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -299,6 +454,11 @@
 			isa = PBXTargetDependency;
 			target = D50EED602ED99C3B00DCEE98 /* HighlightMoment */;
 			targetProxy = D50EED7D2ED99C3C00DCEE98 /* PBXContainerItemProxy */;
+		};
+		D5B200112F91000100016CFA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D5B200122F91000100016CFA /* HighlightMomentIOS */;
+			targetProxy = D5B200102F91000100016CFA /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -419,14 +579,14 @@
 		};
 		D50EED872ED99C3C00DCEE98 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D5B200032F91000100016CFA /* macOS.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = HighlightMoment/HighlightMoment.entitlements;
+				CODE_SIGN_ENTITLEMENTS = HighlightMoment/macOS/HighlightMoment.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_ASSET_PATHS = "\"HighlightMoment/Preview Content\"";
+				DEVELOPMENT_ASSET_PATHS = "\"HighlightMoment/macOS/Preview Content\"";
 				DEVELOPMENT_TEAM = TC6DL8N6MU;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -445,11 +605,10 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.5.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ball.HighlightMoment;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
@@ -459,14 +618,14 @@
 		};
 		D50EED882ED99C3C00DCEE98 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D5B200032F91000100016CFA /* macOS.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = HighlightMoment/HighlightMoment.entitlements;
+				CODE_SIGN_ENTITLEMENTS = HighlightMoment/macOS/HighlightMoment.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_ASSET_PATHS = "\"HighlightMoment/Preview Content\"";
+				DEVELOPMENT_ASSET_PATHS = "\"HighlightMoment/macOS/Preview Content\"";
 				DEVELOPMENT_TEAM = TC6DL8N6MU;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
@@ -485,11 +644,10 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.5.8;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ball.HighlightMoment;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx xros xrsimulator";
+				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,7";
@@ -499,14 +657,13 @@
 		};
 		D50EED8A2ED99C3C00DCEE98 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D5B200032F91000100016CFA /* macOS.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.1;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.5.8;
 				DEVELOPMENT_TEAM = TC6DL8N6MU;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ball.HighlightMomentTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -522,14 +679,13 @@
 		};
 		D50EED8B2ED99C3C00DCEE98 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D5B200032F91000100016CFA /* macOS.xcconfig */;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.1;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.5.8;
 				DEVELOPMENT_TEAM = TC6DL8N6MU;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ball.HighlightMomentTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -545,13 +701,12 @@
 		};
 		D50EED8D2ED99C3C00DCEE98 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D5B200032F91000100016CFA /* macOS.xcconfig */;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.1;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.5.8;
 				DEVELOPMENT_TEAM = TC6DL8N6MU;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ball.HighlightMomentUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -567,13 +722,12 @@
 		};
 		D50EED8E2ED99C3C00DCEE98 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D5B200032F91000100016CFA /* macOS.xcconfig */;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.1;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.5.8;
 				DEVELOPMENT_TEAM = TC6DL8N6MU;
 				PRODUCT_BUNDLE_IDENTIFIER = com.ball.HighlightMomentUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -584,6 +738,118 @@
 				TARGETED_DEVICE_FAMILY = "1,2,7";
 				TEST_TARGET_NAME = HighlightMoment;
 				XROS_DEPLOYMENT_TARGET = 2.1;
+			};
+			name = Release;
+		};
+		D5B200142F91000100016CFA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D5B200042F91000100016CFA /* iOS.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = HighlightMoment/iOS/HighlightMomentIOS.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COREML_CODEGEN_LANGUAGE = None;
+				DEVELOPMENT_TEAM = TC6DL8N6MU;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = HighlightMoment;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "HighlightMoment needs permission to save generated basketball highlight clips to your Photo Library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "HighlightMoment needs access to your Photo Library to import basketball videos for on-device goal detection.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.ball.HighlightMoment.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1";
+			};
+			name = Debug;
+		};
+		D5B200152F91000100016CFA /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D5B200042F91000100016CFA /* iOS.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = HighlightMoment/iOS/HighlightMomentIOS.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COREML_CODEGEN_LANGUAGE = None;
+				DEVELOPMENT_TEAM = TC6DL8N6MU;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = HighlightMoment;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "HighlightMoment needs permission to save generated basketball highlight clips to your Photo Library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "HighlightMoment needs access to your Photo Library to import basketball videos for on-device goal detection.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.ball.HighlightMoment.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1";
+			};
+			name = Release;
+		};
+		D5B200162F91000100016CFA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D5B200042F91000100016CFA /* iOS.xcconfig */;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = TC6DL8N6MU;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ball.HighlightMomentIOSTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HighlightMomentIOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HighlightMomentIOS";
+			};
+			name = Debug;
+		};
+		D5B200172F91000100016CFA /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D5B200042F91000100016CFA /* iOS.xcconfig */;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = TC6DL8N6MU;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ball.HighlightMomentIOSTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HighlightMomentIOS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HighlightMomentIOS";
 			};
 			name = Release;
 		};
@@ -626,6 +892,24 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		D5B200182F91000100016CFA /* Build configuration list for PBXNativeTarget "HighlightMomentIOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D5B200142F91000100016CFA /* Debug */,
+				D5B200152F91000100016CFA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D5B200192F91000100016CFA /* Build configuration list for PBXNativeTarget "HighlightMomentIOSTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D5B200162F91000100016CFA /* Debug */,
+				D5B200172F91000100016CFA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -641,10 +925,10 @@
 			package = D5367DF42F3C2E5C00016CFA /* XCLocalSwiftPackageReference "VideoAnalysisSDK" */;
 			productName = VideoAnalysisSDK;
 		};
-		D5367E002F3C566C00016CFA /* CompleteTest */ = {
+		D5B200082F91000100016CFA /* VideoAnalysisSDK */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = D5367DF42F3C2E5C00016CFA /* XCLocalSwiftPackageReference "VideoAnalysisSDK" */;
-			productName = CompleteTest;
+			productName = VideoAnalysisSDK;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

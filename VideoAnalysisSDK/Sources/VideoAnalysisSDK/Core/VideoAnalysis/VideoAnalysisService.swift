@@ -85,26 +85,35 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         self.startTime = Date()
         
         // 打印配置信息
+        let noneLabel = VideoAnalysisLocalization.string("video_analysis.log.none", default: "None")
+        let endLabel = VideoAnalysisLocalization.string("video_analysis.log.end", default: "End")
+        let cameraModeLabel = config.cameraMode == .dynamic
+            ? VideoAnalysisLocalization.string("video_analysis.log.camera_dynamic", default: "Dynamic (per-frame hoop-first / rim fallback)")
+            : VideoAnalysisLocalization.string("video_analysis.log.camera_fixed", default: "Fixed (hoop-first / rim fallback)")
+        let debugStateLabel = config.debugMode
+            ? VideoAnalysisLocalization.string("video_analysis.log.enabled", default: "Enabled")
+            : VideoAnalysisLocalization.string("video_analysis.log.disabled", default: "Disabled")
+
         notifyLog("\n" + String(repeating: "=", count: 60))
-        notifyLog("🎬 开始视频分析")
+        notifyLog(VideoAnalysisLocalization.string("video_analysis.log.started", default: "🎬 Video analysis started"))
         notifyLog(String(repeating: "=", count: 60))
-        notifyLog("📹 视频文件: \(videoURL.lastPathComponent)")
-        notifyLog("📊 配置信息:")
-        notifyLog("   • 推理配置:")
-        notifyLog("     - 置信度阈值: \(config.inferenceConfig.confidenceThreshold)")
-        notifyLog("     - NMS阈值: \(config.inferenceConfig.nmsThreshold)")
-        notifyLog("     - 最大检测数: \(config.inferenceConfig.maxDetections)")
-        notifyLog("     - 标签过滤: \(config.inferenceConfig.labelFilter?.joined(separator: ", ") ?? "无")")
-        notifyLog("   • 分析配置:")
-        notifyLog("     - 跳帧数: \(config.frameSkip)")
-        notifyLog("     - 校准帧数: \(config.calibrationFrames)")
-        notifyLog("     - 时间范围: \(config.startTime.map { "\($0)s" } ?? "0s") - \(config.endTime.map { "\($0)s" } ?? "结束")")
-        notifyLog("     - 事件窗口: \(config.eventWindow)s")
-        notifyLog("     - 事件冷却: \(config.eventCooldown)s")
-        notifyLog("     - 目标区域高度: \(config.targetZoneHeight)")
-        notifyLog("     - 机位模式: \(config.cameraMode == .dynamic ? "动态机位（每帧识筐，hoop 原生分区优先 / rim 兜底）" : "固定机位（hoop 原生分区优先 / rim 兜底）")")
-        notifyLog("     - 灵敏度模式: \(config.sensitivity.rawValue)")
-        notifyLog("   • 调试模式: \(config.debugMode ? "开启" : "关闭")")
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.video_file", default: "📹 Video file: %@", videoURL.lastPathComponent))
+        notifyLog(VideoAnalysisLocalization.string("video_analysis.log.config_header", default: "📊 Configuration:"))
+        notifyLog(VideoAnalysisLocalization.string("video_analysis.log.inference_header", default: "   • Inference:"))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.confidence_threshold", default: "     - Confidence threshold: %.3f", config.inferenceConfig.confidenceThreshold))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.nms_threshold", default: "     - NMS threshold: %.3f", config.inferenceConfig.nmsThreshold))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.max_detections", default: "     - Max detections: %d", config.inferenceConfig.maxDetections))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.label_filter", default: "     - Label filter: %@", config.inferenceConfig.labelFilter?.joined(separator: ", ") ?? noneLabel))
+        notifyLog(VideoAnalysisLocalization.string("video_analysis.log.analysis_header", default: "   • Analysis:"))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.frame_skip", default: "     - Frame skip: %d", config.frameSkip))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.calibration_frames", default: "     - Calibration frames: %d", config.calibrationFrames))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.time_range", default: "     - Time range: %@ - %@", config.startTime.map { "\($0)s" } ?? "0s", config.endTime.map { "\($0)s" } ?? endLabel))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.event_window", default: "     - Event window: %.2fs", config.eventWindow))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.event_cooldown", default: "     - Event cooldown: %.2fs", config.eventCooldown))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.target_zone_height", default: "     - Target zone height: %.3f", Double(config.targetZoneHeight)))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.camera_mode", default: "     - Camera mode: %@", cameraModeLabel))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.sensitivity", default: "     - Sensitivity: %@", config.sensitivity.rawValue))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.debug_mode", default: "   • Debug mode: %@", debugStateLabel))
         notifyLog(String(repeating: "=", count: 60) + "\n")
         
         // 动态机位：全程全图识别篮筐（rim + hoop）+ 篮球；
@@ -132,17 +141,17 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         setRunningState(false)
         setPausedState(false)
         clipService?.cancelAll()
-        notifyLog("🛑 分析已停止")
+        notifyLog(VideoAnalysisLocalization.string("video_analysis.log.stopped", default: "🛑 Analysis stopped"))
     }
     
     public func pause() {
         setPausedState(true)
-        notifyLog("⏸️ 分析已暂停")
+        notifyLog(VideoAnalysisLocalization.string("video_analysis.log.paused", default: "⏸️ Analysis paused"))
     }
     
     public func resume() {
         setPausedState(false)
-        notifyLog("▶️ 分析已恢复")
+        notifyLog(VideoAnalysisLocalization.string("video_analysis.log.resumed", default: "▶️ Analysis resumed"))
     }
     
     // MARK: - 私有方法
@@ -158,12 +167,14 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     }
     
     private func performAnalysis(videoURL: URL) throws {
-        notifyLog("📂 正在加载视频资源...")
+        notifyLog(VideoAnalysisLocalization.string("video_analysis.log.loading_video", default: "📂 Loading video asset..."))
         let asset = AVAsset(url: videoURL)
         
         guard let reader = try? AVAssetReader(asset: asset),
               let track = asset.tracks(withMediaType: .video).first else {
-            throw VideoAnalysisError.readerCreationFailed("无法创建读取器或找不到视频轨道")
+            throw VideoAnalysisError.readerCreationFailed(
+                VideoAnalysisLocalization.string("video_analysis.error.reader_or_track_missing", default: "Unable to create asset reader or find video track")
+            )
         }
         
         let baseOrientation = getOrientation(from: track)
@@ -172,10 +183,10 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         let startTime = config.startTime ?? 0.0
         let endTime = config.endTime ?? videoDuration
         
-        notifyLog("✅ 视频加载成功")
-        notifyLog("   • 总时长: \(String(format: "%.2f", videoDuration))秒")
-        notifyLog("   • 分析范围: \(String(format: "%.2f", startTime))s - \(String(format: "%.2f", endTime))s")
-        notifyLog("   • 视频方向: \(orientation)")
+        notifyLog(VideoAnalysisLocalization.string("video_analysis.log.video_loaded", default: "✅ Video loaded"))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.duration", default: "   • Duration: %.2fs", videoDuration))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.analysis_range", default: "   • Analysis range: %.2fs - %.2fs", startTime, endTime))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.orientation", default: "   • Orientation: %@", String(describing: orientation)))
         
         guard startTime < endTime && startTime >= 0 && endTime <= videoDuration else {
             throw VideoAnalysisError.invalidTimeRange
@@ -201,7 +212,9 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         reader.add(readerOutput)
 
         guard reader.startReading() else {
-            throw VideoAnalysisError.readerCreationFailed(reader.error?.localizedDescription ?? "未知错误")
+            throw VideoAnalysisError.readerCreationFailed(
+                reader.error?.localizedDescription ?? VideoAnalysisLocalization.string("video_analysis.error.unknown_reason", default: "Unknown error")
+            )
         }
 
         let swapsAxes = (orientation == .left || orientation == .right || orientation == .leftMirrored || orientation == .rightMirrored)
@@ -213,20 +226,20 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             if config.cameraMode == .fixed && Self.shouldApplyLockedRimROI(for: presetBox, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
                 let roi = computeLockedRimROI(for: presetBox, orientedAspect: orientedAspect)
                 inferenceService.updateRegionOfInterest(roi)
-                notifyLog("🔍 已启用远景篮筐局部高分 ROI 放大 (\(String(format: "%.2f", roi.width))×\(String(format: "%.2f", roi.height)))")
+                notifyLog(VideoAnalysisLocalization.format("video_analysis.log.roi_enabled", default: "🔍 Enabled high-resolution locked-rim ROI (%.2f×%.2f)", Double(roi.width), Double(roi.height)))
             }
             notifyEvent(.calibrated(box: presetBox))
             notifyLog(config.cameraMode == .dynamic
-                ? "🔗 已载入初始篮筐坐标，动态模式下将继续每帧实时追踪"
-                : "🔗 已直接复用锁定的篮筐坐标，秒进检测状态")
+                ? VideoAnalysisLocalization.string("video_analysis.log.preset_rim_dynamic", default: "🔗 Loaded initial rim box; continuing per-frame tracking in dynamic mode")
+                : VideoAnalysisLocalization.string("video_analysis.log.preset_rim_fixed", default: "🔗 Reused locked rim box; entering detection directly"))
         }
 
         let sparseInterval = max(0.0, Double(max(1, config.frameSkip)) / 30.0 - 0.004)
         let denseInterval: TimeInterval = 1.0 / 32.0
 
-        notifyLog("\n🚀 开始逐帧分析...")
-        notifyLog("   • 输出格式: \(Int(orientedWidth))x\(Int(orientedHeight)) NV12 零拷贝硬解")
-        notifyLog("   • 自适应采样: 常态 ~\(Int((1.0 / max(sparseInterval, 1.0/30.0)).rounded()))Hz / 篮筐活跃期 ~30Hz\n")
+        notifyLog(VideoAnalysisLocalization.string("video_analysis.log.frame_analysis_start", default: "\n🚀 Starting frame-by-frame analysis..."))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.decode_format", default: "   • Decode format: %dx%d NV12 zero-copy hardware decode", Int(orientedWidth), Int(orientedHeight)))
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.adaptive_sampling", default: "   • Adaptive sampling: idle ~%dHz / active rim ~30Hz\n", Int((1.0 / max(sparseInterval, 1.0/30.0)).rounded())))
 
         var frameIndex = 0
         var lastInferTimestamp: TimeInterval = -100.0
@@ -320,7 +333,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
 
                 // 每100帧打印一次推理统计
                 if config.debugMode && frameIndex % 100 == 0 && frameIndex > 0 {
-                    notifyLog("📊 帧 #\(frameIndex): 检测到 \(objects.count) 个对象")
+                    notifyLog(VideoAnalysisLocalization.format("video_analysis.log.frame_stats", default: "📊 Frame #%d: detected %d object(s)", frameIndex, objects.count))
                 }
 
                 // 处理逻辑
@@ -334,7 +347,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                        Self.shouldApplyLockedRimROI(for: box, orientedAspect: orientedAspect, configEnabled: config.enableLockedRimROI) {
                         let roi = computeLockedRimROI(for: box, orientedAspect: orientedAspect)
                         inferenceService.updateRegionOfInterest(roi)
-                        notifyLog("🔍 已启用远景篮筐局部高分 ROI 放大 (\(String(format: "%.2f", roi.width))×\(String(format: "%.2f", roi.height)))")
+                        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.roi_enabled", default: "🔍 Enabled high-resolution locked-rim ROI (%.2f×%.2f)", Double(roi.width), Double(roi.height)))
                     }
                     handleOrDeferEvent(event, videoURL: videoURL)
                 }
@@ -369,7 +382,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
 
         if eventCount > 0 && isRunning {
             notifyProgress(0.98)
-            notifyLog("⏳ 分析完成，正在等待全部进球切片落盘...")
+            notifyLog(VideoAnalysisLocalization.string("video_analysis.log.waiting_clips", default: "⏳ Analysis finished; waiting for goal clips to finish exporting..."))
         }
 
         // 等待所有后台导出任务落盘后再触发完成回调，彻底消除末尾丢球与批量队列覆盖竞态
@@ -378,12 +391,12 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             self.setRunningState(false)
             self.callbacks?.onProgress?(1.0)
             self.callbacks?.onLog?("\n" + String(repeating: "=", count: 60))
-            self.callbacks?.onLog?("✅ 视频分析完成")
-            self.callbacks?.onLog?("📊 统计信息:")
-            self.callbacks?.onLog?("   • 处理帧数: \(self.totalFrames)")
-            self.callbacks?.onLog?("   • 处理时长: \(String(format: "%.2f", duration))秒")
-            self.callbacks?.onLog?("   • 平均FPS: \(String(format: "%.2f", result.averageFPS))")
-            self.callbacks?.onLog?("   • 检测事件数: \(self.eventCount)")
+            self.callbacks?.onLog?(VideoAnalysisLocalization.string("video_analysis.log.completed", default: "✅ Video analysis completed"))
+            self.callbacks?.onLog?(VideoAnalysisLocalization.string("video_analysis.log.summary_header", default: "📊 Summary:"))
+            self.callbacks?.onLog?(VideoAnalysisLocalization.format("video_analysis.log.processed_frames", default: "   • Processed frames: %d", self.totalFrames))
+            self.callbacks?.onLog?(VideoAnalysisLocalization.format("video_analysis.log.elapsed_time", default: "   • Elapsed time: %.2fs", duration))
+            self.callbacks?.onLog?(VideoAnalysisLocalization.format("video_analysis.log.average_fps", default: "   • Average FPS: %.2f", result.averageFPS))
+            self.callbacks?.onLog?(VideoAnalysisLocalization.format("video_analysis.log.detected_events", default: "   • Detected events: %d", self.eventCount))
             self.callbacks?.onLog?(String(repeating: "=", count: 60) + "\n")
             self.callbacks?.onCompletion?(result)
         }
@@ -422,7 +435,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             return
         }
         pendingMotionEvents.append((event, timestamp))
-        notifyLog("⏳ 篮网像素复核：等待进球后 \(Int(NetMotionGate.postWindowEnd * 1000))ms 的运动数据")
+        notifyLog(VideoAnalysisLocalization.format("video_analysis.log.net_motion_waiting", default: "⏳ Net motion check: waiting %dms for post-goal motion", Int(NetMotionGate.postWindowEnd * 1000)))
     }
 
     private func pumpMotionVerification(at now: TimeInterval, videoURL: URL) {
@@ -499,15 +512,15 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             // 远景/顶机位下篮网 ROI 可能全程读不到运动（mine 实测 7 个事件运动 0.000，
             // 其中 6 个是真进球），这里只用结论做证据补充，不做硬过滤。
             if Self.isConfirmed(pending.event) {
-                notifyLog("⚠️ 篮网运动偏弱，保留已确认进球 \(stamp)（运动 \(String(format: "%.3f", activity.mean))，峰值 \(String(format: "%.3f", transientPeak ?? 0))）")
+                notifyLog(VideoAnalysisLocalization.format("video_analysis.log.net_motion_weak_keep", default: "⚠️ Weak net motion; keeping confirmed goal at %@ (motion %.3f, peak %.3f)", stamp, activity.mean, transientPeak ?? 0))
                 handleEvent(withNetMotionScore(pending.event, score: activity.mean), videoURL: videoURL)
                 return
             }
-            notifyLog("🚫 篮网像素复核未通过，丢弃 \(stamp) 的事件（运动 \(String(format: "%.3f", activity.mean))，峰值 \(String(format: "%.3f", transientPeak ?? 0))）")
+            notifyLog(VideoAnalysisLocalization.format("video_analysis.log.net_motion_discard", default: "🚫 Net motion check failed; discarded event at %@ (motion %.3f, peak %.3f)", stamp, activity.mean, transientPeak ?? 0))
             return
         }
         if transientAccepted, activity.mean < config.netMotionThreshold {
-            notifyLog("✨ 篮网瞬时运动通过 \(stamp)（运动 \(String(format: "%.3f", activity.mean))，峰值 \(String(format: "%.3f", transientPeak ?? 0))）")
+            notifyLog(VideoAnalysisLocalization.format("video_analysis.log.net_motion_transient_pass", default: "✨ Net transient motion passed at %@ (motion %.3f, peak %.3f)", stamp, activity.mean, transientPeak ?? 0))
         }
 
         // 阶段 2 因过筐丢球没确认、但篮网确实动了的，升级为确认进球。
@@ -523,11 +536,11 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             } ?? true
             if ballReappeared {
                 let upgraded = evidence.map { withNetMotionScore($0, score: activity.mean) }
-                notifyLog("✨ 篮网像素复核升级为确认进球 \(stamp)（运动 \(String(format: "%.3f", activity.mean))）")
+                notifyLog(VideoAnalysisLocalization.format("video_analysis.log.net_motion_promoted", default: "✨ Net motion check promoted goal at %@ (motion %.3f)", stamp, activity.mean))
                 handleEvent(.eventDetected(timestamp: timestamp, metadata: metadata, verdict: .made, evidence: upgraded), videoURL: videoURL)
                 return
             }
-            notifyLog("🚫 篮网像素复核升级被拦截：球未在篮下重新出现 \(stamp)（运动 \(String(format: "%.3f", activity.mean))）")
+            notifyLog(VideoAnalysisLocalization.format("video_analysis.log.net_motion_promotion_blocked", default: "🚫 Net motion promotion blocked: ball did not reappear below rim at %@ (motion %.3f)", stamp, activity.mean))
         }
 
         // 未升级的待确认事件：仅在允许输出待确认片段时保留
@@ -568,12 +581,12 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         case .calibrating(let current, let target):
             notifyEvent(event)
             if current == 1 {
-                notifyLog("\n🎯 开始校准阶段...")
-                notifyLog("   • 目标样本数: \(target)")
+                notifyLog(VideoAnalysisLocalization.string("video_analysis.log.calibration_started", default: "\n🎯 Calibration started..."))
+                notifyLog(VideoAnalysisLocalization.format("video_analysis.log.calibration_target", default: "   • Target samples: %d", target))
             }
             if current % 10 == 0 {
                 let progress = Double(current) / Double(target) * 100
-                notifyLog("   🟢 校准进度: \(current)/\(target) (\(String(format: "%.0f", progress))%)")
+                notifyLog(VideoAnalysisLocalization.format("video_analysis.log.calibration_progress", default: "   🟢 Calibration progress: %d/%d (%.0f%%)", current, target, progress))
             }
 
         case .calibrated(let box):
@@ -584,17 +597,17 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                     .union(config.hoopFallbackLabels)
                     .union(config.objectLabels)
                 inferenceService.updateLabelFilter(dynamicLabels)
-                notifyLog("\n✅ 初始定位完成（动态机位）！")
-                notifyLog("   • 初始位置: x=\(String(format: "%.3f", box.origin.x)), y=\(String(format: "%.3f", box.origin.y))")
-                notifyLog("   • 初始大小: w=\(String(format: "%.3f", box.size.width)), h=\(String(format: "%.3f", box.size.height))")
-                notifyLog("   • 后续每帧继续识别篮筐（hoop 原生篮网分区优先，无网时 rim 兜底）\n")
+                notifyLog(VideoAnalysisLocalization.string("video_analysis.log.calibration_complete_dynamic", default: "\n✅ Initial rim lock complete (dynamic mode)"))
+                notifyLog(VideoAnalysisLocalization.format("video_analysis.log.initial_position", default: "   • Initial position: x=%.3f, y=%.3f", Double(box.origin.x), Double(box.origin.y)))
+                notifyLog(VideoAnalysisLocalization.format("video_analysis.log.initial_size", default: "   • Initial size: w=%.3f, h=%.3f", Double(box.size.width), Double(box.size.height)))
+                notifyLog(VideoAnalysisLocalization.string("video_analysis.log.dynamic_tracking_note", default: "   • Continuing per-frame rim tracking (hoop-first / rim fallback)\n"))
             } else {
                 // 固定机位：篮筐位置已锁定，后续仅检测篮球，不再检测篮筐
                 inferenceService.updateLabelFilter(config.objectLabels)
-                notifyLog("\n✅ 校准完成！")
-                notifyLog("   • 目标位置: x=\(String(format: "%.3f", box.origin.x)), y=\(String(format: "%.3f", box.origin.y))")
-                notifyLog("   • 目标大小: w=\(String(format: "%.3f", box.size.width)), h=\(String(format: "%.3f", box.size.height))")
-                notifyLog("   • 已锁定篮筐位置，后续仅检测篮球\n")
+                notifyLog(VideoAnalysisLocalization.string("video_analysis.log.calibration_complete_fixed", default: "\n✅ Calibration complete"))
+                notifyLog(VideoAnalysisLocalization.format("video_analysis.log.target_position", default: "   • Target position: x=%.3f, y=%.3f", Double(box.origin.x), Double(box.origin.y)))
+                notifyLog(VideoAnalysisLocalization.format("video_analysis.log.target_size", default: "   • Target size: w=%.3f, h=%.3f", Double(box.size.width), Double(box.size.height)))
+                notifyLog(VideoAnalysisLocalization.string("video_analysis.log.fixed_tracking_note", default: "   • Rim locked; switching to basketball-only detection\n"))
             }
 
         case .eventDetected(let timestamp, let metadata, let verdict, let evidence):
@@ -617,12 +630,15 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             let minutes = Int(timestamp) / 60
             let seconds = Int(timestamp) % 60
             let currentRimBox = logicService.lockedRimBox
-            notifyLog("\n🎯 检测到事件 #\(globalIndex)（\(verdict == .made ? "进球" : "待确认")）")
-            notifyLog("   • 时间戳: \(String(format: "%.2f", timestamp))秒 (\(minutes):\(String(format: "%02d", seconds)))")
+            let verdictLabel = verdict == .made
+                ? VideoAnalysisLocalization.string("video_analysis.log.verdict_made", default: "Made")
+                : VideoAnalysisLocalization.string("video_analysis.log.verdict_review", default: "Needs review")
+            notifyLog(VideoAnalysisLocalization.format("video_analysis.log.event_detected", default: "\n🎯 Event #%d (%@)", globalIndex, verdictLabel))
+            notifyLog(VideoAnalysisLocalization.format("video_analysis.log.event_timestamp", default: "   • Timestamp: %.2fs (%d:%02d)", timestamp, minutes, seconds))
 
             // 触发剪辑（纳入 exportGroup 生命周期屏障）
             if let clipService = clipService {
-                notifyLog("   ✂️  开始剪辑...")
+                notifyLog(VideoAnalysisLocalization.string("video_analysis.log.clip_export_start", default: "   ✂️  Exporting clip..."))
                 exportGroup.enter()
                 clipService.exportClip(
                     from: videoURL,
@@ -641,15 +657,15 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                         )
                         self?.notifyClipCreated(enriched)
                     case .failure(let error):
-                        self?.notifyLog("   ❌ 剪辑失败: \(error.localizedDescription)")
+                        self?.notifyLog(VideoAnalysisLocalization.format("video_analysis.log.clip_export_failed", default: "   ❌ Clip export failed: %@", error.localizedDescription))
                     }
                 }
             } else {
-                notifyLog("   ℹ️  未配置剪辑服务，跳过剪辑")
+                notifyLog(VideoAnalysisLocalization.string("video_analysis.log.clip_export_skipped", default: "   ℹ️  Clip service not configured; skipping export"))
             }
 
         case .custom(let name, _):
-            notifyLog("📌 自定义事件: \(name)")
+            notifyLog(VideoAnalysisLocalization.format("video_analysis.log.custom_event", default: "📌 Custom event: %@", name))
         }
     }
 
@@ -662,7 +678,6 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         configEnabled: Bool
     ) -> Bool {
         if configEnabled { return true }
-        let safeAspect = max(0.1, orientedAspect)
         let distantRimTrigger: CGFloat = 0.055
         // 铁圈本身是扁椭圆，竖屏下同样按宽度判断是否属于超远景小篮筐（避免误把正常高度 ~0.02 的近/中景铁圈裁成超小方框）
         return rimBox.width > 0 && rimBox.width < distantRimTrigger

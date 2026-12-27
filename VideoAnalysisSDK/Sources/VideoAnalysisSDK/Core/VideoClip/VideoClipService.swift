@@ -151,7 +151,9 @@ public final class VideoClipService: VideoClipServiceProtocol {
         }
 
         guard let session = exportSession else {
-            completion(.failure(VideoAnalysisError.exportFailed("无法创建导出会话")))
+            completion(.failure(VideoAnalysisError.exportFailed(
+                VideoAnalysisLocalization.string("video_clip.error.create_export_session_failed", default: "Unable to create export session")
+            )))
             return
         }
 
@@ -208,14 +210,18 @@ public final class VideoClipService: VideoClipServiceProtocol {
                     }
 
                 case .failed:
-                    let error = sessionError ?? VideoAnalysisError.exportFailed("未知错误")
+                    let error = sessionError ?? VideoAnalysisError.exportFailed(
+                        VideoAnalysisLocalization.string("video_analysis.error.unknown_reason", default: "Unknown error")
+                    )
                     completion(.failure(error))
 
                 case .cancelled:
                     completion(.failure(VideoAnalysisError.cancelled))
 
                 default:
-                    completion(.failure(VideoAnalysisError.unknown("导出状态异常")))
+                    completion(.failure(VideoAnalysisError.unknown(
+                        VideoAnalysisLocalization.string("video_clip.error.unexpected_export_status", default: "Unexpected export status")
+                    )))
                 }
             }
         }

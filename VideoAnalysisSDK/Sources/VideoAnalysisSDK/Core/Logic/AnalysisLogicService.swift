@@ -195,13 +195,13 @@ public class AnalysisLogicService {
         }
 
         if config.debugMode {
-            print("\n🎯 初始化分析逻辑服务（双阶段穿框状态机）")
-            print("   • 目标标签: \(targetLabels.joined(separator: ", "))")
-            print("   • 对象标签: \(objectLabels.joined(separator: ", "))")
-            print("   • 校准帧数: \(config.calibrationFrames)")
-            print("   • 事件窗口: \(config.eventWindow)s")
-            print("   • 事件冷却: \(config.eventCooldown)s")
-            print("   • 灵敏度模式: \(config.sensitivity.rawValue)\n")
+            print("\n🎯 Initialized AnalysisLogicService (two-stage rim-pass state machine)")
+            print("   • Target labels: \(targetLabels.joined(separator: ", "))")
+            print("   • Object labels: \(objectLabels.joined(separator: ", "))")
+            print("   • Calibration frames: \(config.calibrationFrames)")
+            print("   • Event window: \(config.eventWindow)s")
+            print("   • Event cooldown: \(config.eventCooldown)s")
+            print("   • Sensitivity: \(config.sensitivity.rawValue)\n")
         }
     }
     
@@ -242,7 +242,7 @@ public class AnalysisLogicService {
             calibrationBuffer.append(Self.estimateRimBox(fromHoop: bestHoop.boundingBox.rect))
             lastRimSource = .hoop
             if config.debugMode && calibrationBuffer.count % 5 == 0 {
-                log("✅ 校准样本 \(calibrationBuffer.count)/\(requiredSamples): \(bestHoop.label) (置信度: \(String(format: "%.2f", bestHoop.confidence)))")
+                log(VideoAnalysisLocalization.format("analysis_logic.log.calibration_sample", default: "✅ Calibration sample %d/%d: %@ (conf: %.2f)", calibrationBuffer.count, requiredSamples, bestHoop.label, Double(bestHoop.confidence)))
             }
         } else {
             let rims = objects.filter {
@@ -250,13 +250,13 @@ public class AnalysisLogicService {
             }
             if config.debugMode && calibrationBuffer.count % 5 == 0 {
                 let allLabels = objects.map { $0.label }.joined(separator: ", ")
-                log("🔍 帧检测: 总对象=\(objects.count) [\(allLabels)], rim=\(rims.count)")
+                log(VideoAnalysisLocalization.format("analysis_logic.log.frame_detections", default: "🔍 Frame detections: total=%d [%@], rim=%d", objects.count, allLabels, rims.count))
             }
             if let bestRim = rims.max(by: { $0.confidence < $1.confidence }) {
                 calibrationBuffer.append(bestRim.boundingBox.rect)
                 lastRimSource = .rimFallback
                 if config.debugMode && calibrationBuffer.count % 5 == 0 {
-                    log("✅ 校准样本 \(calibrationBuffer.count)/\(requiredSamples): \(bestRim.label) (兜底, 置信度: \(String(format: "%.2f", bestRim.confidence)))")
+                    log(VideoAnalysisLocalization.format("analysis_logic.log.calibration_sample_fallback", default: "✅ Calibration sample %d/%d: %@ (fallback, conf: %.2f)", calibrationBuffer.count, requiredSamples, bestRim.label, Double(bestRim.confidence)))
                 }
             } else {
                 return nil
@@ -309,10 +309,10 @@ public class AnalysisLogicService {
         self.calibrationHoopBuffer.removeAll()
         
         if config.debugMode, let lockedBox = self.targetBox {
-            log("✅ 校准完成")
-            log("   篮筐位置: (\(String(format: "%.3f", lockedBox.midX)), \(String(format: "%.3f", lockedBox.midY))) 尺寸: \(String(format: "%.3f", lockedBox.width))×\(String(format: "%.3f", lockedBox.height))")
-            log("   篮筐口核心区: x=[\(String(format: "%.3f", targetZone!.minX)), \(String(format: "%.3f", targetZone!.maxX))], y=[\(String(format: "%.3f", targetZone!.minY)), \(String(format: "%.3f", targetZone!.maxY))]")
-            log("   篮网下方区: x=[\(String(format: "%.3f", belowTargetZone!.minX)), \(String(format: "%.3f", belowTargetZone!.maxX))], y=[\(String(format: "%.3f", belowTargetZone!.minY)), \(String(format: "%.3f", belowTargetZone!.maxY))]")
+            log(VideoAnalysisLocalization.string("analysis_logic.log.calibration_complete", default: "✅ Calibration complete"))
+            log(VideoAnalysisLocalization.format("analysis_logic.log.rim_position", default: "   Rim center: (%.3f, %.3f) size: %.3f×%.3f", Double(lockedBox.midX), Double(lockedBox.midY), Double(lockedBox.width), Double(lockedBox.height)))
+            log(VideoAnalysisLocalization.format("analysis_logic.log.target_zone", default: "   Rim entry zone: x=[%.3f, %.3f], y=[%.3f, %.3f]", Double(targetZone!.minX), Double(targetZone!.maxX), Double(targetZone!.minY), Double(targetZone!.maxY)))
+            log(VideoAnalysisLocalization.format("analysis_logic.log.below_zone", default: "   Net exit zone: x=[%.3f, %.3f], y=[%.3f, %.3f]", Double(belowTargetZone!.minX), Double(belowTargetZone!.maxX), Double(belowTargetZone!.minY), Double(belowTargetZone!.maxY)))
         }
     }
     
@@ -432,7 +432,7 @@ public class AnalysisLogicService {
                     )
                     updateZones(forHoop: smoothedHoop)
                     lastRimSource = .hoop
-                    logCallback?("🔄 [\(String(format: "%.0f", timestamp))s] 检测到机位轻微偏移(hoop)，已自动微调篮筐位置 -> (\(String(format: "%.3f", targetBox?.midX ?? 0)), \(String(format: "%.3f", targetBox?.midY ?? 0)))")
+                    logCallback?(VideoAnalysisLocalization.format("analysis_logic.log.recalibration_hoop", default: "🔄 [%.0fs] Detected slight camera shift (hoop); adjusted rim -> (%.3f, %.3f)", timestamp, Double(targetBox?.midX ?? 0), Double(targetBox?.midY ?? 0)))
                 } else {
                     let smoothed = CGRect(
                         x: currentRim.origin.x * 0.25 + candidateRim.origin.x * 0.75,
@@ -442,7 +442,7 @@ public class AnalysisLogicService {
                     )
                     updateZones(for: smoothed)
                     lastRimSource = .rimFallback
-                    logCallback?("🔄 [\(String(format: "%.0f", timestamp))s] 检测到机位轻微偏移(rim兜底)，已自动微调篮筐位置 -> (\(String(format: "%.3f", smoothed.midX)), \(String(format: "%.3f", smoothed.midY)))")
+                    logCallback?(VideoAnalysisLocalization.format("analysis_logic.log.recalibration_rim", default: "🔄 [%.0fs] Detected slight camera shift (rim fallback); adjusted rim -> (%.3f, %.3f)", timestamp, Double(smoothed.midX), Double(smoothed.midY)))
                 }
                 pendingRecalibrationBox = nil
                 pendingRecalibrationHoopBox = nil
@@ -599,7 +599,7 @@ public class AnalysisLogicService {
         if confirmLargeJump(rimAnchor: rimCandidate, timestamp: timestamp, wasLostLong: wasLostLong) {
             updateZones(for: rimCandidate)
             lastRimSource = .rimFallback
-            finalizeDynamicSnap(to: rimCandidate, sourceLabel: "rim兜底", timestamp: timestamp)
+            finalizeDynamicSnap(to: rimCandidate, sourceLabel: "rim fallback", timestamp: timestamp)
         }
     }
 
@@ -627,7 +627,7 @@ public class AnalysisLogicService {
         // 切镜/大幅跳变后清掉旧的穿框候选与球轨迹，避免跨镜头误判进球
         resetStageTwoState()
         ballTracker.reset()
-        logCallback?("📍 [\(String(format: "%.1f", timestamp))s] 动态机位检测到篮筐大幅移动(\(sourceLabel))，已切换 -> (\(String(format: "%.3f", rimBox.midX)), \(String(format: "%.3f", rimBox.midY)))")
+        logCallback?(VideoAnalysisLocalization.format("analysis_logic.log.dynamic_snap", default: "📍 [%.1fs] Dynamic camera detected large rim shift (%@); switched -> (%.3f, %.3f)", timestamp, sourceLabel, Double(rimBox.midX), Double(rimBox.midY)))
     }
 
     /// 供外部候选扫描（如 AI 决策动态机位模式）复用同一套 hoop 优先 / rim 兜底追踪逻辑。
@@ -712,8 +712,8 @@ public class AnalysisLogicService {
         if config.debugMode {
             let minutes = Int(timestamp) / 60
             let seconds = Int(timestamp) % 60
-            log("\n📊 [时间 \(minutes):\(String(format: "%02d", seconds)) | \(String(format: "%.2f", timestamp))s] 篮球×\(detectedBalls.count)")
-            log("   • ball (track #\(trackState.trackId), 置信度: \(String(format: "%.2f", trackState.confidence))) at (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y))) dy=\(String(format: "%+.4f", dy)) u=\(String(format: "%.2f", currentU)) bw=\(String(format: "%.2f", trackState.box.width / max(rim.width, 1e-4)))")
+            log("\n📊 [Time \(minutes):\(String(format: "%02d", seconds)) | \(String(format: "%.2f", timestamp))s] balls×\(detectedBalls.count)")
+            log("   • ball (track #\(trackState.trackId), conf: \(String(format: "%.2f", trackState.confidence))) at (\(String(format: "%.3f", center.x)), \(String(format: "%.3f", center.y))) dy=\(String(format: "%+.4f", dy)) u=\(String(format: "%.2f", currentU)) bw=\(String(format: "%.2f", trackState.box.width / max(rim.width, 1e-4)))")
         }
         
         let params = SensitivityParams.from(config.sensitivity)
@@ -795,10 +795,10 @@ public class AnalysisLogicService {
             }
             denseSamplingUntil = max(denseSamplingUntil, timestamp + 1.2)
             if config.debugMode {
-                log("   🏀 [阶段1] 命中筐口候选 (entered=\(enteredRimZone), crossed=\(crossedRimPlane), near=\(inProximityZone), minU=\(String(format: "%.2f", minRimEntryNormalizedOffset)))")
+                log("   🏀 [Stage 1] Rim entry candidate (entered=\(enteredRimZone), crossed=\(crossedRimPlane), near=\(inProximityZone), minU=\(String(format: "%.2f", minRimEntryNormalizedOffset)))")
             }
         } else if (enteredRimZone || crossedRimPlane || inProximityZone) && risingIntoUnderside && config.debugMode {
-            log("   ⚠️ 忽略自篮筐下方上弹擦框: lastY=\(String(format: "%.3f", previousCenter!.y)) dy=\(String(format: "%+.4f", dy))")
+            log("   ⚠️ Ignored upward bounce into rim underside: lastY=\(String(format: "%.3f", previousCenter!.y)) dy=\(String(format: "%+.4f", dy))")
         }
 
         // 穿网窗口到期：球仍可见但已离开篮网区，结算为证据不足；
@@ -859,19 +859,19 @@ public class AnalysisLogicService {
             pending.maxDrop = max(pending.maxDrop, center.y - pending.highestY)
 
             if pending.movingUpStreak >= strongEvidenceFrames {
-                log("   ⚠️ 强反证：篮筐下方向上反弹，判为未进（不生成片段）")
+                log("   ⚠️ Counter-evidence: upward rebound below rim; classified as miss")
                 recordMiss(pending, outcome: .rebound, at: timestamp)
                 resetStageTwoState()
                 return nil
             }
             if pending.lateralExitStreak >= strongEvidenceFrames {
-                log("   ⚠️ 强反证：横向飞出篮筐宽度带，判为未进（不生成片段）")
+                log("   ⚠️ Counter-evidence: lateral exit beyond rim width; classified as miss")
                 recordMiss(pending, outcome: .lateralExit, at: timestamp)
                 resetStageTwoState()
                 return nil
             }
             if pending.driftStreak >= strongEvidenceFrames {
-                log("   ⚠️ 强反证：水平漂移超出篮筐宽度，判为未进（不生成片段）")
+                log("   ⚠️ Counter-evidence: horizontal drift exceeded rim width; classified as miss")
                 recordMiss(pending, outcome: .driftExceeded, at: timestamp)
                 resetStageTwoState()
                 return nil
@@ -919,7 +919,7 @@ public class AnalysisLogicService {
             if validDrop && validDrift && validDriftRatio && passedThroughCore && notMovingUp && hasEnoughNetFrames && hasRimScaleBall && centeredInOpening {
                 goalTriggered = true
                 if config.debugMode {
-                    log("   ✨ [阶段2] 穿网确认！Δt=\(String(format: "%.2f", sinceEntry))s, Δy=\(String(format: "%.3f", netDropY)), |Δx|=\(String(format: "%.3f", horizontalDrift)), ratio=\(String(format: "%.2f", driftRatio)), coreU=\(String(format: "%.2f", minCoreU))")
+                    log("   ✨ [Stage 2] Net pass-through confirmed: Δt=\(String(format: "%.2f", sinceEntry))s, Δy=\(String(format: "%.3f", netDropY)), |Δx|=\(String(format: "%.3f", horizontalDrift)), ratio=\(String(format: "%.2f", driftRatio)), coreU=\(String(format: "%.2f", minCoreU))")
                 }
             } else if config.debugMode {
                 var reasons: [String] = []
@@ -928,13 +928,13 @@ public class AnalysisLogicService {
                 if !validDriftRatio { reasons.append("driftRatio=\(String(format: "%.2f", driftRatio))>\(String(format: "%.2f", params.maxDriftRatio))") }
                 if !passedThroughCore { reasons.append("coreU=\(String(format: "%.2f", minCoreU))>\(String(format: "%.2f", params.maxCoreU))") }
                 if !notMovingUp { reasons.append("movingUp(dy=\(String(format: "%+.4f", dy)))") }
-                if !hasEnoughNetFrames { reasons.append("篮下帧数=\(netFrames)<\(minConfirmedBelowZoneFrames)") }
-                if !hasRimScaleBall { reasons.append("球宽骤降(net=\(String(format: "%.2f", netBallWidthRatio))<rim=\(String(format: "%.2f", rimBallWidthRatio))*\(minNetToRimBallWidthRatio))") }
-                if !centeredInOpening { reasons.append("确认帧偏出筐口(u=\(String(format: "%.2f", currentU))>0.50)") }
-                log("   ⚠️ 过滤疑似打铁/弹框: \(reasons.joined(separator: ", "))")
+                if !hasEnoughNetFrames { reasons.append("belowFrames=\(netFrames)<\(minConfirmedBelowZoneFrames)") }
+                if !hasRimScaleBall { reasons.append("ballWidthDrop(net=\(String(format: "%.2f", netBallWidthRatio))<rim=\(String(format: "%.2f", rimBallWidthRatio))*\(minNetToRimBallWidthRatio))") }
+                if !centeredInOpening { reasons.append("offCenter(u=\(String(format: "%.2f", currentU))>0.50)") }
+                log("   ⚠️ Filtered suspected miss/rim-out: \(reasons.joined(separator: ", "))")
             }
         } else if inNetZone && config.debugMode {
-            log("   ⚠️ 球在篮网区但未先经过篮筐口核心区 (sinceEntry=\(String(format: "%.2f", sinceEntry))s)，忽略")
+            log("   ⚠️ Ball in net zone without prior rim entry (sinceEntry=\(String(format: "%.2f", sinceEntry))s); ignored")
         }
         
         // 宽松模式兜底：针对扣篮/篮筐遮挡导致未检出阶段1，但在篮网正下方连续垂直快速穿出
@@ -949,7 +949,7 @@ public class AnalysisLogicService {
                 if netPlungeStreak >= 3 && (center.y - netPlungeStartY) >= rim.height * 1.3 {
                     goalTriggered = true
                     if config.debugMode {
-                        log("   ✨ [兜底模式] 篮网正下方连续垂直穿出确认 (streak=\(netPlungeStreak), Δy=\(String(format: "%.3f", center.y - netPlungeStartY)))")
+                        log("   ✨ [Fallback] Consecutive vertical net plunge confirmed (streak=\(netPlungeStreak), Δy=\(String(format: "%.3f", center.y - netPlungeStartY)))")
                     }
                 }
             } else {
@@ -970,7 +970,7 @@ public class AnalysisLogicService {
                 horizontalDrift: pendingGoal.map { Double($0.maxDrift) }
             )
             if config.debugMode {
-                log("   🎉 ✅ 进球判定成功！")
+                log("   🎉 ✅ Goal confirmed!")
             }
             resetStageTwoState()
             return .eventDetected(timestamp: timestamp, metadata: nil, verdict: .made, evidence: evidence)
