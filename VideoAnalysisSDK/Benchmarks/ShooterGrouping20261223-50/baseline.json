@@ -1,0 +1,43 @@
+{
+  "dataset": "20261223 场次 前50条",
+  "generatedAt": "2026-12-27T09:11:42.389+00:00",
+  "groundTruth": "manual.json（20 条身份标注 / 7 位真实球员；lockAudit 50 条）",
+  "models": "release app Resources (best / yolo11n-pose / osnet_x1_0_msmt17 / dinov2_vits14)",
+  "baselineCommit": "26d9c6c",
+  "personStrategies": {
+    "mask_debackground": {
+      "accuracy": 0.65,
+      "ari": 0.2172,
+      "elapsedSeconds": 116.6,
+      "f1": 0.32,
+      "precision": 0.3077,
+      "recall": 0.3333,
+      "bCubedF1": 0.6308,
+      "vMeasure": 0.6663,
+      "hungarianAccuracy": 0.55,
+      "groupCount": 10,
+      "clustersEvaluatedLabels": 8,
+      "needsReview": 12,
+      "maskFailed": 10,
+      "multiPersonMask": 3,
+      "unassigned": 0,
+      "lockAudit": {
+        "labeledLock": 47,
+        "lockCorrect": 41,
+        "lockWrong": 6,
+        "lockAccuracy": 0.8723
+      },
+      "correct15": {
+        "bCubedF1": 0.7444,
+        "vMeasure": 0.7761,
+        "hungarianAccuracy": 0.6,
+        "f1": 0.4615,
+        "precision": 0.4615,
+        "recall": 0.4615,
+        "accuracy": 0.8,
+        "ari": 0.3855,
+        "groupCount": 7
+      }
+    }
+  }
+}

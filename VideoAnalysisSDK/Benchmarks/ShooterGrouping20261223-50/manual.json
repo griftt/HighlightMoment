@@ -1,0 +1,817 @@
+{
+  "session": "20261223_first50_keep",
+  "exportedAt": "2026-12-27T08:41:14.900Z",
+  "baselineCommit": "26d9c6c",
+  "baselineStrategy": "mask_debackground",
+  "metricsOnLabeled": {
+    "total": 50,
+    "labeledLock": 47,
+    "lockCorrect": 41,
+    "lockWrong": 6,
+    "lockOffscreen": 0,
+    "lockAccuracy": 0.8723404255319149,
+    "labeledPlayer": 20,
+    "uniqueTruePlayers": 7,
+    "precision": 0.3076923076923077,
+    "recall": 0.3333333333333333,
+    "f1": 0.32,
+    "accuracy": 0.65,
+    "ari": 0.21715947649054776,
+    "splitPlayers": 3,
+    "mergedGroups": 3
+  },
+  "players": [
+    {
+      "id": "p_01",
+      "name": "Player_C"
+    },
+    {
+      "id": "p_02",
+      "name": "黑矮"
+    },
+    {
+      "id": "p_03",
+      "name": "skyo"
+    },
+    {
+      "id": "p_04",
+      "name": "Player_A"
+    },
+    {
+      "id": "p_05",
+      "name": "我"
+    },
+    {
+      "id": "p_06",
+      "name": "黑瘦"
+    },
+    {
+      "id": "p_07",
+      "name": "黑肥"
+    }
+  ],
+  "assignments": [
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_1_13s.mp4",
+      "seqIndex": 1,
+      "clipNumber": 1,
+      "fileName": "clip_1_13s.mp4",
+      "playerId": "p_01",
+      "playerName": "Player_C"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_9_90s.mp4",
+      "seqIndex": 7,
+      "clipNumber": 9,
+      "fileName": "clip_9_90s.mp4",
+      "playerId": "p_02",
+      "playerName": "黑矮"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_11_200s.mp4",
+      "seqIndex": 9,
+      "clipNumber": 11,
+      "fileName": "clip_11_200s.mp4",
+      "playerId": "p_02",
+      "playerName": "黑矮"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_18_364s.mp4",
+      "seqIndex": 15,
+      "clipNumber": 18,
+      "fileName": "clip_18_364s.mp4",
+      "playerId": "p_03",
+      "playerName": "skyo"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_21_432s.mp4",
+      "seqIndex": 18,
+      "clipNumber": 21,
+      "fileName": "clip_21_432s.mp4",
+      "playerId": "p_04",
+      "playerName": "Player_A"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_26_555s.mp4",
+      "seqIndex": 23,
+      "clipNumber": 26,
+      "fileName": "clip_26_555s.mp4",
+      "playerId": "p_03",
+      "playerName": "skyo"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_30_632s.mp4",
+      "seqIndex": 27,
+      "clipNumber": 30,
+      "fileName": "clip_30_632s.mp4",
+      "playerId": "p_05",
+      "playerName": "我"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_32_680s.mp4",
+      "seqIndex": 29,
+      "clipNumber": 32,
+      "fileName": "clip_32_680s.mp4",
+      "playerId": "p_02",
+      "playerName": "黑矮"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_34_705s.mp4",
+      "seqIndex": 31,
+      "clipNumber": 34,
+      "fileName": "clip_34_705s.mp4",
+      "playerId": "p_01",
+      "playerName": "Player_C"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_35_735s.mp4",
+      "seqIndex": 32,
+      "clipNumber": 35,
+      "fileName": "clip_35_735s.mp4",
+      "playerId": "p_04",
+      "playerName": "Player_A"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_37_773s.mp4",
+      "seqIndex": 34,
+      "clipNumber": 37,
+      "fileName": "clip_37_773s.mp4",
+      "playerId": "p_01",
+      "playerName": "Player_C"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_38_788s.mp4",
+      "seqIndex": 35,
+      "clipNumber": 38,
+      "fileName": "clip_38_788s.mp4",
+      "playerId": "p_06",
+      "playerName": "黑瘦"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_39_810s.mp4",
+      "seqIndex": 36,
+      "clipNumber": 39,
+      "fileName": "clip_39_810s.mp4",
+      "playerId": "p_03",
+      "playerName": "skyo"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_41_902s.mp4",
+      "seqIndex": 38,
+      "clipNumber": 41,
+      "fileName": "clip_41_902s.mp4",
+      "playerId": "p_07",
+      "playerName": "黑肥"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_42_909s.mp4",
+      "seqIndex": 39,
+      "clipNumber": 42,
+      "fileName": "clip_42_909s.mp4",
+      "playerId": "p_05",
+      "playerName": "我"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_48_1066s.mp4",
+      "seqIndex": 45,
+      "clipNumber": 48,
+      "fileName": "clip_48_1066s.mp4",
+      "playerId": "p_01",
+      "playerName": "Player_C"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_50_1076s.mp4",
+      "seqIndex": 47,
+      "clipNumber": 50,
+      "fileName": "clip_50_1076s.mp4",
+      "playerId": "p_06",
+      "playerName": "黑瘦"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_51_1087s.mp4",
+      "seqIndex": 48,
+      "clipNumber": 51,
+      "fileName": "clip_51_1087s.mp4",
+      "playerId": "p_05",
+      "playerName": "我"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_52_1128s.mp4",
+      "seqIndex": 49,
+      "clipNumber": 52,
+      "fileName": "clip_52_1128s.mp4",
+      "playerId": "p_05",
+      "playerName": "我"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_53_1147s.mp4",
+      "seqIndex": 50,
+      "clipNumber": 53,
+      "fileName": "clip_53_1147s.mp4",
+      "playerId": "p_05",
+      "playerName": "我"
+    }
+  ],
+  "lockAudit": [
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_1_13s.mp4",
+      "seqIndex": 1,
+      "clipNumber": 1,
+      "fileName": "clip_1_13s.mp4",
+      "baselineGroupId": "Player_I",
+      "baselineNeedsReview": true,
+      "lockStatus": "wrong_person",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "Player_C",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_2_27s.mp4",
+      "seqIndex": 2,
+      "clipNumber": 2,
+      "fileName": "clip_2_27s.mp4",
+      "baselineGroupId": "Player_B",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_3_33s.mp4",
+      "seqIndex": 3,
+      "clipNumber": 3,
+      "fileName": "clip_3_33s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_4_39s.mp4",
+      "seqIndex": 4,
+      "clipNumber": 4,
+      "fileName": "clip_4_39s.mp4",
+      "baselineGroupId": "Player_D",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_5_58s.mp4",
+      "seqIndex": 5,
+      "clipNumber": 5,
+      "fileName": "clip_5_58s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_7_74s.mp4",
+      "seqIndex": 6,
+      "clipNumber": 7,
+      "fileName": "clip_7_74s.mp4",
+      "baselineGroupId": "Player_D",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_9_90s.mp4",
+      "seqIndex": 7,
+      "clipNumber": 9,
+      "fileName": "clip_9_90s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "黑矮",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_10_119s.mp4",
+      "seqIndex": 8,
+      "clipNumber": 10,
+      "fileName": "clip_10_119s.mp4",
+      "baselineGroupId": "Player_B",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_11_200s.mp4",
+      "seqIndex": 9,
+      "clipNumber": 11,
+      "fileName": "clip_11_200s.mp4",
+      "baselineGroupId": "Player_H",
+      "baselineNeedsReview": true,
+      "lockStatus": "wrong_person",
+      "groupVerdict": "correct_group",
+      "truePlayerName": "黑矮",
+      "note": "重叠了"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_12_212s.mp4",
+      "seqIndex": 10,
+      "clipNumber": 12,
+      "fileName": "clip_12_212s.mp4",
+      "baselineGroupId": "Player_D",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_14_292s.mp4",
+      "seqIndex": 11,
+      "clipNumber": 14,
+      "fileName": "clip_14_292s.mp4",
+      "baselineGroupId": "Player_E",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": "Player_A  组重复了"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_15_302s.mp4",
+      "seqIndex": 12,
+      "clipNumber": 15,
+      "fileName": "clip_15_302s.mp4",
+      "baselineGroupId": "Player_E",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": "Player_A  组重复了"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_16_340s.mp4",
+      "seqIndex": 13,
+      "clipNumber": 16,
+      "fileName": "clip_16_340s.mp4",
+      "baselineGroupId": "Player_B",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_17_349s.mp4",
+      "seqIndex": 14,
+      "clipNumber": 17,
+      "fileName": "clip_17_349s.mp4",
+      "baselineGroupId": "Player_G",
+      "baselineNeedsReview": true,
+      "lockStatus": "unlabeled",
+      "groupVerdict": "unlabeled",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_18_364s.mp4",
+      "seqIndex": 15,
+      "clipNumber": 18,
+      "fileName": "clip_18_364s.mp4",
+      "baselineGroupId": "Player_B",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "skyo",
+      "note": "我刚好在防守他，稍微伸手了"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_19_381s.mp4",
+      "seqIndex": 16,
+      "clipNumber": 19,
+      "fileName": "clip_19_381s.mp4",
+      "baselineGroupId": "Player_E",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": "Player_A  组重复了"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_20_390s.mp4",
+      "seqIndex": 17,
+      "clipNumber": 20,
+      "fileName": "clip_20_390s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_21_432s.mp4",
+      "seqIndex": 18,
+      "clipNumber": 21,
+      "fileName": "clip_21_432s.mp4",
+      "baselineGroupId": "Player_F",
+      "baselineNeedsReview": true,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "Player_A",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_22_451s.mp4",
+      "seqIndex": 19,
+      "clipNumber": 22,
+      "fileName": "clip_22_451s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_23_478s.mp4",
+      "seqIndex": 20,
+      "clipNumber": 23,
+      "fileName": "clip_23_478s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "unlabeled",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_24_501s.mp4",
+      "seqIndex": 21,
+      "clipNumber": 24,
+      "fileName": "clip_24_501s.mp4",
+      "baselineGroupId": "Player_G",
+      "baselineNeedsReview": false,
+      "lockStatus": "unlabeled",
+      "groupVerdict": "unlabeled",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_25_528s.mp4",
+      "seqIndex": 22,
+      "clipNumber": 25,
+      "fileName": "clip_25_528s.mp4",
+      "baselineGroupId": "Player_B",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_26_555s.mp4",
+      "seqIndex": 23,
+      "clipNumber": 26,
+      "fileName": "clip_26_555s.mp4",
+      "baselineGroupId": "Player_B",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "skyo",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_27_566s.mp4",
+      "seqIndex": 24,
+      "clipNumber": 27,
+      "fileName": "clip_27_566s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_28_578s.mp4",
+      "seqIndex": 25,
+      "clipNumber": 28,
+      "fileName": "clip_28_578s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_29_627s.mp4",
+      "seqIndex": 26,
+      "clipNumber": 29,
+      "fileName": "clip_29_627s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_30_632s.mp4",
+      "seqIndex": 27,
+      "clipNumber": 30,
+      "fileName": "clip_30_632s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": true,
+      "lockStatus": "wrong_person",
+      "groupVerdict": "correct_group",
+      "truePlayerName": "我",
+      "note": "我刚好做了投篮动作"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_31_674s.mp4",
+      "seqIndex": 28,
+      "clipNumber": 31,
+      "fileName": "clip_31_674s.mp4",
+      "baselineGroupId": "Player_D",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_32_680s.mp4",
+      "seqIndex": 29,
+      "clipNumber": 32,
+      "fileName": "clip_32_680s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "wrong_person",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "黑矮",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_33_698s.mp4",
+      "seqIndex": 30,
+      "clipNumber": 33,
+      "fileName": "clip_33_698s.mp4",
+      "baselineGroupId": "Player_C",
+      "baselineNeedsReview": true,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_34_705s.mp4",
+      "seqIndex": 31,
+      "clipNumber": 34,
+      "fileName": "clip_34_705s.mp4",
+      "baselineGroupId": "Player_H",
+      "baselineNeedsReview": true,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": "Player_C",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_35_735s.mp4",
+      "seqIndex": 32,
+      "clipNumber": 35,
+      "fileName": "clip_35_735s.mp4",
+      "baselineGroupId": "Player_F",
+      "baselineNeedsReview": true,
+      "lockStatus": "wrong_person",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "Player_A",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_36_760s.mp4",
+      "seqIndex": 33,
+      "clipNumber": 36,
+      "fileName": "clip_36_760s.mp4",
+      "baselineGroupId": "Player_D",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_37_773s.mp4",
+      "seqIndex": 34,
+      "clipNumber": 37,
+      "fileName": "clip_37_773s.mp4",
+      "baselineGroupId": "Player_F",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "Player_C",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_38_788s.mp4",
+      "seqIndex": 35,
+      "clipNumber": 38,
+      "fileName": "clip_38_788s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "黑瘦",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_39_810s.mp4",
+      "seqIndex": 36,
+      "clipNumber": 39,
+      "fileName": "clip_39_810s.mp4",
+      "baselineGroupId": "Player_B",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "skyo",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_40_882s.mp4",
+      "seqIndex": 37,
+      "clipNumber": 40,
+      "fileName": "clip_40_882s.mp4",
+      "baselineGroupId": "Player_B",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_41_902s.mp4",
+      "seqIndex": 38,
+      "clipNumber": 41,
+      "fileName": "clip_41_902s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "黑肥",
+      "note": "两个人重叠了"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_42_909s.mp4",
+      "seqIndex": 39,
+      "clipNumber": 42,
+      "fileName": "clip_42_909s.mp4",
+      "baselineGroupId": "Player_J",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "我",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_43_992s.mp4",
+      "seqIndex": 40,
+      "clipNumber": 43,
+      "fileName": "clip_43_992s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": false,
+      "lockStatus": "wrong_person",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_44_1023s.mp4",
+      "seqIndex": 41,
+      "clipNumber": 44,
+      "fileName": "clip_44_1023s.mp4",
+      "baselineGroupId": "Player_G",
+      "baselineNeedsReview": false,
+      "lockStatus": "unlabeled",
+      "groupVerdict": "unlabeled",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_45_1030s.mp4",
+      "seqIndex": 42,
+      "clipNumber": 45,
+      "fileName": "clip_45_1030s.mp4",
+      "baselineGroupId": "Player_C",
+      "baselineNeedsReview": true,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_46_1038s.mp4",
+      "seqIndex": 43,
+      "clipNumber": 46,
+      "fileName": "clip_46_1038s.mp4",
+      "baselineGroupId": "Player_C",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_47_1053s.mp4",
+      "seqIndex": 44,
+      "clipNumber": 47,
+      "fileName": "clip_47_1053s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": true,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_48_1066s.mp4",
+      "seqIndex": 45,
+      "clipNumber": 48,
+      "fileName": "clip_48_1066s.mp4",
+      "baselineGroupId": "Player_F",
+      "baselineNeedsReview": true,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "Player_C",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_49_1073s.mp4",
+      "seqIndex": 46,
+      "clipNumber": 49,
+      "fileName": "clip_49_1073s.mp4",
+      "baselineGroupId": "Player_C",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "correct_group",
+      "truePlayerName": null,
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_50_1076s.mp4",
+      "seqIndex": 47,
+      "clipNumber": 50,
+      "fileName": "clip_50_1076s.mp4",
+      "baselineGroupId": "Player_A",
+      "baselineNeedsReview": true,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "黑瘦",
+      "note": "两个人站一起了"
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_51_1087s.mp4",
+      "seqIndex": 48,
+      "clipNumber": 51,
+      "fileName": "clip_51_1087s.mp4",
+      "baselineGroupId": "Player_E",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "我",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_52_1128s.mp4",
+      "seqIndex": 49,
+      "clipNumber": 52,
+      "fileName": "clip_52_1128s.mp4",
+      "baselineGroupId": "Player_C",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "我",
+      "note": ""
+    },
+    {
+      "clipId": "DJI_20261223191639_0215_D_同场2段/clip_53_1147s.mp4",
+      "seqIndex": 50,
+      "clipNumber": 53,
+      "fileName": "clip_53_1147s.mp4",
+      "baselineGroupId": "Player_C",
+      "baselineNeedsReview": false,
+      "lockStatus": "correct",
+      "groupVerdict": "wrong_group",
+      "truePlayerName": "我",
+      "note": ""
+    }
+  ]
+}

@@ -103,6 +103,19 @@ public final class ShooterGroupingService {
         var osnetOnlyFallbackCrop: CGImage?
         /// 与 `preparedFrames` 一一对应的帧质量权重（重叠度/时间/掩码质量）；缺省时按 1.0 处理
         var preparedFrameWeights: [Float] = []
+        /// 主帧（avatar 帧，idx == 0）观察到的人体实例数；0 表示该帧无有效 Mask 证据
+        var primaryMaskInstanceCount: Int = 0
+        /// 保留帧中观察到人体实例数 > 1 的帧数（仅诊断用，不参与主帧规则）
+        var multiInstanceMaskFrameCount: Int = 0
+        /// 保留帧中携带有效 Mask 证据（maskInstanceCount != nil）的总帧数（仅诊断用）
+        var keptMaskFrameCount: Int = 0
+        /// 任一保留帧的 Mask 是否触发过方形灰底重试（仅诊断用）
+        var maskRetryUsed: Bool = false
+
+        /// 基础复核标记 + 主帧多实例 Mask 证据；不改变聚类与 groupId
+        var requiresReview: Bool {
+            needsReview || primaryMaskInstanceCount > 1
+        }
     }
 
     internal struct Dependencies {
@@ -608,7 +621,7 @@ public final class ShooterGroupingService {
                         embedding: fused?.embedding,
                         modalityEmbedding: fused?.modalityEmbedding,
                         frameEmbeddings: fused?.keptFrames ?? [],
-                        needsReview: draft.needsReview || fused == nil,
+                        needsReview: draft.requiresReview || fused == nil,
                         shotTimestamp: draft.shotTimestamp,
                         bestOverlap: draft.bestOverlap,
                         avatarJPEG: draft.avatarJPEG,
@@ -879,7 +892,7 @@ public final class ShooterGroupingService {
             embedding: finalEmbedding,
             modalityEmbedding: aggregated?.modalityEmbedding,
             frameEmbeddings: aggregated?.keptFrames ?? [],
-            needsReview: draft.needsReview || finalEmbedding == nil,
+            needsReview: draft.requiresReview || finalEmbedding == nil,
             shotTimestamp: draft.shotTimestamp,
             bestOverlap: draft.bestOverlap,
             avatarJPEG: draft.avatarJPEG,
@@ -1301,6 +1314,10 @@ public final class ShooterGroupingService {
         //    真正的 OSNet/DINOv2 特征提取在阶段 2/3（串行低内存）或 analyzeSingleClip（并行常驻）完成
         var preparedFrames: [PreparedEmbeddingFrame] = []
         var preparedFrameWeights: [Float] = []
+        var primaryMaskInstanceCount = 0
+        var multiInstanceMaskFrameCount = 0
+        var keptMaskFrameCount = 0
+        var maskRetryUsed = false
         var firstFallbackCrop: CGImage?
         var avatarJPEG: Data?
         var shooterStandingBoxes: [CGRect] = []
@@ -1356,6 +1373,9 @@ public final class ShooterGroupingService {
                 torsoLocalRect: torsoLocalRect,
                 sampleColor: item.overlap <= 0.25
             )
+            if idx == 0 {
+                primaryMaskInstanceCount = preparedInfo.maskInstanceCount ?? 0
+            }
 
             if item.overlap <= 0.25 {
                 if let maskedColor = preparedInfo.jerseyColor {
@@ -1376,6 +1396,15 @@ public final class ShooterGroupingService {
                 let weight = overlapFactor * timeFactor * preparedInfo.qualityWeight
                 preparedFrames.append(prepared)
                 preparedFrameWeights.append(max(0.1, weight))
+                if let instanceCount = preparedInfo.maskInstanceCount {
+                    keptMaskFrameCount += 1
+                    if instanceCount > 1 {
+                        multiInstanceMaskFrameCount += 1
+                    }
+                }
+                if preparedInfo.maskRetryUsed {
+                    maskRetryUsed = true
+                }
                 if preparedFrames.count >= 5 { break }
             }
         }
@@ -1392,7 +1421,11 @@ public final class ShooterGroupingService {
             sceneHeightSamples: sceneHeightSamples,
             preparedFrames: preparedFrames,
             osnetOnlyFallbackCrop: firstFallbackCrop,
-            preparedFrameWeights: preparedFrameWeights
+            preparedFrameWeights: preparedFrameWeights,
+            primaryMaskInstanceCount: primaryMaskInstanceCount,
+            multiInstanceMaskFrameCount: multiInstanceMaskFrameCount,
+            keptMaskFrameCount: keptMaskFrameCount,
+            maskRetryUsed: maskRetryUsed
         )
     }
 
@@ -1469,6 +1502,15 @@ public final class ShooterGroupingService {
     /// - `.maskDebackground`（人体分割）：Vision 原生人体实例 Mask 剥离背景与重叠防守人
     /// - `.clipMaskTracking`（掩码追踪）：结合实例 Mask 纯度筛选脏帧 + 纯人体裁片
     /// - `.teamUniform`（队服模式）：下身鞋袜(55%) + 头部/发型(25%) + 全身轮廓(20%)
+    private struct PreparedStrategyFrameResult {
+        let frame: PreparedEmbeddingFrame?
+        let jerseyColor: JerseyColorSample?
+        let qualityWeight: Float
+        /// 仅在 Mask 推理成功时记录；nil 表示该帧没有可用的 Mask 证据
+        let maskInstanceCount: Int?
+        let maskRetryUsed: Bool
+    }
+
     private func prepareStrategyFrame(
         fullImg: CGImage,
         personBox: CGRect,
@@ -1476,11 +1518,17 @@ public final class ShooterGroupingService {
         fallbackCrop: CGImage,
         torsoLocalRect: CGRect,
         sampleColor: Bool
-    ) -> (frame: PreparedEmbeddingFrame?, jerseyColor: JerseyColorSample?, qualityWeight: Float) {
+    ) -> PreparedStrategyFrameResult {
         switch config.localStrategy {
         case .standard, .fullGameTracking:
             let crop = cropCGImage(fullImg, normalizedTopLeftRect: insetBox) ?? fallbackCrop
-            return (.single(primary: crop, fallback: nil, osnetWeight: 0.60), nil, 1.0)
+            return PreparedStrategyFrameResult(
+                frame: .single(primary: crop, fallback: nil, osnetWeight: 0.60),
+                jerseyColor: nil,
+                qualityWeight: 1.0,
+                maskInstanceCount: nil,
+                maskRetryUsed: false
+            )
 
         case .maskDebackground:
             let baseCrop = cropCGImage(fullImg, normalizedTopLeftRect: personBox) ?? fallbackCrop
@@ -1498,16 +1546,34 @@ public final class ShooterGroupingService {
                 let qualityWeight: Float = (extraction.coverage < 0.08 || extraction.centerOffset > 0.34)
                     ? 0.35
                     : Float(max(0.5, 1.0 - extraction.centerOffset))
-                return (.single(primary: extraction.maskedImage, fallback: fallback, osnetWeight: 0.60), jerseyColor, qualityWeight)
+                return PreparedStrategyFrameResult(
+                    frame: .single(primary: extraction.maskedImage, fallback: fallback, osnetWeight: 0.60),
+                    jerseyColor: jerseyColor,
+                    qualityWeight: qualityWeight,
+                    maskInstanceCount: extraction.maskInstanceCount,
+                    maskRetryUsed: extraction.maskRetryUsed
+                )
             }
-            return (.single(primary: fallback, fallback: nil, osnetWeight: 0.60), nil, 0.70)
+            return PreparedStrategyFrameResult(
+                frame: .single(primary: fallback, fallback: nil, osnetWeight: 0.60),
+                jerseyColor: nil,
+                qualityWeight: 0.70,
+                maskInstanceCount: nil,
+                maskRetryUsed: false
+            )
 
         case .clipMaskTracking:
             let baseCrop = cropCGImage(fullImg, normalizedTopLeftRect: personBox) ?? fallbackCrop
             // 单次调用完成纯度质检 + 去背景 + 前景取色（消除原先重复跑 2 次 Vision Mask 的耗时）
             if let extraction = PersonMaskHelper.extractCenterPerson(from: baseCrop) {
                 if extraction.coverage < 0.08 || extraction.centerOffset > 0.34 {
-                    return (nil, nil, 0.0)
+                    return PreparedStrategyFrameResult(
+                        frame: nil,
+                        jerseyColor: nil,
+                        qualityWeight: 0.0,
+                        maskInstanceCount: extraction.maskInstanceCount,
+                        maskRetryUsed: extraction.maskRetryUsed
+                    )
                 }
                 let jerseyColor: JerseyColorSample? = sampleColor
                     ? PersonMaskHelper.sampleMaskedTorsoColor(
@@ -1518,9 +1584,21 @@ public final class ShooterGroupingService {
                     )
                     : nil
                 let qualityWeight = Float(max(0.5, 1.0 - extraction.centerOffset))
-                return (.single(primary: extraction.maskedImage, fallback: fallbackCrop, osnetWeight: 0.60), jerseyColor, qualityWeight)
+                return PreparedStrategyFrameResult(
+                    frame: .single(primary: extraction.maskedImage, fallback: fallbackCrop, osnetWeight: 0.60),
+                    jerseyColor: jerseyColor,
+                    qualityWeight: qualityWeight,
+                    maskInstanceCount: extraction.maskInstanceCount,
+                    maskRetryUsed: extraction.maskRetryUsed
+                )
             }
-            return (.single(primary: fallbackCrop, fallback: nil, osnetWeight: 0.60), nil, 0.70)
+            return PreparedStrategyFrameResult(
+                frame: .single(primary: fallbackCrop, fallback: nil, osnetWeight: 0.60),
+                jerseyColor: nil,
+                qualityWeight: 0.70,
+                maskInstanceCount: nil,
+                maskRetryUsed: false
+            )
 
         case .teamUniform:
             // 下身（球鞋 + 袜子 + 小腿，占底部 42%）
@@ -1546,17 +1624,24 @@ public final class ShooterGroupingService {
             }
             parts.append(PreparedCropPart(image: fallbackCrop, weight: 0.20, osnetWeight: 0.35))
             let baseCrop = cropCGImage(fullImg, normalizedTopLeftRect: personBox) ?? fallbackCrop
-            let maskedColor: JerseyColorSample? = sampleColor
-                ? PersonMaskHelper.extractCenterPerson(from: baseCrop).flatMap { extraction in
-                    PersonMaskHelper.sampleMaskedTorsoColor(
-                        croppedImage: baseCrop,
-                        maskBuffer: extraction.maskBuffer,
-                        instanceId: extraction.chosenInstanceId,
-                        normalizedTorsoRect: torsoLocalRect
-                    )
-                }
+            let extraction: CenterPersonExtraction? = sampleColor
+                ? PersonMaskHelper.extractCenterPerson(from: baseCrop)
                 : nil
-            return (.weightedParts(parts: parts, fallback: fallbackCrop, osnetWeight: 0.35), maskedColor, 1.0)
+            let maskedColor: JerseyColorSample? = extraction.flatMap { extraction in
+                PersonMaskHelper.sampleMaskedTorsoColor(
+                    croppedImage: baseCrop,
+                    maskBuffer: extraction.maskBuffer,
+                    instanceId: extraction.chosenInstanceId,
+                    normalizedTorsoRect: torsoLocalRect
+                )
+            }
+            return PreparedStrategyFrameResult(
+                frame: .weightedParts(parts: parts, fallback: fallbackCrop, osnetWeight: 0.35),
+                jerseyColor: maskedColor,
+                qualityWeight: 1.0,
+                maskInstanceCount: extraction?.maskInstanceCount,
+                maskRetryUsed: extraction?.maskRetryUsed ?? false
+            )
         }
     }
 
