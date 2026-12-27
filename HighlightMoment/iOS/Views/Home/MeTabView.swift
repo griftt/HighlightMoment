@@ -3,8 +3,8 @@
 //  MeTabView.swift
 //  HighlightMoment
 //
-//  一级页 Tab 3 · 我的（顶部品牌栏 + 快捷设置键、旗舰级动效篮球数据统计主卡、
-//  V1 创始免费版卡位、默认参数与拍摄指南设置、底部轻量工具链）
+//  一级页 Tab 3 · 我的（顶部 MY COURT + 快捷设置键、动效篮球数据统计主卡、
+//  单行 V1 创始版徽章条、极简 4 行烟熏玻璃分组卡、静默版本号页脚）
 //  严格不放「导入新比赛」按钮（导入统一收口在首页）。
 //
 
@@ -67,14 +67,12 @@ struct MeTabView: View {
 
     private var compactPresetSummary: String {
         let cam = settings.cameraMode == CameraMode.dynamic.rawValue
-            ? IOSLocalization.t("ios_import_camera_dynamic")
-            : IOSLocalization.t("ios_import_camera_fixed")
+            ? IOSLocalization.t("ios_v3_me_cam_dynamic")
+            : IOSLocalization.t("ios_v3_me_cam_fixed")
         let sens = settings.detectionSensitivity == DetectionSensitivity.balanced.rawValue
-            ? IOSLocalization.t("settings_mode_balanced")
-            : IOSLocalization.t("settings_mode_loose")
-        let lead = String(format: "%.0fs", settings.clipLeadSeconds)
-        let trail = String(format: "%.0fs", settings.clipTrailSeconds)
-        return "\(cam) · \(sens) · -\(lead)/+\(trail)"
+            ? IOSLocalization.t("ios_v3_me_sens_balanced")
+            : IOSLocalization.t("ios_v3_me_sens_loose")
+        return "\(cam) · \(sens)"
     }
 
     private var formattedCacheSize: String {
@@ -92,10 +90,10 @@ struct MeTabView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
                     topBar
-                    editorialHeader
                     heroStatsCard
-                    planAndPreferencesSection
-                    quietFooterLinks
+                    foundingBadgeStrip
+                    groupedActionsCard
+                    versionFooter
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 6)
@@ -139,7 +137,7 @@ struct MeTabView: View {
         }
     }
 
-    // MARK: - Top Bar & Editorial Header
+    // MARK: - Top Bar
 
     private var topBar: some View {
         HStack {
@@ -154,14 +152,6 @@ struct MeTabView: View {
                 onOpenSettings()
             }
         }
-    }
-
-    private var editorialHeader: some View {
-        Text(IOSLocalization.t("ios_v3_me_headline"))
-            .font(.system(size: 25, weight: .bold))
-            .tracking(-0.4)
-            .foregroundStyle(IOSDesign.textPrimary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Flagship Animated Basketball Stats Hero Card
@@ -398,151 +388,163 @@ struct MeTabView: View {
             .padding(.horizontal, 4)
     }
 
-    // MARK: - Founding V1 Plan Slot + Settings Rows
+    // MARK: - Compact 1-Line V1 Founding Badge Strip
 
-    private var planAndPreferencesSection: some View {
-        VStack(spacing: 10) {
-            // V1 创始免费版（为未来商业化 Pro 买断留位）
-            IOSSmokedGlassCard(cornerRadius: 16, padding: 14, highlighted: true) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text(IOSLocalization.t("ios_v3_me_plan_title"))
-                                .font(.system(size: 15, weight: .bold))
-                                .foregroundStyle(IOSDesign.textPrimary)
+    private var foundingBadgeStrip: some View {
+        IOSSmokedGlassCard(cornerRadius: 16, padding: 14, highlighted: true) {
+            HStack(spacing: 10) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(IOSDesign.themeOrangeWarm)
+                    .frame(width: 22)
+                    .accessibilityHidden(true)
 
-                            Text(IOSLocalization.t("ios_v3_me_plan_badge"))
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundStyle(IOSDesign.themeOrangeSoftText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(IOSDesign.themeOrange.opacity(0.24), in: Capsule(style: .continuous))
-                        }
+                Text(IOSLocalization.t("ios_v3_me_plan_short_title"))
+                    .font(.system(size: 14.5, weight: .semibold))
+                    .foregroundStyle(IOSDesign.textPrimary)
+                    .lineLimit(1)
 
-                        Text(IOSLocalization.t("ios_v3_me_plan_sub"))
-                            .font(.system(size: 12))
-                            .foregroundStyle(IOSDesign.textSecondary)
-                    }
+                Spacer(minLength: 8)
 
-                    Spacer(minLength: 4)
+                Text(IOSLocalization.t("ios_v3_me_plan_short_badge"))
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(IOSDesign.themeOrangeSoftText)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(IOSDesign.themeOrange.opacity(0.22), in: Capsule(style: .continuous))
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(IOSDesign.themeOrangeWarm.opacity(0.36), lineWidth: 0.75)
+                    )
+                    .lineLimit(1)
 
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 22, height: 22)
-                        .background(IOSDesign.themeOrange, in: Circle())
-                }
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 19, height: 19)
+                    .background(IOSDesign.themeOrange, in: Circle())
             }
-
-            // 默认识别与剪辑参数
-            Button {
-                IOSHaptics.light()
-                onOpenSettings()
-            } label: {
-                IOSSmokedGlassCard(cornerRadius: 16, padding: 14) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 15, weight: .regular))
-                            .foregroundStyle(Color.white.opacity(0.84))
-                            .frame(width: 22)
-                            .accessibilityHidden(true)
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(IOSLocalization.t("ios_v3_me_preset_title"))
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(IOSDesign.textPrimary)
-                            Text(compactPresetSummary)
-                                .font(.system(size: 12))
-                                .monospacedDigit()
-                                .foregroundStyle(IOSDesign.textSecondary)
-                        }
-
-                        Spacer(minLength: 4)
-
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(IOSDesign.textTertiary)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-
-            // 拍摄机位与画质指南
-            Button {
-                IOSHaptics.light()
-                onOpenCameraGuide()
-            } label: {
-                IOSSmokedGlassCard(cornerRadius: 16, padding: 14) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "viewfinder")
-                            .font(.system(size: 15, weight: .regular))
-                            .foregroundStyle(IOSDesign.themeOrangeWarm)
-                            .frame(width: 22)
-                            .accessibilityHidden(true)
-
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(IOSLocalization.t("ios_v3_me_guide_row"))
-                                .font(.system(size: 14.5, weight: .semibold))
-                                .foregroundStyle(IOSDesign.textPrimary)
-                            Text(IOSLocalization.t("ios_v3_guide_sub"))
-                                .font(.system(size: 12))
-                                .foregroundStyle(IOSDesign.textSecondary)
-                        }
-
-                        Spacer(minLength: 4)
-
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(IOSDesign.textTertiary)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
         }
     }
 
-    // MARK: - Quiet Footer Action Links (STRICTLY NO Import CTA)
+    // MARK: - Single Airy 4-Row Smoked-Glass Grouped Actions Card
 
-    private var quietFooterLinks: some View {
-        HStack(spacing: 10) {
-            Button {
-                if analysisEngine.isAnalyzing || importService.isImporting {
-                    showToast(IOSLocalization.t("ios_settings_clear_cache_busy"))
-                } else if importCacheBytes == 0 {
-                    showToast(IOSLocalization.t("ios_settings_cache_cleared", formattedCacheSize))
-                } else {
-                    showClearCacheConfirm = true
+    private var groupedActionsCard: some View {
+        IOSSmokedGlassCard(cornerRadius: 18, padding: 0) {
+            VStack(spacing: 0) {
+                groupedActionRow(
+                    icon: "slider.horizontal.3",
+                    iconColor: Color.white.opacity(0.84),
+                    title: IOSLocalization.t("ios_v3_me_row_detection"),
+                    trailingValue: compactPresetSummary
+                ) {
+                    IOSHaptics.light()
+                    onOpenSettings()
                 }
-            } label: {
-                Text(IOSLocalization.t("ios_v3_me_clear_cache_inline", formattedCacheSize))
-                    .monospacedDigit()
-            }
-            .buttonStyle(.plain)
 
-            Text("/")
-                .foregroundStyle(IOSDesign.textTertiary.opacity(0.6))
+                rowHairline
 
-            Button {
-                IOSHaptics.light()
-                let next = localization.isChinese ? "en" : "zh-Hans"
-                withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
-                    localization.switchLanguage(to: next)
+                groupedActionRow(
+                    icon: "viewfinder",
+                    iconColor: IOSDesign.themeOrangeWarm,
+                    title: IOSLocalization.t("ios_v3_me_row_guide"),
+                    trailingValue: IOSLocalization.t("ios_v3_me_row_guide_tag")
+                ) {
+                    IOSHaptics.light()
+                    onOpenCameraGuide()
                 }
-            } label: {
-                Text(localization.isChinese ? "简体中文" : "English")
+
+                rowHairline
+
+                groupedActionRow(
+                    icon: "globe",
+                    iconColor: Color.white.opacity(0.84),
+                    title: IOSLocalization.t("ios_v3_me_row_language"),
+                    trailingValue: localization.isChinese ? "简体中文" : "English"
+                ) {
+                    IOSHaptics.light()
+                    let next = localization.isChinese ? "en" : "zh-Hans"
+                    withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
+                        localization.switchLanguage(to: next)
+                    }
+                }
+
+                rowHairline
+
+                groupedActionRow(
+                    icon: "trash",
+                    iconColor: Color.white.opacity(0.84),
+                    title: IOSLocalization.t("ios_v3_me_row_clear_cache"),
+                    trailingValue: formattedCacheSize
+                ) {
+                    if analysisEngine.isAnalyzing || importService.isImporting {
+                        showToast(IOSLocalization.t("ios_settings_clear_cache_busy"))
+                    } else if importCacheBytes == 0 {
+                        showToast(IOSLocalization.t("ios_settings_cache_cleared", formattedCacheSize))
+                    } else {
+                        showClearCacheConfirm = true
+                    }
+                }
             }
-            .buttonStyle(.plain)
-
-            Text("/")
-                .foregroundStyle(IOSDesign.textTertiary.opacity(0.6))
-
-            Text("v\(appVersionText)")
-                .monospacedDigit()
         }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(IOSDesign.textSecondary)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 8)
+    }
+
+    private func groupedActionRow(
+        icon: String,
+        iconColor: Color,
+        title: String,
+        trailingValue: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(iconColor)
+                    .frame(width: 22)
+                    .accessibilityHidden(true)
+
+                Text(title)
+                    .font(.system(size: 14.5, weight: .medium))
+                    .foregroundStyle(IOSDesign.textPrimary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                Text(trailingValue)
+                    .font(.system(size: 13, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(IOSDesign.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(IOSDesign.textTertiary)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var rowHairline: some View {
+        Rectangle()
+            .fill(IOSDesign.hairline)
+            .frame(height: 1)
+            .padding(.leading, 50)
+    }
+
+    // MARK: - Minimal Centered Version Footer (STRICTLY NO Import CTA)
+
+    private var versionFooter: some View {
+        Text("v\(appVersionText)")
+            .font(.system(size: 12, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(IOSDesign.textTertiary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 6)
     }
 
     // MARK: - Helpers & Motion

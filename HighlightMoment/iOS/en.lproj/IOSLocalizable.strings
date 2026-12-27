@@ -325,6 +325,17 @@
 "ios_v3_me_plan_title" = "V1 Founding Free Edition";
 "ios_v3_me_plan_badge" = "Free for Early Hoopers";
 "ios_v3_me_plan_sub" = "Full on-device detection, grouping & HD export unlocked";
+"ios_v3_me_plan_short_title" = "V1 Founding";
+"ios_v3_me_plan_short_badge" = "Free";
+"ios_v3_me_row_detection" = "Detection";
+"ios_v3_me_row_guide" = "Shooting Guide";
+"ios_v3_me_row_guide_tag" = "1080p / 4K";
+"ios_v3_me_row_language" = "Language";
+"ios_v3_me_row_clear_cache" = "Clear Cache";
+"ios_v3_me_cam_fixed" = "Fixed";
+"ios_v3_me_cam_dynamic" = "Dynamic";
+"ios_v3_me_sens_balanced" = "Balanced";
+"ios_v3_me_sens_loose" = "High Recall";
 "ios_v3_me_preset_title" = "Default Detection & Clipping";
 "ios_v3_me_guide_row" = "Camera & Video Quality Guide";
 "ios_v3_me_clear_cache_inline" = "Clear Cache %@";

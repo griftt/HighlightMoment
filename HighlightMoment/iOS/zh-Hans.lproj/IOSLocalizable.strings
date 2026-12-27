@@ -325,6 +325,17 @@
 "ios_v3_me_plan_title" = "V1 创始免费版";
 "ios_v3_me_plan_badge" = "限免中";
 "ios_v3_me_plan_sub" = "端侧识别、球员分组与原比例高清导出全量开放";
+"ios_v3_me_plan_short_title" = "V1 创始版";
+"ios_v3_me_plan_short_badge" = "免费已解锁";
+"ios_v3_me_row_detection" = "识别与剪辑";
+"ios_v3_me_row_guide" = "拍摄指南";
+"ios_v3_me_row_guide_tag" = "1080p / 4K";
+"ios_v3_me_row_language" = "语言";
+"ios_v3_me_row_clear_cache" = "清理缓存";
+"ios_v3_me_cam_fixed" = "固定";
+"ios_v3_me_cam_dynamic" = "动态";
+"ios_v3_me_sens_balanced" = "均衡";
+"ios_v3_me_sens_loose" = "宽松";
 "ios_v3_me_preset_title" = "默认识别与剪辑参数";
 "ios_v3_me_guide_row" = "拍摄机位与画质指南";
 "ios_v3_me_clear_cache_inline" = "清理缓存 %@";
