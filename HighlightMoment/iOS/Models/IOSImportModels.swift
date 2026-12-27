@@ -305,6 +305,10 @@ struct IOSAnalyzedClipPayload: Identifiable, Codable, Sendable, Equatable {
     let trailTime: TimeInterval
     let rotate180: Bool
     let verdict: GoalVerdict
+    /// 锁定的篮筐归一化区域（左上角原点 0~1），与 macOS ClipMetadataEntry.rimBox 对齐
+    let rimBox: CGRect?
+    /// 源视频相对 `Application Support/HighlightMomentIOS/` 的路径，用于分组阶段透传 sourceVideoURL
+    let sourceVideoRelativePath: String?
 
     init(
         id: UUID = UUID(),
@@ -317,7 +321,9 @@ struct IOSAnalyzedClipPayload: Identifiable, Codable, Sendable, Equatable {
         leadTime: TimeInterval,
         trailTime: TimeInterval,
         rotate180: Bool,
-        verdict: GoalVerdict
+        verdict: GoalVerdict,
+        rimBox: CGRect? = nil,
+        sourceVideoRelativePath: String? = nil
     ) {
         self.id = id
         self.sessionName = sessionName
@@ -330,10 +336,19 @@ struct IOSAnalyzedClipPayload: Identifiable, Codable, Sendable, Equatable {
         self.trailTime = trailTime
         self.rotate180 = rotate180
         self.verdict = verdict
+        self.rimBox = rimBox
+        self.sourceVideoRelativePath = sourceVideoRelativePath
     }
 
     var videoURL: URL {
         IOSAppPaths.resolve(relativePath: relativeVideoPath)
+    }
+
+    var sourceVideoURL: URL? {
+        guard let sourceVideoRelativePath else { return nil }
+        let trimmed = sourceVideoRelativePath.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return IOSAppPaths.resolve(relativePath: trimmed)
     }
 }
 

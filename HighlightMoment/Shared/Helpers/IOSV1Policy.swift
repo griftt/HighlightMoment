@@ -97,7 +97,8 @@ enum IOSV1Policy {
             frameStride: frameStride,
             overlapReviewThreshold: overlapReviewThreshold,
             geminiConfig: nil,
-            localStrategy: localStrategy,
+            // iOS V1 固定使用人体分割策略，避免透传 sourceVideoURL 后误入全场追踪
+            localStrategy: .maskDebackground,
             lowMemorySerialLoading: true
         )
         #else
