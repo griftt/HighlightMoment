@@ -306,7 +306,7 @@ public final class ByteTrackEngine {
                         continue
                     }
                     guard let trackVec = track.averageEmbedding else { continue }
-                    let sim = ShooterClusterer.cosineSimilarity(detVec, trackVec)
+                    let sim = ShooterClusterer.compatibleCosineSimilarity(detVec, trackVec)
                     if sim >= bestSim {
                         bestSim = sim
                         bestTrack = track
@@ -392,7 +392,7 @@ public final class ByteTrackEngine {
                 if overlapsInTime(tA, tB) { continue }
 
                 guard let vecA = tA.averageEmbedding, let vecB = tB.averageEmbedding else { continue }
-                let sim = ShooterClusterer.cosineSimilarity(vecA, vecB)
+                let sim = ShooterClusterer.compatibleCosineSimilarity(vecA, vecB)
                 guard sim >= reidThreshold else { continue }
 
                 // 若球衣明暗差距明显（如白队 vs 蓝队），禁止合并
@@ -492,7 +492,8 @@ public final class ByteTrackEngine {
 
                     // 动态外观权重：干净帧以较高权重融合外观（运动项按 1-w 让位），
                     // 重叠脏帧大幅降权，防止把防守人像素拉进射手轨迹
-                    if let detVec = det.appearance, let tVec = trackVec, detVec.count == tVec.count {
+                    if let detVec = det.appearance, let tVec = trackVec,
+                       (detVec.count == tVec.count || min(detVec.count, tVec.count) == 512) {
                         let overlap = maxOverlapByDet[dIdx] ?? 0.0
                         let weight: Double
                         if overlap <= 0.12 {
@@ -502,7 +503,7 @@ public final class ByteTrackEngine {
                         } else {
                             weight = 0.08
                         }
-                        let sim = Double(ShooterClusterer.cosineSimilarity(detVec, tVec))
+                        let sim = Double(ShooterClusterer.compatibleCosineSimilarity(detVec, tVec))
                         score = score * (1.0 - weight) + weight * sim
                     }
                 }

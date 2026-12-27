@@ -243,8 +243,8 @@ public final class VisionMaskArbiter: OcclusionMaskArbiter {
                 var appearanceScore: Double?
                 if let detVec = detVectors[dIdx],
                    let trackVec = state?.appearance,
-                   detVec.count == trackVec.count {
-                    appearanceScore = Double(ShooterClusterer.cosineSimilarity(detVec, trackVec))
+                   (detVec.count == trackVec.count || min(detVec.count, trackVec.count) == 512) {
+                    appearanceScore = Double(ShooterClusterer.compatibleCosineSimilarity(detVec, trackVec))
                 }
                 var motionCos: Double?
                 if let state {
@@ -284,8 +284,9 @@ public final class VisionMaskArbiter: OcclusionMaskArbiter {
                abs(detLum - trackLum) > 0.24 {
                 continue
             }
-            if let detVec = detVectors[dIdx], let trackVec = trackVectors[tid], detVec.count == trackVec.count {
-                let sim = ShooterClusterer.cosineSimilarity(detVec, trackVec)
+            if let detVec = detVectors[dIdx], let trackVec = trackVectors[tid],
+               (detVec.count == trackVec.count || min(detVec.count, trackVec.count) == 512) {
+                let sim = ShooterClusterer.compatibleCosineSimilarity(detVec, trackVec)
                 guard sim >= minCosine else { continue }
             } else if scores[ti][di] <= 0.0 {
                 continue

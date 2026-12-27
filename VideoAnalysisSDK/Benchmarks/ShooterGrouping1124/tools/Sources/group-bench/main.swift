@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import CoreML
 import VideoAnalysisSDK
 
 // MARK: - Manifest
@@ -35,6 +36,8 @@ struct OutputItem: Codable {
 struct Output: Codable {
     let strategy: String
     let strategyTitle: String
+    let detectorModelId: String
+    let dinoLoaded: Bool
     let groupCount: Int
     let clipCount: Int
     let elapsedSeconds: Double
@@ -103,7 +106,33 @@ guard let poseURL = modelURL("yolo11n-pose") else { fail("缺少 yolo11n-pose.ml
 guard let reidURL = modelURL("osnet_x1_0_msmt17") else { fail("缺少 osnet_x1_0_msmt17.mlmodelc") }
 let actionURL = modelURL("shooting_action")
 let dinoURL = modelURL("dinov2_vits14")
+
+func inspectDetectorModelId(at url: URL) -> String {
+    let cfg = MLModelConfiguration()
+    cfg.computeUnits = .cpuOnly
+    guard let m = try? MLModel(contentsOf: url, configuration: cfg) else {
+        return url.lastPathComponent
+    }
+    let desc = m.modelDescription
+    let isRaw = desc.outputDescriptionsByName.keys.contains { $0.hasPrefix("var_") || $0.contains("output") }
+    let mode = isRaw ? "raw" : "nms"
+    var dateStr = "unknown"
+    var clsCount = "cls?"
+    if let creator = desc.metadata[.creatorDefinedKey] as? [String: Any] {
+        if let d = (creator["com.github.apple.coremltools.conversion_date"] as? String)
+            ?? (creator["conversion_date"] as? String) {
+            dateStr = d
+        }
+        if let names = creator["names"] as? String {
+            let matches = names.components(separatedBy: ":").count - 1
+            if matches > 0 { clsCount = "\(matches)cls" }
+        }
+    }
+    return "\(url.lastPathComponent)|\(clsCount)|\(dateStr)|\(mode)"
+}
+let detectorModelId = inspectDetectorModelId(at: detectorURL)
 log("模型目录: \(modelsDir.path)")
+log("检测模型: \(detectorModelId)")
 log("DINOv2: \(dinoURL == nil ? "未找到（回退 FeaturePrint）" : "已加载")")
 
 // MARK: - Load manifest
@@ -220,6 +249,8 @@ outputItems.sort { $0.clipNumber < $1.clipNumber }
 let output = Output(
     strategy: strategy.rawValue,
     strategyTitle: strategyTitle(strategy),
+    detectorModelId: detectorModelId,
+    dinoLoaded: dinoURL != nil,
     groupCount: result.groupCount,
     clipCount: outputItems.count,
     elapsedSeconds: elapsed,

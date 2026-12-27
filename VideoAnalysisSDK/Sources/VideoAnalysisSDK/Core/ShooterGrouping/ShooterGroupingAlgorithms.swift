@@ -1099,6 +1099,311 @@ public enum ShooterFinder {
     }
 }
 
+// MARK: - 篮球运动趋势标记与干净帧挑选（纯算法，供单片段与全场追踪共用）
+
+public enum BallMotionMarker {
+    /// 判断检测类别是否为真实篮筐（`rim`），严格剔除 4-class 模型中的整块篮板大框 `hoop`
+    public static func isRimDetectionLabel(_ label: String) -> Bool {
+        let lower = label.lowercased()
+        return lower.contains("rim") && !lower.contains("hoop")
+    }
+
+    /// 4-class 模型中的 `hoop`（铁圈+篮网大框）标签；不作为真实 rim，仅在真实 rim 全缺失时兜底
+    static func isHoopDetectionLabel(_ label: String) -> Bool {
+        label.lowercased().contains("hoop")
+    }
+
+    /// 由真实 rim 框与 hoop 兜底框估计篮筐锚点（中心中位数）。
+    /// 优先仅使用真实 rim 框（合法区 x∈[0.10,0.90], y∈[0.02,0.45]）；
+    /// 仅当不存在任何合法真实 rim 时，才把 hoop 框按 `AnalysisLogicService.estimateRimBox(fromHoop:)`
+    /// （顶部 2% 偏移 + 高度 36%，与进球检测校准同一公式）折算为 rim 框后再取中位。
+    static func estimateRimAnchor(rimBoxes: [CGRect], hoopBoxes: [CGRect]) -> CGPoint? {
+        func validCenters(_ boxes: [CGRect]) -> [CGPoint] {
+            boxes.compactMap { r in
+                let cx = r.midX
+                let cy = r.midY
+                guard cx >= 0.10 && cx <= 0.90 && cy >= 0.02 && cy <= 0.45 else { return nil }
+                return CGPoint(x: cx, y: cy)
+            }
+        }
+        func median(_ points: [CGPoint]) -> CGPoint {
+            let xs = points.map(\.x).sorted()
+            let ys = points.map(\.y).sorted()
+            return CGPoint(x: xs[xs.count / 2], y: ys[ys.count / 2])
+        }
+
+        let realRimCenters = validCenters(rimBoxes)
+        if !realRimCenters.isEmpty {
+            return median(realRimCenters)
+        }
+        let fallbackRimBoxes = hoopBoxes.map { AnalysisLogicService.estimateRimBox(fromHoop: $0) }
+        let fallbackCenters = validCenters(fallbackRimBoxes)
+        guard !fallbackCenters.isEmpty else { return nil }
+        return median(fallbackCenters)
+    }
+
+    /// 解析最终篮筐锚点：显式传入的 `explicit` 优先级最高，其次检测的真实 rim，最后才是 hoop 顶部 36% 兜底。
+    static func resolveRimAnchor(
+        explicit: CGPoint?,
+        rimBoxes: [CGRect],
+        hoopBoxes: [CGRect]
+    ) -> CGPoint? {
+        if let explicit { return explicit }
+        return estimateRimAnchor(rimBoxes: rimBoxes, hoopBoxes: hoopBoxes)
+    }
+
+    /// 评估第 `index` 帧的篮球是否处于上升起飞与朝篮筐靠近趋势。
+    /// 在 15~20fps 下向后扫描最多 4 帧（`index+1 ..< min(count, index+5)`），
+    /// 不因相邻首帧位移略小而过早 `break`，避免真实投篮起飞被漏标。
+    public static func evaluateBallTrend(
+        at index: Int,
+        balls: [CGRect?],
+        rimAnchor: CGPoint?,
+        riseThreshold: CGFloat = 0.015,
+        approachThreshold: CGFloat = 0.008
+    ) -> (rising: Bool, approachingRim: Bool) {
+        guard index >= 0, index < balls.count, let ballBox = balls[index] else {
+            return (false, false)
+        }
+        let by = ballBox.midY
+        let upper = min(balls.count, index + 5)
+        var rising = false
+        var approaching = false
+        if index + 1 < upper {
+            for j in (index + 1)..<upper {
+                guard let nextBall = balls[j] else { continue }
+                if nextBall.midY < by - riseThreshold {
+                    rising = true
+                }
+                if let rimAnchor {
+                    let currentDist = hypot(ballBox.midX - rimAnchor.x, by - rimAnchor.y)
+                    let nextDist = hypot(nextBall.midX - rimAnchor.x, nextBall.midY - rimAnchor.y)
+                    if nextDist < currentDist - approachThreshold {
+                        approaching = true
+                    }
+                }
+                if rising && (rimAnchor == nil || approaching) {
+                    break
+                }
+            }
+        }
+        return (rising, approaching)
+    }
+}
+
+/// 单帧轨迹快照，供 `CleanFrameSelector` 筛选代表干净帧
+public struct CleanFrameSnapshot: Sendable {
+    public let timestamp: TimeInterval
+    public let shooterBox: CGRect
+    public let shooterConfidence: Float
+    public let maxOverlap: Double
+
+    public init(timestamp: TimeInterval, shooterBox: CGRect, shooterConfidence: Float, maxOverlap: Double) {
+        self.timestamp = timestamp
+        self.shooterBox = shooterBox
+        self.shooterConfidence = shooterConfidence
+        self.maxOverlap = maxOverlap
+    }
+}
+
+/// 干净帧挑选结果
+public struct SelectedCleanFrame: Sendable {
+    public let cleanScore: Double
+    public let overlap: Double
+    public let timestamp: TimeInterval
+    public let box: CGRect
+    public let suspectedIDSwitch: Bool
+}
+
+/// 从单片段射手轨迹中筛选最干净的局部帧（优先 `tShot ± 1.0s`，不足 2 帧再放宽至 `±1.8s`），
+/// 通过跨深度透视一致性与沿轨迹相邻帧连续性校验，抑制 `SimpleIoUTracker` 串 ID 污染特征。
+public enum CleanFrameSelector {
+    public static func select(
+        snapshots: [CleanFrameSnapshot],
+        shotTimestamp tShot: TimeInterval,
+        maxFrames: Int,
+        minInterval: TimeInterval = 0.22,
+        primaryWindow: TimeInterval = 1.0,
+        extendedWindow: TimeInterval = 1.8,
+        heightModel: PerspectiveHeightModel? = nil
+    ) -> [SelectedCleanFrame] {
+        guard !snapshots.isEmpty, maxFrames > 0 else { return [] }
+        let sorted = snapshots.sorted { $0.timestamp < $1.timestamp }
+        guard let refIdx = sorted.indices.min(by: { abs(sorted[$0].timestamp - tShot) < abs(sorted[$1].timestamp - tShot) }) else {
+            return []
+        }
+        let refSnap = sorted[refIdx]
+        let refBox = refSnap.shooterBox
+
+        // 从出手参考帧向前后双向扫描相邻帧连续性，检测明显瞬跳（ID Switch）
+        var switched = [Bool](repeating: false, count: sorted.count)
+        func isSuddenJump(from prev: CleanFrameSnapshot, to curr: CleanFrameSnapshot) -> Bool {
+            let dt = abs(curr.timestamp - prev.timestamp)
+            guard dt > 0 else { return false }
+            let iou = SimpleIoUTracker.iou(prev.shooterBox, curr.shooterBox)
+            let refH = max(prev.shooterBox.height, curr.shooterBox.height, 0.04)
+            let centerDist = hypot(curr.shooterBox.midX - prev.shooterBox.midX, curr.shooterBox.midY - prev.shooterBox.midY)
+            let heightRelDiff = abs(curr.shooterBox.height - prev.shooterBox.height) / refH
+            // 归一化瞬时位移过大或低 IoU 下身高突增/突降
+            let maxPlausibleDist = refH * CGFloat(max(0.85, min(2.0, 0.85 + dt * 2.2)))
+            if iou < 0.12 && centerDist > maxPlausibleDist {
+                return true
+            }
+            if iou < 0.18 && heightRelDiff > 0.30 {
+                return true
+            }
+            return false
+        }
+
+        if refIdx + 1 < sorted.count {
+            var broken = false
+            for i in (refIdx + 1)..<sorted.count {
+                if !broken && isSuddenJump(from: sorted[i - 1], to: sorted[i]) {
+                    broken = true
+                }
+                switched[i] = broken
+            }
+        }
+        if refIdx > 0 {
+            var broken = false
+            for i in stride(from: refIdx - 1, through: 0, by: -1) {
+                if !broken && isSuddenJump(from: sorted[i + 1], to: sorted[i]) {
+                    broken = true
+                }
+                switched[i] = broken
+            }
+        }
+
+        let refRelHeight = heightModel?.relativeHeight(for: refBox)
+
+        func scoreSnapshot(at idx: Int) -> SelectedCleanFrame {
+            let snap = sorted[idx]
+            let box = snap.shooterBox
+            let isNearEdge = box.minX < 0.01 || box.maxX > 0.99 || box.minY < 0.01 || box.maxY > 0.99
+            let edgePenalty = isNearEdge ? 0.15 : 0.0
+            let timePenalty = abs(snap.timestamp - tShot) * 0.22
+
+            var sizeJumpPenalty = switched[idx] ? 1.20 : 0.0
+            if refBox.height > 0.04 {
+                let footDelta = box.maxY - refBox.maxY
+                let absFootDelta = abs(footDelta)
+                let heightRelDiff = abs(box.height - refBox.height) / refBox.height
+
+                if let refRH = refRelHeight, let curRH = heightModel?.relativeHeight(for: box), max(refRH, curRH) > 0 {
+                    let relHeightDiff = abs(curRH - refRH) / max(refRH, curRH)
+                    if relHeightDiff > 0.20 {
+                        sizeJumpPenalty += 0.90
+                    }
+                } else if absFootDelta < 0.08 {
+                    if heightRelDiff > 0.25 {
+                        sizeJumpPenalty += 0.80
+                    }
+                } else {
+                    // 跨深度校验：正常机位下 footY 变大（更近）身高应增大；反透视变化或 1.8s 内高度骤变 >45% 视为串号
+                    let heightDeltaRatio = (box.height - refBox.height) / refBox.height
+                    let counterPerspective = (footDelta > 0.08 && heightDeltaRatio < -0.12)
+                        || (footDelta < -0.08 && heightDeltaRatio > 0.12)
+                    if counterPerspective || heightRelDiff > 0.45 {
+                        sizeJumpPenalty += 0.85
+                    }
+                }
+            }
+
+            // 去除原 `-0.4 * phRatio`（会偏向挑选串号后的近景大框）
+            let cleanScore = snap.maxOverlap * 2.5
+                + edgePenalty
+                + timePenalty
+                + sizeJumpPenalty
+                - 0.3 * Double(snap.shooterConfidence)
+
+            return SelectedCleanFrame(
+                cleanScore: cleanScore,
+                overlap: snap.maxOverlap,
+                timestamp: snap.timestamp,
+                box: box,
+                suspectedIDSwitch: switched[idx] || sizeJumpPenalty >= 0.80
+            )
+        }
+
+        var primaryCandidates: [SelectedCleanFrame] = []
+        var extendedCandidates: [SelectedCleanFrame] = []
+        for i in sorted.indices {
+            let dt = abs(sorted[i].timestamp - tShot)
+            if dt <= primaryWindow {
+                primaryCandidates.append(scoreSnapshot(at: i))
+            } else if dt <= extendedWindow {
+                extendedCandidates.append(scoreSnapshot(at: i))
+            }
+        }
+        primaryCandidates.sort { $0.cleanScore < $1.cleanScore }
+        extendedCandidates.sort { $0.cleanScore < $1.cleanScore }
+
+        var picked: [SelectedCleanFrame] = []
+        func appendNonOverlapping(from candidates: [SelectedCleanFrame], limit: Int) {
+            for cand in candidates {
+                if picked.count >= limit { break }
+                if picked.allSatisfy({ abs($0.timestamp - cand.timestamp) >= minInterval }) {
+                    picked.append(cand)
+                }
+            }
+        }
+
+        // 先在 ±1.0s 主窗口尽量选满（优先非疑似串号帧）
+        appendNonOverlapping(from: primaryCandidates.filter { !$0.suspectedIDSwitch }, limit: maxFrames)
+        let primaryCleanLowOverlap = picked.filter { !$0.suspectedIDSwitch && $0.overlap <= 0.12 }.count
+        // 若主窗口内低重叠干净帧不足 2 帧，在防串号前提下安全从 ±1.8s 补采低重叠帧（优先出手后退防散开窗）
+        if primaryCleanLowOverlap < 2 {
+            let cleanExtended = extendedCandidates
+                .filter { !$0.suspectedIDSwitch && $0.overlap <= 0.12 }
+                .sorted { lhs, rhs in
+                    let lPost = lhs.timestamp > tShot
+                    let rPost = rhs.timestamp > tShot
+                    if lPost != rPost { return lPost }
+                    return lhs.cleanScore < rhs.cleanScore
+                }
+            appendNonOverlapping(from: cleanExtended, limit: maxFrames)
+        }
+        if picked.count < 2 {
+            appendNonOverlapping(from: primaryCandidates.filter { $0.suspectedIDSwitch }, limit: maxFrames)
+        }
+        if picked.count < 2 {
+            appendNonOverlapping(from: extendedCandidates.filter { !$0.suspectedIDSwitch }, limit: min(maxFrames, 2))
+            if picked.count < 2 {
+                appendNonOverlapping(from: extendedCandidates.filter { $0.suspectedIDSwitch }, limit: min(maxFrames, 2))
+            }
+        }
+        if picked.isEmpty, let fallback = primaryCandidates.first ?? extendedCandidates.first {
+            picked = [fallback]
+        }
+        // 将最干净的非串号帧置于首位（代表头像与最高参考质量）
+        if picked.count > 1 {
+            picked.sort { lhs, rhs in
+                if lhs.suspectedIDSwitch != rhs.suspectedIDSwitch {
+                    return !lhs.suspectedIDSwitch
+                }
+                return lhs.cleanScore < rhs.cleanScore
+            }
+        }
+        return picked
+    }
+}
+
+/// 等比 Letterbox 缩放矩形计算（消除 1:2.4 瘦高人体框被横向压扁 2.4 倍喂给 224x224 DINOv2 的失真）
+public enum LetterboxTransform {
+    public static func compute(sourceSize: CGSize, targetSize: CGSize) -> CGRect {
+        guard sourceSize.width > 0, sourceSize.height > 0,
+              targetSize.width > 0, targetSize.height > 0 else {
+            return CGRect(origin: .zero, size: targetSize)
+        }
+        let scale = min(targetSize.width / sourceSize.width, targetSize.height / sourceSize.height)
+        let scaledW = sourceSize.width * scale
+        let scaledH = sourceSize.height * scale
+        let originX = (targetSize.width - scaledW) * 0.5
+        let originY = (targetSize.height - scaledH) * 0.5
+        return CGRect(x: originX, y: originY, width: scaledW, height: scaledH)
+    }
+}
+
 // MARK: - 透视身高标尺与体型特征
 
 /// 用于拟合球场固定机位透视身高的单条样本（脚底 y 坐标与检测框高度）
@@ -1195,7 +1500,7 @@ public struct PerspectiveHeightModel: Sendable, Equatable {
     }
 }
 
-/// 球衣上身主色调样本（归一化 sRGB 0...1，取胸口核心区域均值）
+/// 球衣上身主色调样本（归一化 sRGB 0...1，支持 CIE L*a*b* 与 HSV 抗光照/阴影感知距离）
 public struct JerseyColorSample: Sendable, Equatable {
     public let r: Double
     public let g: Double
@@ -1211,11 +1516,92 @@ public struct JerseyColorSample: Sendable, Equatable {
         0.299 * r + 0.587 * g + 0.114 * b
     }
 
+    /// sRGB -> CIE L*a*b* (D65 标准光源)：L ∈ [0, 100]，a/b 反映红绿与黄蓝色度
+    public var lab: (L: Double, a: Double, b: Double) {
+        func linearize(_ c: Double) -> Double {
+            c <= 0.04045 ? (c / 12.92) : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let rl = linearize(r)
+        let gl = linearize(g)
+        let bl = linearize(b)
+
+        // D65 XYZ (归一化白点 Xn=0.95047, Yn=1.0, Zn=1.08883)
+        let x = (0.4124564 * rl + 0.3575761 * gl + 0.1804375 * bl) / 0.95047
+        let y = (0.2126729 * rl + 0.7151522 * gl + 0.0721750 * bl) / 1.00000
+        let z = (0.0193339 * rl + 0.1191920 * gl + 0.9503041 * bl) / 1.08883
+
+        func f(_ t: Double) -> Double {
+            t > 0.008856 ? cbrt(t) : (7.787 * t + 16.0 / 116.0)
+        }
+        let fx = f(x), fy = f(y), fz = f(z)
+        return (L: 116.0 * fy - 16.0, a: 500.0 * (fx - fy), b: 200.0 * (fy - fz))
+    }
+
+    /// CIE 色度 C* = sqrt(a^2 + b^2)，区分高饱和有色球衣（蓝/红/黄）与无彩色黑白灰
+    public var chroma: Double {
+        let v = lab
+        return hypot(v.a, v.b)
+    }
+
+    /// HSV 分量：h ∈ [0, 360), s ∈ [0, 1], v ∈ [0, 1]
+    public var hsv: (h: Double, s: Double, v: Double) {
+        let maxC = max(r, max(g, b))
+        let minC = min(r, min(g, b))
+        let delta = maxC - minC
+        let v = maxC
+        let s = maxC > 1e-6 ? (delta / maxC) : 0.0
+        var h = 0.0
+        if delta > 1e-6 {
+            if maxC == r {
+                h = 60.0 * (((g - b) / delta).truncatingRemainder(dividingBy: 6.0))
+            } else if maxC == g {
+                h = 60.0 * (((b - r) / delta) + 2.0)
+            } else {
+                h = 60.0 * (((r - g) / delta) + 4.0)
+            }
+            if h < 0 { h += 360.0 }
+        }
+        return (h, s, v)
+    }
+
     public func colorDistance(to other: JerseyColorSample) -> Double {
         let dr = r - other.r
         let dg = g - other.g
         let db = b - other.b
         return sqrt((dr * dr + dg * dg + db * db) / 3.0)
+    }
+
+    /// 抗阴影/光照漂移的感知球衣颜色距离（CIE LCh 极坐标，近似归一化到 0...1）：
+    /// - 双方均为高饱和有色球衣（C* >= 15）：主导项为色相角差 ΔH°（亮蓝 vs 暗蓝色相几乎一致，免疫阴影），辅以轻量明度/饱和度差；
+    /// - 一方有色一方黑白灰（如蓝队 vs 白队）：结合色度差 ΔC* 与明度差 ΔL* 清晰分离；
+    /// - 双方均为无彩色黑白灰（C* < 15）：以感知明度 L* 差为主，稳健区分黑衣与白衣。
+    public func perceptualDistance(to other: JerseyColorSample) -> Double {
+        let l1 = self.lab
+        let l2 = other.lab
+        let dL = abs(l1.L - l2.L)
+        let c1 = hypot(l1.a, l1.b)
+        let c2 = hypot(l2.a, l2.b)
+        let minChroma = min(c1, c2)
+        let maxChroma = max(c1, c2)
+
+        if minChroma >= 15.0 {
+            let h1 = atan2(l1.b, l1.a)
+            let h2 = atan2(l2.b, l2.a)
+            var dH = abs(h1 - h2)
+            if dH > .pi { dH = 2.0 * .pi - dH }
+            let hueTerm = dH / (.pi * 0.55)          // ~100° 即达 1.0
+            let lumaTerm = (dL / 100.0) * 0.45       // 弱化阴影导致的亮度变化
+            let chromaTerm = (abs(c1 - c2) / 90.0) * 0.30
+            return min(1.5, hypot(hueTerm, hypot(lumaTerm, chromaTerm)))
+        } else if maxChroma >= 18.0 {
+            // 有色队服 vs 黑白灰队服
+            let weighted = hypot(dL * 0.65, hypot(l1.a - l2.a, l1.b - l2.b))
+            return min(1.5, weighted / 65.0)
+        } else {
+            // 黑白灰无彩色球衣
+            let weighted = hypot(dL, hypot(l1.a - l2.a, l1.b - l2.b) * 0.70)
+            return min(1.5, weighted / 85.0)
+        }
     }
 
     public static func average(_ samples: [JerseyColorSample]) -> JerseyColorSample? {
@@ -1226,6 +1612,24 @@ public struct JerseyColorSample: Sendable, Equatable {
             g: samples.reduce(0.0) { $0 + $1.g } / n,
             b: samples.reduce(0.0) { $0 + $1.b } / n
         )
+    }
+
+    /// 逐通道中位数聚合（抗单帧强背光/阴影离群点）
+    public static func median(_ samples: [JerseyColorSample]) -> JerseyColorSample? {
+        guard !samples.isEmpty else { return nil }
+        if samples.count == 1 { return samples[0] }
+        let rs = samples.map(\.r).sorted()
+        let gs = samples.map(\.g).sorted()
+        let bs = samples.map(\.b).sorted()
+        let mid = rs.count / 2
+        if rs.count % 2 == 0 {
+            return JerseyColorSample(
+                r: (rs[mid - 1] + rs[mid]) * 0.5,
+                g: (gs[mid - 1] + gs[mid]) * 0.5,
+                b: (bs[mid - 1] + bs[mid]) * 0.5
+            )
+        }
+        return JerseyColorSample(r: rs[mid], g: gs[mid], b: bs[mid])
     }
 }
 
@@ -1239,21 +1643,34 @@ public struct BodyProfile: Sendable, Equatable {
     public let skeletonBuildRatio: Double?
     /// 上衣胸口区域平均颜色（用于抑制黑/白等明显不同球衣误合并）
     public let jerseyColor: JerseyColorSample?
-    /// 有效干净帧样本数（样本越多置信度越高）
+    /// 汇总有效干净帧样本数（向后兼容旧字段）
     public let sampleCount: Int
+    /// 相对身高独立有效样本数（防止颜色/骨架帧充数触发身高硬惩罚）
+    public let heightSampleCount: Int
+    /// 体型比例独立有效样本数
+    public let buildSampleCount: Int
+    /// 球衣颜色独立有效样本数
+    public let colorSampleCount: Int
 
     public init(
         relativeHeight: Double?,
         aspectRatio: Double?,
         skeletonBuildRatio: Double?,
         jerseyColor: JerseyColorSample? = nil,
-        sampleCount: Int
+        sampleCount: Int,
+        heightSampleCount: Int? = nil,
+        buildSampleCount: Int? = nil,
+        colorSampleCount: Int? = nil
     ) {
         self.relativeHeight = relativeHeight
         self.aspectRatio = aspectRatio
         self.skeletonBuildRatio = skeletonBuildRatio
         self.jerseyColor = jerseyColor
-        self.sampleCount = max(0, sampleCount)
+        let base = max(0, sampleCount)
+        self.sampleCount = base
+        self.heightSampleCount = max(0, heightSampleCount ?? (relativeHeight != nil ? base : 0))
+        self.buildSampleCount = max(0, buildSampleCount ?? ((aspectRatio != nil || skeletonBuildRatio != nil) ? base : 0))
+        self.colorSampleCount = max(0, colorSampleCount ?? (jerseyColor != nil ? base : 0))
     }
 
     /// 从单帧 Pose 关键点提取骨架体型比（肩宽+髋宽 / 躯干长）
@@ -1347,7 +1764,7 @@ public struct BodyProfile: Sendable, Equatable {
         let medAspect = median(aspectRatios)
         // 侧身会让肩宽表观变窄，取 75 分位更接近正面真实体型
         let upperBuild = percentile(skeletonRatios, q: 0.75)
-        let avgJersey = JerseyColorSample.average(jerseyColors)
+        let avgJersey = JerseyColorSample.median(jerseyColors)
 
         let effectiveCount = max(cleanBoxes.count, max(skeletonRatios.count, jerseyColors.count))
         guard effectiveCount > 0, (medHeight != nil || medAspect != nil || upperBuild != nil || avgJersey != nil) else {
@@ -1359,7 +1776,10 @@ public struct BodyProfile: Sendable, Equatable {
             aspectRatio: medAspect,
             skeletonBuildRatio: upperBuild,
             jerseyColor: avgJersey,
-            sampleCount: effectiveCount
+            sampleCount: effectiveCount,
+            heightSampleCount: relHeights.count,
+            buildSampleCount: max(skeletonRatios.count, aspectRatios.count),
+            colorSampleCount: jerseyColors.count
         )
     }
 
@@ -1382,16 +1802,179 @@ public struct BodyProfile: Sendable, Equatable {
     }
 }
 
-/// 聚类单项输入（OSNet 外观特征 + 可选身高/体型画像）
+/// 结构化双模态 ReID 特征槽位（独立保存 OSNet 与视觉基座向量，彻底消除单路缺失导致 512d vs 1280d 余弦归零）
+public struct ModalityEmbedding: Sendable, Equatable {
+    public let osnet: [Float]?
+    public let foundation: [Float]?
+    public let osnetWeight: Float
+
+    public init(osnet: [Float]?, foundation: [Float]?, osnetWeight: Float = 0.60) {
+        self.osnet = osnet.flatMap(ShooterClusterer.l2NormalizeIfNonEmpty)
+        self.foundation = foundation.flatMap(ShooterClusterer.l2NormalizeIfNonEmpty)
+        self.osnetWeight = min(max(osnetWeight, 0.0), 1.0)
+    }
+
+    public var isEmpty: Bool { osnet == nil && foundation == nil }
+
+    /// 导出兼容扁平融合向量（与 `EnhancedReIDExtractor.fuse` 数学等价）
+    public var fusedVector: [Float] {
+        if let o = osnet, let f = foundation {
+            let wO = sqrt(osnetWeight)
+            let wF = sqrt(1.0 - osnetWeight)
+            var out = [Float]()
+            out.reserveCapacity(o.count + f.count)
+            for x in o { out.append(x * wO) }
+            for x in f { out.append(x * wF) }
+            return ShooterClusterer.l2Normalize(out)
+        }
+        return osnet ?? foundation ?? []
+    }
+
+    /// 按共有模态自动重归一化计算外观余弦相似度，永不因某一方单路缺失而静默归 0
+    public func similarity(to other: ModalityEmbedding) -> Float {
+        let hasOsnet = osnet != nil && other.osnet != nil && osnet!.count == other.osnet!.count
+        let hasFoundation = foundation != nil && other.foundation != nil && foundation!.count == other.foundation!.count
+        let wO = (osnetWeight + other.osnetWeight) * 0.5
+        let wF = 1.0 - wO
+
+        var num: Float = 0
+        var den: Float = 0
+        if hasOsnet, let a = osnet, let b = other.osnet {
+            num += wO * ShooterClusterer.cosineSimilarity(a, b)
+            den += wO
+        }
+        if hasFoundation, let a = foundation, let b = other.foundation {
+            num += wF * ShooterClusterer.cosineSimilarity(a, b)
+            den += wF
+        }
+        guard den > 1e-6 else { return 0 }
+        return num / den
+    }
+
+    /// 多帧分别按模态聚合，不因第 1 帧缺失某一路而丢弃后续完整帧
+    public static func average(_ frames: [ModalityEmbedding]) -> ModalityEmbedding? {
+        guard !frames.isEmpty else { return nil }
+        let osnets = frames.compactMap(\.osnet)
+        let foundations = frames.compactMap(\.foundation)
+        let avgO = osnets.isEmpty ? nil : ShooterClusterer.averageAndNormalize(osnets)
+        let avgF = foundations.isEmpty ? nil : ShooterClusterer.averageAndNormalize(foundations)
+        let avgW = frames.reduce(Float(0)) { $0 + $1.osnetWeight } / Float(frames.count)
+        let result = ModalityEmbedding(osnet: avgO, foundation: avgF, osnetWeight: avgW)
+        return result.isEmpty ? nil : result
+    }
+
+    /// 质量加权 + 离群帧剔除多帧聚合：当帧数 >= 3 时自动剔除与其他帧平均相似度明显偏低的 1 帧脏帧，再按权重加权平均
+    public static func robustAverage(
+        _ weightedFrames: [(embedding: ModalityEmbedding, weight: Float)]
+    ) -> (prototype: ModalityEmbedding, keptFrames: [ModalityEmbedding])? {
+        let valid = weightedFrames.filter { !$0.embedding.isEmpty && $0.weight > 0 }
+        guard !valid.isEmpty else { return nil }
+        if valid.count == 1 {
+            return (valid[0].embedding, [valid[0].embedding])
+        }
+
+        var active = valid
+        if active.count >= 3 {
+            var avgSims: [Float] = []
+            avgSims.reserveCapacity(active.count)
+            for i in 0..<active.count {
+                var s: Float = 0
+                for j in 0..<active.count where j != i {
+                    s += active[i].embedding.similarity(to: active[j].embedding)
+                }
+                avgSims.append(s / Float(active.count - 1))
+            }
+            if let worstIdx = avgSims.indices.min(by: { avgSims[$0] < avgSims[$1] }) {
+                let others = avgSims.enumerated().filter { $0.offset != worstIdx }.map(\.element)
+                let otherMean = others.reduce(0, +) / Float(max(1, others.count))
+                // 最差帧明显离群（低于其余帧均值 0.10 以上，或自身均相似度 < 0.55）时剔除
+                if avgSims[worstIdx] < 0.55 || (otherMean - avgSims[worstIdx]) >= 0.10 {
+                    active.remove(at: worstIdx)
+                }
+            }
+        }
+
+        let weightedOsnet: [([Float], Float)] = active.compactMap { item in
+            guard let o = item.embedding.osnet else { return nil }
+            return (o, item.weight)
+        }
+        let weightedFoundation: [([Float], Float)] = active.compactMap { item in
+            guard let f = item.embedding.foundation else { return nil }
+            return (f, item.weight)
+        }
+        let mergedO = weightedOsnet.isEmpty ? nil : ShooterClusterer.weightedCombine(weightedOsnet)
+        let mergedF = weightedFoundation.isEmpty ? nil : ShooterClusterer.weightedCombine(weightedFoundation)
+        let wSum = active.reduce(Float(0)) { $0 + $1.weight }
+        let avgW = active.reduce(Float(0)) { $0 + $1.embedding.osnetWeight * $1.weight } / max(1e-6, wSum)
+        let proto = ModalityEmbedding(osnet: mergedO, foundation: mergedF, osnetWeight: avgW)
+        guard !proto.isEmpty else { return nil }
+        return (proto, active.map(\.embedding))
+    }
+
+    /// Set-to-Set 多帧集合相似度融合：结合质心相似度（70%）与跨片段 Top-k 帧对均值（30%），缓解正/背视角比例不对称
+    public static func setToSetSimilarity(
+        protoA: ModalityEmbedding,
+        framesA: [ModalityEmbedding],
+        protoB: ModalityEmbedding,
+        framesB: [ModalityEmbedding],
+        topK: Int = 2,
+        framePairWeight: Float = 0.30
+    ) -> Float {
+        let protoSim = protoA.similarity(to: protoB)
+        guard framesA.count >= 2 && framesB.count >= 2 else { return protoSim }
+        var pairSims: [Float] = []
+        pairSims.reserveCapacity(framesA.count * framesB.count)
+        for a in framesA {
+            for b in framesB {
+                pairSims.append(a.similarity(to: b))
+            }
+        }
+        guard !pairSims.isEmpty else { return protoSim }
+        pairSims.sort(by: >)
+        let k = min(max(1, topK), pairSims.count)
+        let topMean = pairSims.prefix(k).reduce(0, +) / Float(k)
+        let w = min(max(framePairWeight, 0.0), 0.5)
+        return (1.0 - w) * protoSim + w * topMean
+    }
+
+    /// 按模态减去场内均值向量并重新 L2 归一化（消除同一球馆灯光/地板导致的各向异性底噪）
+    public func centered(osnetMean: [Float]?, foundationMean: [Float]?, beta: Float) -> ModalityEmbedding {
+        guard beta > 1e-6 else { return self }
+        func subtract(_ vec: [Float]?, mean: [Float]?) -> [Float]? {
+            guard let v = vec else { return nil }
+            guard let m = mean, m.count == v.count else { return v }
+            var out = [Float](repeating: 0, count: v.count)
+            for i in 0..<v.count { out[i] = v[i] - beta * m[i] }
+            return ShooterClusterer.l2NormalizeIfNonEmpty(out) ?? v
+        }
+        return ModalityEmbedding(
+            osnet: subtract(osnet, mean: osnetMean),
+            foundation: subtract(foundation, mean: foundationMean),
+            osnetWeight: osnetWeight
+        )
+    }
+}
+
+/// 聚类单项输入（外观特征 + 可选结构化双模态槽位 + 可选多帧集合 + 可选身高/体型画像）
 public struct ClusterInput: Sendable {
     public let clipId: String
     public let vector: [Float]
     public let bodyProfile: BodyProfile?
+    public let modalityEmbedding: ModalityEmbedding?
+    public let frameEmbeddings: [ModalityEmbedding]
 
-    public init(clipId: String, vector: [Float], bodyProfile: BodyProfile? = nil) {
+    public init(
+        clipId: String,
+        vector: [Float],
+        bodyProfile: BodyProfile? = nil,
+        modalityEmbedding: ModalityEmbedding? = nil,
+        frameEmbeddings: [ModalityEmbedding] = []
+    ) {
         self.clipId = clipId
         self.vector = vector
         self.bodyProfile = bodyProfile
+        self.modalityEmbedding = modalityEmbedding
+        self.frameEmbeddings = frameEmbeddings
     }
 }
 
@@ -1404,12 +1987,28 @@ public enum ShooterClusterer {
         return vector.map { $0 / norm }
     }
 
+    public static func l2NormalizeIfNonEmpty(_ vector: [Float]) -> [Float]? {
+        guard !vector.isEmpty else { return nil }
+        let sumSq = vector.reduce(Float(0)) { $0 + $1 * $1 }
+        let norm = sqrt(sumSq)
+        guard norm > 1e-8 else { return nil }
+        return vector.map { $0 / norm }
+    }
+
+    /// 按主维度（出现次数最多，并列取最大维度）求平均并 L2 归一化，防止首帧退化为低维时静默丢弃后续高维帧
     public static func averageAndNormalize(_ vectors: [[Float]]) -> [Float] {
-        guard let first = vectors.first, !first.isEmpty else { return [] }
-        let dim = first.count
-        var acc = [Float](repeating: 0, count: dim)
-        for vec in vectors where vec.count == dim {
-            for i in 0..<dim { acc[i] += vec[i] }
+        let nonEmpty = vectors.filter { !$0.isEmpty }
+        guard !nonEmpty.isEmpty else { return [] }
+        var countsByDim: [Int: Int] = [:]
+        for vec in nonEmpty { countsByDim[vec.count, default: 0] += 1 }
+        guard let targetDim = countsByDim.max(by: { lhs, rhs in
+            if lhs.value != rhs.value { return lhs.value < rhs.value }
+            return lhs.key < rhs.key
+        })?.key else { return [] }
+
+        var acc = [Float](repeating: 0, count: targetDim)
+        for vec in nonEmpty where vec.count == targetDim {
+            for i in 0..<targetDim { acc[i] += vec[i] }
         }
         return l2Normalize(acc)
     }
@@ -1421,67 +2020,193 @@ public enum ShooterClusterer {
         return dot
     }
 
-    /// 融合 OSNet 外观余弦相似度与身高/体型差异惩罚
+    /// 兼容跨维度（如 512d 纯 OSNet vs 1280d OSNet+DINOv2 拼接向量）的余弦相似度：
+    /// 维度相同时直接点积；当一方为 512d 纯 OSNet、另一方为包含 OSNet 前缀的融合向量时，对前 `osnetDim` 维各自 L2 重归一化后求余弦。
+    public static func compatibleCosineSimilarity(_ a: [Float], _ b: [Float], osnetDim: Int = 512) -> Float {
+        if a.count == b.count {
+            return cosineSimilarity(a, b)
+        }
+        let minDim = min(a.count, b.count)
+        guard minDim == osnetDim, max(a.count, b.count) > osnetDim else { return 0 }
+        var dot: Float = 0
+        var normA: Float = 0
+        var normB: Float = 0
+        for i in 0..<osnetDim {
+            let va = a[i]
+            let vb = b[i]
+            dot += va * vb
+            normA += va * va
+            normB += vb * vb
+        }
+        let denom = sqrt(normA) * sqrt(normB)
+        guard denom > 1e-8 else { return 0 }
+        return dot / denom
+    }
+
+    /// 场内特征去均值中心化（Scene-Level Centering）：
+    /// 仅对高维真实 ReID 特征（dim >= 64）且场内片段 >= 6 时生效，去除球馆背景/光照公共底噪，拉大类内与类间间隔
+    public static func applySceneCentering(
+        to items: [ClusterInput],
+        beta: Float = 0.50
+    ) -> (items: [ClusterInput], applied: Bool) {
+        guard beta > 1e-6, items.count >= 6 else { return (items, false) }
+        let hasHighDim = items.contains {
+            ($0.modalityEmbedding?.osnet?.count ?? 0) >= 64
+                || ($0.modalityEmbedding?.foundation?.count ?? 0) >= 64
+                || $0.vector.count >= 64
+        }
+        guard hasHighDim else { return (items, false) }
+
+        let osnets = items.compactMap { $0.modalityEmbedding?.osnet }.filter { $0.count >= 64 }
+        let foundations = items.compactMap { $0.modalityEmbedding?.foundation }.filter { $0.count >= 64 }
+
+        func computeMean(_ vecs: [[Float]]) -> [Float]? {
+            guard vecs.count >= 4, let dim = vecs.first?.count, dim > 0 else { return nil }
+            var acc = [Float](repeating: 0, count: dim)
+            var cnt = 0
+            for v in vecs where v.count == dim {
+                for i in 0..<dim { acc[i] += v[i] }
+                cnt += 1
+            }
+            guard cnt >= 4 else { return nil }
+            let inv = 1.0 / Float(cnt)
+            return acc.map { $0 * inv }
+        }
+
+        let osnetMean = computeMean(osnets)
+        let foundationMean = computeMean(foundations)
+        let flatVecs = items.map(\.vector).filter { $0.count >= 64 }
+        let flatMean = (osnetMean == nil && foundationMean == nil) ? computeMean(flatVecs) : nil
+        guard osnetMean != nil || foundationMean != nil || flatMean != nil else {
+            return (items, false)
+        }
+
+        let centeredItems = items.map { item -> ClusterInput in
+            if let mod = item.modalityEmbedding {
+                let cMod = mod.centered(osnetMean: osnetMean, foundationMean: foundationMean, beta: beta)
+                let cFrames = item.frameEmbeddings.map {
+                    $0.centered(osnetMean: osnetMean, foundationMean: foundationMean, beta: beta)
+                }
+                let vec = cMod.fusedVector
+                return ClusterInput(
+                    clipId: item.clipId,
+                    vector: vec.isEmpty ? item.vector : vec,
+                    bodyProfile: item.bodyProfile,
+                    modalityEmbedding: cMod,
+                    frameEmbeddings: cFrames
+                )
+            } else if let fm = flatMean, fm.count == item.vector.count {
+                var out = [Float](repeating: 0, count: item.vector.count)
+                for i in 0..<item.vector.count { out[i] = item.vector[i] - beta * fm[i] }
+                return ClusterInput(
+                    clipId: item.clipId,
+                    vector: l2Normalize(out),
+                    bodyProfile: item.bodyProfile,
+                    modalityEmbedding: nil,
+                    frameEmbeddings: []
+                )
+            }
+            return item
+        }
+        return (centeredItems, true)
+    }
+
+    /// 融合外观余弦相似度（含可选 Set-to-Set 多帧匹配）与身高/体型/抗阴影 LAB 球衣颜色惩罚
     public static func combinedSimilarity(
         vectorA: [Float],
         bodyA: BodyProfile?,
         vectorB: [Float],
         bodyB: BodyProfile?,
+        modalityA: ModalityEmbedding? = nil,
+        modalityB: ModalityEmbedding? = nil,
+        framesA: [ModalityEmbedding] = [],
+        framesB: [ModalityEmbedding] = [],
         heightTolerance: Float = 0.06,
         heightPenaltyWeight: Float = 0.85,
         buildTolerance: Float = 0.12,
         buildPenaltyWeight: Float = 0.35
     ) -> Float {
-        let appearanceSim = cosineSimilarity(vectorA, vectorB)
+        let appearanceSim: Float
+        if let mA = modalityA, let mB = modalityB, !mA.isEmpty, !mB.isEmpty {
+            appearanceSim = ModalityEmbedding.setToSetSimilarity(
+                protoA: mA,
+                framesA: framesA,
+                protoB: mB,
+                framesB: framesB
+            )
+        } else {
+            appearanceSim = compatibleCosineSimilarity(vectorA, vectorB)
+        }
         guard let bodyA, let bodyB else { return appearanceSim }
-
-        let minSamples = min(bodyA.sampleCount, bodyB.sampleCount)
-        let confidence = Float(min(1.0, Double(minSamples) / 2.0))
-        guard confidence > 0 else { return appearanceSim }
 
         var penalty: Float = 0
 
-        // 1. 透视校正后的相对身高差异惩罚
-        if let hA = bodyA.relativeHeight, let hB = bodyB.relativeHeight, max(hA, hB) > 0 {
+        // 1. 透视校正后的相对身高差异惩罚（仅依据 heightSampleCount 计算置信度，防止颜色帧充数）
+        let minHeightSamples = min(bodyA.heightSampleCount, bodyB.heightSampleCount)
+        if minHeightSamples > 0,
+           let hA = bodyA.relativeHeight, let hB = bodyB.relativeHeight, max(hA, hB) > 0 {
+            let heightConfidence = Float(min(1.0, Double(minHeightSamples) / 2.0))
             let relDiff = Float(abs(hA - hB) / max(hA, hB))
             if relDiff > heightTolerance {
-                penalty += (relDiff - heightTolerance) * heightPenaltyWeight * confidence
+                penalty += (relDiff - heightTolerance) * heightPenaltyWeight * heightConfidence
             }
-            // 明显身高鸿沟（例如 16% 以上，相当于 195cm vs 164cm）且双侧均有 >=2 帧干净样本时追加硬隔离惩罚
-            if relDiff > 0.16 && minSamples >= 2 {
+            // 明显身高鸿沟（例如 16% 以上，相当于 195cm vs 164cm）且双侧均有 >=2 帧身高样本时追加硬隔离惩罚
+            if relDiff > 0.16 && minHeightSamples >= 2 {
                 penalty += 0.12
             }
         }
 
-        // 2. 体型差异惩罚（优先融合骨架肩/髋比与站立框宽高比）
-        var buildDiffs: [Float] = []
-        if let sA = bodyA.skeletonBuildRatio, let sB = bodyB.skeletonBuildRatio, max(sA, sB) > 0 {
-            buildDiffs.append(Float(abs(sA - sB) / max(sA, sB)))
-        }
-        if let aA = bodyA.aspectRatio, let aB = bodyB.aspectRatio, max(aA, aB) > 0 {
-            buildDiffs.append(Float(abs(aA - aB) / max(aA, aB)))
-        }
-        if !buildDiffs.isEmpty {
-            let avgBuildDiff = buildDiffs.reduce(0, +) / Float(buildDiffs.count)
-            if avgBuildDiff > buildTolerance {
-                penalty += (avgBuildDiff - buildTolerance) * buildPenaltyWeight * confidence
+        // 2. 体型差异惩罚（仅依据 buildSampleCount 计算置信度）
+        let minBuildSamples = min(bodyA.buildSampleCount, bodyB.buildSampleCount)
+        if minBuildSamples > 0 {
+            let buildConfidence = Float(min(1.0, Double(minBuildSamples) / 2.0))
+            var buildDiffs: [Float] = []
+            if let sA = bodyA.skeletonBuildRatio, let sB = bodyB.skeletonBuildRatio, max(sA, sB) > 0 {
+                buildDiffs.append(Float(abs(sA - sB) / max(sA, sB)))
+            }
+            if let aA = bodyA.aspectRatio, let aB = bodyB.aspectRatio, max(aA, aB) > 0 {
+                buildDiffs.append(Float(abs(aA - aB) / max(aA, aB)))
+            }
+            if !buildDiffs.isEmpty {
+                let avgBuildDiff = buildDiffs.reduce(0, +) / Float(buildDiffs.count)
+                if avgBuildDiff > buildTolerance {
+                    penalty += (avgBuildDiff - buildTolerance) * buildPenaltyWeight * buildConfidence
+                }
             }
         }
 
-        // 3. 上衣球衣颜色差异惩罚（防止黑衣/白衣等明显不同球衣在同侧背景相似时被误合并）
-        if let colA = bodyA.jerseyColor, let colB = bodyB.jerseyColor {
-            let lumaDiff = Float(abs(colA.luminance - colB.luminance))
-            let rgbDiff = Float(colA.colorDistance(to: colB))
-            let colorDiff = max(lumaDiff, rgbDiff)
-            if colorDiff > 0.16 {
-                penalty += (colorDiff - 0.16) * 0.95
+        // 3. 上衣球衣颜色差异惩罚（使用抗阴影 CIE L*a*b* 感知距离 + 平滑软惩罚，消除 sRGB 阴影误杀）
+        let minColorSamples = min(bodyA.colorSampleCount, bodyB.colorSampleCount)
+        if minColorSamples > 0, let colA = bodyA.jerseyColor, let colB = bodyB.jerseyColor {
+            let colorConfidence = Float(min(1.0, Double(minColorSamples) / 2.0))
+            let percDist = Float(colA.perceptualDistance(to: colB))
+            if percDist > 0.24 {
+                penalty += min(0.35, (percDist - 0.24) * 0.70) * colorConfidence
             }
-            if lumaDiff > 0.28 {
-                penalty += 0.15
+            if percDist > 0.48 && minColorSamples >= 2 {
+                penalty += 0.10
             }
         }
 
         return appearanceSim - penalty
+    }
+
+    /// 强制归并（`maxClusters`）与质心精炼阶段的硬冲突拦截：明显异色队服（LAB 感知距离）或双侧多帧确认的显著身高差禁止捏合
+    public static func hasHardConflict(bodyA: BodyProfile?, bodyB: BodyProfile?) -> Bool {
+        guard let bodyA, let bodyB else { return false }
+        if min(bodyA.colorSampleCount, bodyB.colorSampleCount) >= 1,
+           let colA = bodyA.jerseyColor, let colB = bodyB.jerseyColor {
+            if colA.perceptualDistance(to: colB) > 0.42 {
+                return true
+            }
+        }
+        if min(bodyA.heightSampleCount, bodyB.heightSampleCount) >= 2,
+           let hA = bodyA.relativeHeight, let hB = bodyB.relativeHeight, max(hA, hB) > 0 {
+            if Float(abs(hA - hB) / max(hA, hB)) > 0.16 {
+                return true
+            }
+        }
+        return false
     }
 
     /// 兼容旧接口：纯 OSNet 向量聚类
@@ -1495,7 +2220,7 @@ public enum ShooterClusterer {
     }
 
     /// 输入 (clipId, normalizedEmbedding, bodyProfile?)，返回 clipId -> "Player_A" / "Player_B" ...
-    /// 篮球比赛场上最多 10 人，默认限制最终自动聚类数不超过 `maxClusters`（10 组）
+    /// 支持场内特征去均值中心化、Set-to-Set 多帧融合、硬冲突保护归并及聚类后质心重分配精炼
     public static func cluster(
         items: [ClusterInput],
         threshold: Float,
@@ -1503,20 +2228,32 @@ public enum ShooterClusterer {
         heightPenaltyWeight: Float = 0.85,
         buildTolerance: Float = 0.12,
         buildPenaltyWeight: Float = 0.35,
-        maxClusters: Int = 10
+        maxClusters: Int = 10,
+        sceneCenteringBeta: Float = 0.50
     ) -> (assignments: [String: String], groupCount: Int) {
         let n = items.count
         guard n > 0 else { return ([:], 0) }
+
+        // 场内去均值中心化（仅对高维真实 ReID 特征 >=64d 且 >=6 条切片生效，扣除场馆公共底噪）
+        let (workItems, centeredApplied) = applySceneCentering(to: items, beta: sceneCenteringBeta)
+        // 去均值后全体余弦中心系统性下移，自动按去均值强度校准等效阈值（三套基准离线回放标定：beta=0.50 对应 Δ≈0.32）
+        let effectiveThreshold: Float = centeredApplied
+            ? max(Float(0.28), threshold - sceneCenteringBeta * 0.64)
+            : threshold
 
         var sim = Array(repeating: Array(repeating: Float(0), count: n), count: n)
         for i in 0..<n {
             sim[i][i] = 1.0
             for j in (i + 1)..<n {
                 let s = combinedSimilarity(
-                    vectorA: items[i].vector,
-                    bodyA: items[i].bodyProfile,
-                    vectorB: items[j].vector,
-                    bodyB: items[j].bodyProfile,
+                    vectorA: workItems[i].vector,
+                    bodyA: workItems[i].bodyProfile,
+                    vectorB: workItems[j].vector,
+                    bodyB: workItems[j].bodyProfile,
+                    modalityA: workItems[i].modalityEmbedding,
+                    modalityB: workItems[j].modalityEmbedding,
+                    framesA: workItems[i].frameEmbeddings,
+                    framesB: workItems[j].frameEmbeddings,
                     heightTolerance: heightTolerance,
                     heightPenaltyWeight: heightPenaltyWeight,
                     buildTolerance: buildTolerance,
@@ -1548,20 +2285,20 @@ public enum ShooterClusterer {
                     }
                 }
             }
-            guard let (a, b) = bestPair, bestSim >= threshold else { break }
+            guard let (a, b) = bestPair, bestSim >= effectiveThreshold else { break }
             clusters[a].append(contentsOf: clusters[b])
             clusters.remove(at: b)
         }
 
-        // 二次归并：对只有 1 球的孤立小组，在球衣颜色和相对身高严格不冲突的前提下，适度放宽阈值并入最相似组
-        let orphanThreshold = max(Float(0.68), threshold - 0.08)
+        // 二次归并：对只有 1 球的孤立小组，在球衣颜色（抗阴影 LAB 距离）和相对身高不冲突的前提下，适度放宽阈值并入最相似组
+        let orphanThreshold = max(centeredApplied ? Float(0.22) : Float(0.68), effectiveThreshold - 0.02)
         if clusters.count > 1 {
             var mergedAny = true
             while mergedAny {
                 mergedAny = false
                 for idx in 0..<clusters.count {
                     guard clusters[idx].count == 1, let singleIdx = clusters[idx].first else { continue }
-                    let singleBody = items[singleIdx].bodyProfile
+                    let singleBody = workItems[singleIdx].bodyProfile
                     var bestTarget: Int?
                     var bestTargetSim: Float = -1
 
@@ -1569,21 +2306,23 @@ public enum ShooterClusterer {
                         var sum: Float = 0
                         var conflict = false
                         for memberIdx in clusters[targetIdx] {
-                            let memberBody = items[memberIdx].bodyProfile
+                            let memberBody = workItems[memberIdx].bodyProfile
+                            if hasHardConflict(bodyA: singleBody, bodyB: memberBody) {
+                                conflict = true
+                                break
+                            }
                             if let sBody = singleBody, let mBody = memberBody {
-                                if let hA = sBody.relativeHeight, let hB = mBody.relativeHeight, max(hA, hB) > 0 {
-                                    if Float(abs(hA - hB) / max(hA, hB)) > 0.10 {
-                                        conflict = true
-                                        break
-                                    }
+                                if min(sBody.heightSampleCount, mBody.heightSampleCount) >= 2,
+                                   let hA = sBody.relativeHeight, let hB = mBody.relativeHeight, max(hA, hB) > 0,
+                                   Float(abs(hA - hB) / max(hA, hB)) > 0.13 {
+                                    conflict = true
+                                    break
                                 }
-                                if let colA = sBody.jerseyColor, let colB = mBody.jerseyColor {
-                                    let lumaDiff = Float(abs(colA.luminance - colB.luminance))
-                                    let rgbDiff = Float(colA.colorDistance(to: colB))
-                                    if max(lumaDiff, rgbDiff) > 0.20 {
-                                        conflict = true
-                                        break
-                                    }
+                                if min(sBody.colorSampleCount, mBody.colorSampleCount) >= 1,
+                                   let colA = sBody.jerseyColor, let colB = mBody.jerseyColor,
+                                   colA.perceptualDistance(to: colB) > 0.34 {
+                                    conflict = true
+                                    break
                                 }
                             }
                             sum += sim[singleIdx][memberIdx]
@@ -1606,8 +2345,9 @@ public enum ShooterClusterer {
             }
         }
 
-        // 硬上限约束：场上最多 maxClusters（默认 10）人，超出时按组间平均相似度从高到低继续归并
+        // 硬上限约束：场上最多 maxClusters（默认 10）人；仅在球衣/身高无硬冲突且高于最低相似度底线时归并
         let effectiveMax = max(1, maxClusters)
+        let minForceMergeSim = max(centeredApplied ? Float(0.18) : Float(0.45), effectiveThreshold - 0.25)
         while clusters.count > effectiveMax {
             var bestPair: (Int, Int)?
             var bestSim: Float = -Float.greatestFiniteMagnitude
@@ -1615,14 +2355,20 @@ public enum ShooterClusterer {
                 for b in (a + 1)..<clusters.count {
                     var sum: Float = 0
                     var cnt = 0
-                    for i in clusters[a] {
+                    var hasConflict = false
+                    for i in clusters[a] where !hasConflict {
                         for j in clusters[b] {
+                            if hasHardConflict(bodyA: workItems[i].bodyProfile, bodyB: workItems[j].bodyProfile) {
+                                hasConflict = true
+                                break
+                            }
                             sum += sim[i][j]
                             cnt += 1
                         }
                     }
+                    if hasConflict { continue }
                     let avg = cnt > 0 ? (sum / Float(cnt)) : -Float.greatestFiniteMagnitude
-                    if avg > bestSim {
+                    if avg >= minForceMergeSim && avg > bestSim {
                         bestSim = avg
                         bestPair = (a, b)
                     }
@@ -1632,6 +2378,14 @@ public enum ShooterClusterer {
             clusters[a].append(contentsOf: clusters[b])
             clusters.remove(at: b)
         }
+
+        // 质心重分配精炼（最多 3 轮）：基于 Leave-One-Out 簇平均相似度纠正 Average-Linkage 早期不可逆误并
+        clusters = refineClustersByCentroid(
+            clusters: clusters,
+            items: workItems,
+            sim: sim,
+            minAcceptSim: orphanThreshold
+        )
 
         // 按组大小降序排，其次按出现顺序
         clusters.sort {
@@ -1647,6 +2401,64 @@ public enum ShooterClusterer {
             }
         }
         return (assignments, clusters.count)
+    }
+
+    /// 聚类后 Leave-One-Out 质心重分配精炼：若片段迁移至另一无硬冲突簇后平均相似度显著更高，则迁移纠错
+    public static func refineClustersByCentroid(
+        clusters initialClusters: [[Int]],
+        items: [ClusterInput],
+        sim: [[Float]],
+        minAcceptSim: Float,
+        minImprovement: Float = 0.10,
+        maxRounds: Int = 3
+    ) -> [[Int]] {
+        var clusters = initialClusters
+        guard clusters.count > 1 else { return clusters }
+
+        for _ in 0..<maxRounds {
+            var movedAny = false
+            // 为每个成员找到最优归属簇
+            var membership = [Int](repeating: 0, count: items.count)
+            for (cIdx, members) in clusters.enumerated() {
+                for m in members { membership[m] = cIdx }
+            }
+
+            for itemIdx in 0..<items.count {
+                let curCluster = membership[itemIdx]
+                let curMembers = clusters[curCluster]
+                let curOthers = curMembers.filter { $0 != itemIdx }
+                let curSim: Float = curOthers.isEmpty
+                    ? -Float.greatestFiniteMagnitude
+                    : curOthers.reduce(Float(0)) { $0 + sim[itemIdx][$1] } / Float(curOthers.count)
+
+                var bestCluster = curCluster
+                var bestSim = curSim
+                for cIdx in 0..<clusters.count where cIdx != curCluster {
+                    let targetMembers = clusters[cIdx]
+                    guard !targetMembers.isEmpty else { continue }
+                    let conflict = targetMembers.contains {
+                        hasHardConflict(bodyA: items[itemIdx].bodyProfile, bodyB: items[$0].bodyProfile)
+                    }
+                    if conflict { continue }
+                    let avg = targetMembers.reduce(Float(0)) { $0 + sim[itemIdx][$1] } / Float(targetMembers.count)
+                    if avg >= minAcceptSim && avg > bestSim + minImprovement {
+                        bestSim = avg
+                        bestCluster = cIdx
+                    }
+                }
+
+                if bestCluster != curCluster {
+                    clusters[curCluster].removeAll { $0 == itemIdx }
+                    clusters[bestCluster].append(itemIdx)
+                    membership[itemIdx] = bestCluster
+                    movedAny = true
+                }
+            }
+
+            clusters.removeAll { $0.isEmpty }
+            if !movedAny { break }
+        }
+        return clusters
     }
 
     public static func playerLabel(for index: Int) -> String {
