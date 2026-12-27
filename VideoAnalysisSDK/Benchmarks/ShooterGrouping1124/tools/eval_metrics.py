@@ -39,6 +39,16 @@ def _c2(x):
     return x * (x - 1) / 2
 
 
+def _result_meta(result):
+    """兼容 group-bench 顶层字段与 20261223-50 runner 的 summary 嵌套字段。"""
+    summary = result.get("summary") or {}
+    group_count = result.get("groupCount", summary.get("groupCount"))
+    elapsed_seconds = result.get("elapsedSeconds", summary.get("elapsedSeconds", 0.0))
+    if group_count is None:
+        group_count = len({it.get("groupId") for it in result.get("items", []) if it.get("groupId") is not None})
+    return group_count, elapsed_seconds
+
+
 def _entropy(counts, n):
     if n <= 0:
         return 0.0
@@ -112,6 +122,7 @@ def _hungarian_max_weight(matrix):
 
 def partition_metrics(result_path, assign):
     r = json.load(open(result_path, encoding="utf-8"))
+    group_count, elapsed_seconds = _result_meta(r)
     raw_map = {it["clipId"]: it.get("groupId") for it in r["items"]}
     ids = [i for i in assign if i in raw_map]
     n = len(ids)
@@ -221,7 +232,7 @@ def partition_metrics(result_path, assign):
     review = sum(1 for it in r["items"] if it.get("needsReview") and it["clipId"] in ids)
     return {
         "evaluatedClips": n,
-        "groupCount": r["groupCount"],
+        "groupCount": group_count,
         "detectorModelId": r.get("detectorModelId"),
         "bCubedF1": round(bc_f1, 4),
         "bCubedPrecision": round(bc_p, 4),
@@ -240,7 +251,7 @@ def partition_metrics(result_path, assign):
         "mergedGroups": merged,
         "unassigned": unassigned,
         "review": review,
-        "elapsedSeconds": round(r["elapsedSeconds"], 1),
+        "elapsedSeconds": round(elapsed_seconds, 1),
     }
 
 
@@ -269,6 +280,7 @@ def team_summary(base):
     manifest = json.load(open(os.path.join(base, "manifest.json"), encoding="utf-8"))
     num = {c["clipId"]: c["clipNumber"] for c in manifest}
     r = json.load(open(path, encoding="utf-8"))
+    group_count, elapsed_seconds = _result_meta(r)
     groups = defaultdict(list)
     player_teams = defaultdict(Counter)
     for it in r["items"]:
@@ -279,9 +291,32 @@ def team_summary(base):
             if pname.lower() not in {x.lower() for x in EXCLUDED_PLAYER_NAMES}:
                 player_teams[pname][g] += 1
     return {
-        "groupCount": r["groupCount"],
-        "elapsedSeconds": round(r["elapsedSeconds"], 1),
+        "groupCount": group_count,
+        "elapsedSeconds": round(elapsed_seconds, 1),
         "teams": {g: {"clipCount": len(v), "clips": sorted(v)} for g, v in groups.items()},
         "playerTeams": {p: dict(c) for p, c in player_teams.items()},
         "crossTeamPlayers": sorted([p for p, c in player_teams.items() if len(c) > 1]),
     }
+
+
+def _cli():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="计算单个结果 JSON 或整个数据集 results/ 的指标")
+    parser.add_argument(
+        "--base",
+        default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        help="数据集目录（含 manual.json / manifest.json）",
+    )
+    parser.add_argument("--result", help="单份结果 JSON；省略时评估 <base>/results/ 下的全部策略")
+    args = parser.parse_args()
+    base = os.path.abspath(args.base)
+    if args.result:
+        assign, _ = load(base)
+        print(json.dumps(partition_metrics(args.result, assign), ensure_ascii=False, indent=2))
+    else:
+        print(json.dumps(evaluate(base), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    _cli()
