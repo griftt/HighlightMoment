@@ -45,6 +45,42 @@ struct IOSExportPlan: Equatable, Sendable {
     let clips: [IOSClipItem]
 }
 
+/// 单条极速转发解析结果：严格保持原画幅比例，优先直通本地切片文件，避免多余导出弹窗。
+enum IOSSingleClipShareResolution: Equatable, Sendable {
+    case directFile(url: URL, aspectMode: MergeAspectMode)
+    case unavailable(aspectMode: MergeAspectMode)
+
+    var aspectMode: MergeAspectMode {
+        switch self {
+        case .directFile(_, let mode), .unavailable(let mode):
+            return mode
+        }
+    }
+
+    var shareURL: URL? {
+        if case .directFile(let url, _) = self {
+            return url
+        }
+        return nil
+    }
+}
+
+enum IOSSingleClipShareResolver {
+    static func resolve(
+        clip: IOSClipItem,
+        requestedAspectMode: MergeAspectMode = .original,
+        fileExists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+    ) -> IOSSingleClipShareResolution {
+        let enforcedAspect = IOSV1Policy.resolvedMergeAspectMode(requestedAspectMode)
+        let url = clip.videoURL
+        if !clip.relativeVideoPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           fileExists(url) {
+            return .directFile(url: url, aspectMode: enforcedAspect)
+        }
+        return .unavailable(aspectMode: enforcedAspect)
+    }
+}
+
 /// iOS V1 导出计划器：强制原比例、跳过已剔除片段、按时间/编号顺序排列。
 enum IOSExportPlanner {
     static func makePlan(
@@ -234,6 +270,20 @@ final class IOSPhotoLibraryExportService: ObservableObject {
             lastErrorMessage = message
             throw error
         }
+    }
+
+    // MARK: - Single-Clip Instant Share (1-Tap Original Aspect)
+
+    /// 单条极速转发：若切片文件已在本地就绪则立即返回原比例文件 URL，零弹窗直呼系统 Share Sheet。
+    func prepareSingleClipForInstantShare(_ clip: IOSClipItem) async throws -> URL {
+        let resolution = IOSSingleClipShareResolver.resolve(clip: clip)
+        if let directURL = resolution.shareURL {
+            return directURL
+        }
+        return try await prepareExportURL(
+            clips: [clip],
+            fileNamePrefix: "\(clip.sessionName)_Goal\(clip.clipNumber)"
+        )
     }
 
     // MARK: - Save to Photo Library

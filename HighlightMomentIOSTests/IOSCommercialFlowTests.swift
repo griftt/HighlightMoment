@@ -1,0 +1,171 @@
+import Foundation
+import Testing
+import VideoAnalysisSDK
+@testable import HighlightMomentIOS
+
+struct IOSCommercialFlowTests {
+    private func makePayload(number: Int, timestamp: TimeInterval) -> IOSAnalyzedClipPayload {
+        IOSAnalyzedClipPayload(
+            sessionName: "Game_Demo",
+            relativeVideoPath: "Clips/Game_Demo/goal_\(number).mp4",
+            clipNumber: number,
+            duration: 6.0,
+            timestamp: timestamp,
+            goalTimestamp: timestamp,
+            leadTime: 4.0,
+            trailTime: 2.0,
+            rotate180: false,
+            verdict: .made
+        )
+    }
+
+    private func makeSession(name: String, goals: Int = 6) -> IOSSessionAggregate {
+        IOSSessionAggregate(
+            name: name,
+            clipCount: goals,
+            keepCount: goals,
+            pendingCount: 0,
+            excludedCount: 0,
+            playerCount: 2,
+            reviewPlayerCount: 0,
+            totalDuration: TimeInterval(goals * 6),
+            sessionDate: Date(),
+            coverClipURL: nil,
+            playerAvatarURLs: [],
+            groupingState: .notStarted(manualCount: 0)
+        )
+    }
+
+    @Test("实时分析最新进球缩略图流严格上限 3 条（最新优先）并覆盖 0/1/3/5+ 场景")
+    func liveDetectedGoalFeedStrictlyCapsAtLatestThreeNewestFirst() {
+        var feed = IOSLiveDetectedGoalFeed()
+        #expect(feed.visibleGoals.isEmpty)
+        #expect(feed.totalDetectedCount == 0)
+
+        let g1 = makePayload(number: 1, timestamp: 15)
+        feed.append(g1)
+        #expect(feed.totalDetectedCount == 1)
+        #expect(feed.visibleGoals.map(\.clipNumber) == [1])
+
+        // 重复追加应去重
+        feed.append(g1)
+        #expect(feed.totalDetectedCount == 1)
+
+        let g2 = makePayload(number: 2, timestamp: 48)
+        let g3 = makePayload(number: 3, timestamp: 92)
+        feed.append(g2)
+        feed.append(g3)
+        #expect(feed.totalDetectedCount == 3)
+        #expect(feed.visibleGoals.map(\.clipNumber) == [3, 2, 1])
+
+        let g4 = makePayload(number: 4, timestamp: 140)
+        let g5 = makePayload(number: 5, timestamp: 205)
+        let g6 = makePayload(number: 6, timestamp: 290)
+        feed.append(g4)
+        feed.append(g5)
+        feed.append(g6)
+
+        #expect(feed.totalDetectedCount == 6)
+        #expect(feed.visibleGoals.count == IOSLiveDetectedGoalFeed.maxVisibleCount)
+        #expect(feed.visibleGoals.map(\.clipNumber) == [6, 5, 4])
+
+        let latest = IOSLiveDetectedGoalFeed.latest(from: [g1, g2, g3, g4, g5, g6])
+        #expect(latest.map(\.clipNumber) == [6, 5, 4])
+
+        feed.reset()
+        #expect(feed.visibleGoals.isEmpty)
+        #expect(feed.totalDetectedCount == 0)
+    }
+
+    @Test("单条极速转发解析：存在本地切片时直通原比例 URL，缺失时返回不可用但仍强制原比例")
+    func singleClipInstantShareResolverDirectURLAndOriginalAspectGuarantee() {
+        let clip = IOSClipItem(
+            sessionName: "Game_Demo",
+            relativeVideoPath: "Clips/Game_Demo/goal_1.mp4",
+            clipNumber: 1,
+            duration: 6.0,
+            timestamp: 42.0,
+            goalTimestamp: 42.0,
+            leadTime: 4.0,
+            trailTime: 2.0,
+            rotate180: false,
+            selectionStatus: .keep
+        )
+
+        let direct = IOSSingleClipShareResolver.resolve(
+            clip: clip,
+            requestedAspectMode: .vertical9x16,
+            fileExists: { $0 == clip.videoURL }
+        )
+        #expect(direct.aspectMode == .original)
+        #expect(direct.shareURL == clip.videoURL)
+
+        let missing = IOSSingleClipShareResolver.resolve(
+            clip: clip,
+            requestedAspectMode: .vertical9x16,
+            fileExists: { _ in false }
+        )
+        #expect(missing.aspectMode == .original)
+        #expect(missing.shareURL == nil)
+
+        let emptyPathClip = IOSClipItem(
+            sessionName: "Game_Demo",
+            relativeVideoPath: "   ",
+            clipNumber: 2,
+            duration: 5.0,
+            timestamp: 90.0,
+            goalTimestamp: 90.0,
+            leadTime: 4.0,
+            trailTime: 2.0,
+            rotate180: false,
+            selectionStatus: .keep
+        )
+        let emptyResolved = IOSSingleClipShareResolver.resolve(
+            clip: emptyPathClip,
+            requestedAspectMode: .original,
+            fileExists: { _ in true }
+        )
+        #expect(emptyResolved.aspectMode == .original)
+        #expect(emptyResolved.shareURL == nil)
+    }
+
+    @Test("高光场次按名称搜索：大小写不敏感、子串匹配、空查询返回全部、无匹配返回空集")
+    func highlightsGameSearchFiltersByNameCleanly() {
+        let sessions = [
+            makeSession(name: "周末半场 5v5"),
+            makeSession(name: "Night Run Court A"),
+            makeSession(name: "周三公园热身赛")
+        ]
+
+        // 空查询或纯空白返回全部
+        #expect(IOSGameSearchFilter.filter(sessions: sessions, query: "").count == 3)
+        #expect(IOSGameSearchFilter.filter(sessions: sessions, query: "   \n ").count == 3)
+
+        // 中文部分匹配
+        let cnMatches = IOSGameSearchFilter.filter(sessions: sessions, query: "半场")
+        #expect(cnMatches.map(\.name) == ["周末半场 5v5"])
+
+        // 英文大小写不敏感匹配
+        let enMatches = IOSGameSearchFilter.filter(sessions: sessions, query: "  night run ")
+        #expect(enMatches.map(\.name) == ["Night Run Court A"])
+
+        // 无匹配
+        let noMatches = IOSGameSearchFilter.filter(sessions: sessions, query: "总决赛")
+        #expect(noMatches.isEmpty)
+    }
+
+    @Test("实时分析帧率与计时遥测格式化：正常 FPS 显示小数、初始化/异常值优雅回退 -- FPS")
+    func liveAnalysisTelemetryFormatsFPSAndClockGracefully() {
+        #expect(IOSAnalysisTelemetryFormatter.formatFPS(24.84) == "24.8 FPS")
+        #expect(IOSAnalysisTelemetryFormatter.formatFPS(30.0) == "30.0 FPS")
+        #expect(IOSAnalysisTelemetryFormatter.formatFPS(0.0) == "-- FPS")
+        #expect(IOSAnalysisTelemetryFormatter.formatFPS(-5.0) == "-- FPS")
+        #expect(IOSAnalysisTelemetryFormatter.formatFPS(.nan) == "-- FPS")
+        #expect(IOSAnalysisTelemetryFormatter.formatFPS(.infinity) == "-- FPS")
+
+        #expect(IOSAnalysisTelemetryFormatter.formatClock(74) == "01:14")
+        #expect(IOSAnalysisTelemetryFormatter.formatClock(0) == "00:00")
+        #expect(IOSAnalysisTelemetryFormatter.formatClock(nil) == "--:--")
+        #expect(IOSAnalysisTelemetryFormatter.formatClock(-1) == "--:--")
+    }
+}

@@ -20,6 +20,7 @@ final class IOSAnalysisEngine: ObservableObject {
 
     @Published var draft: IOSStudioImportDraft?
     @Published private(set) var progressState: IOSAnalysisProgressState = .idle
+    @Published private(set) var liveGoalFeed: IOSLiveDetectedGoalFeed = IOSLiveDetectedGoalFeed()
     @Published private(set) var pendingCheckpoint: IOSAnalysisCheckpoint?
     @Published private(set) var latestSummary: IOSSessionSummary?
     @Published var errorMessage: String?
@@ -32,6 +33,8 @@ final class IOSAnalysisEngine: ObservableObject {
     var onClipsReady: ((String, [IOSAnalyzedClipPayload]) -> Void)?
     /// 单个切片落盘时的可选增量回调
     var onSingleClipCreated: ((IOSAnalyzedClipPayload) -> Void)?
+    /// 场次全部分析完成后的无缝跳转回调
+    var onAnalysisCompleted: ((IOSSessionSummary) -> Void)?
 
     // MARK: - Dependencies
 
@@ -152,6 +155,7 @@ final class IOSAnalysisEngine: ObservableObject {
         guard !isAnalyzing else { return }
         latestSummary = nil
         errorMessage = nil
+        liveGoalFeed.reset()
         progressState = .idle
         progressState.thermalLevel = thermalMonitor.level
         pendingCheckpoint = checkpointStore.load()
@@ -170,6 +174,7 @@ final class IOSAnalysisEngine: ObservableObject {
         self.draft = draft
         latestSummary = nil
         errorMessage = nil
+        liveGoalFeed.reset()
         checkpointStore.clear()
         pendingCheckpoint = nil
 
@@ -216,6 +221,7 @@ final class IOSAnalysisEngine: ObservableObject {
 
         latestSummary = nil
         errorMessage = nil
+        liveGoalFeed.reset()
         pendingCheckpoint = checkpoint
 
         runSessionName = sanitizedSessionName(checkpoint.sessionName)
@@ -575,6 +581,7 @@ final class IOSAnalysisEngine: ObservableObject {
         )
         runCreatedPayloads.append(payload)
         runSegmentCreatedPayloads.append(payload)
+        liveGoalFeed.append(payload)
         onSingleClipCreated?(payload)
 
         saveCurrentCheckpoint()
@@ -645,13 +652,14 @@ final class IOSAnalysisEngine: ObservableObject {
         let elapsed = max(0, Date().timeIntervalSince(runStartedAt))
         let resolvedFPS = averageFPS > 0 ? averageFPS : computeAverageFPS(totalFrames: runCurrentSegmentFramesEstimate)
 
-        latestSummary = IOSSessionSummary(
+        let summary = IOSSessionSummary(
             sessionName: resolvedSummarySessionName(),
             goalsDetected: runTotalGoalsDetected,
             elapsedSeconds: elapsed,
             averageFPS: resolvedFPS,
             exportedClipCount: runExportedClipRelativePaths.count
         )
+        latestSummary = summary
 
         progressState = IOSAnalysisProgressState(
             progress: 1.0,
@@ -665,6 +673,8 @@ final class IOSAnalysisEngine: ObservableObject {
             isPaused: false,
             thermalLevel: thermalMonitor.level
         )
+
+        onAnalysisCompleted?(summary)
     }
 
     private func failAnalysis(with error: Error, customMessage: String? = nil) {

@@ -3,7 +3,7 @@
 //  StudioCheckpointBannerView.swift
 //  HighlightMoment
 //
-//  断点续跑横幅：展示中断场次、相对更新时间、分段进度与恢复/丢弃确认
+//  顶部紧凑断点续跑条：清晰展示场次名、进度百分比、完整已存进球数、一键「继续识别」与安静丢弃选项
 //
 
 import SwiftUI
@@ -18,81 +18,105 @@ struct StudioCheckpointBannerView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var showDiscardConfirmation = false
 
+    private var accentColor: Color {
+        IOSDesign.accent(for: theme.currentTheme, colorScheme: colorScheme)
+    }
+
+    private var estimatedProgress: Double {
+        let totalDuration = checkpoint.segments.reduce(0) { $0 + $1.effectiveDuration }
+        guard totalDuration > 0.1 else { return 0 }
+        let idx = min(max(0, checkpoint.currentSegmentIndex), checkpoint.segments.count)
+        let prior = checkpoint.segments.prefix(idx).reduce(0) { $0 + $1.effectiveDuration }
+        let currentPart: TimeInterval
+        if idx < checkpoint.segments.count {
+            let seg = checkpoint.segments[idx]
+            currentPart = max(0, min(checkpoint.lastProcessedTime - seg.effectiveStartTime, seg.effectiveDuration))
+        } else {
+            currentPart = 0
+        }
+        return min(max((prior + currentPart) / totalDuration, 0), 0.99)
+    }
+
     var body: some View {
         let _ = localization.currentLanguage
-        let palette = theme.palette
-        let isDark = colorScheme == .dark
-        let totalSegments = max(1, checkpoint.segments.count)
-        let currentSegment = min(max(1, checkpoint.currentSegmentIndex + 1), totalSegments)
+        let percent = Int((estimatedProgress * 100).rounded())
         let savedGoals = checkpoint.exportedClipRelativePaths.count
 
-        IOSGlassCard(cornerRadius: 20, padding: 16, isHighlighted: true) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(palette.accent.opacity(isDark ? 0.22 : 0.14))
-                            .frame(width: 40, height: 40)
-                        Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(palette.accent)
-                            .accessibilityHidden(true)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(IOSLocalization.t("ios_checkpoint_title"))
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                                .fixedSize(horizontal: false, vertical: true)
-
-                            Spacer(minLength: 4)
-
-                            Text(relativeDateString(from: checkpoint.updatedAt))
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        Text(checkpoint.sessionName)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.accentLight)
-                            .lineLimit(1)
-
-                        Text(
-                            IOSLocalization.t(
-                                "ios_checkpoint_subtitle",
-                                currentSegment,
-                                totalSegments,
-                                savedGoals
-                            )
+        IOSSurfaceCard(cornerRadius: 16, padding: 14) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(accentColor)
+                        .frame(width: 30, height: 30)
+                        .background(
+                            accentColor.opacity(colorScheme == .dark ? 0.18 : 0.11),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                         )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+
+                    Text(checkpoint.sessionName)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    Text("\(percent)%")
+                        .font(.caption.weight(.bold))
                         .monospacedDigit()
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                        .foregroundStyle(accentColor)
 
-                HStack(spacing: 10) {
-                    Button {
-                        IOSHaptics.medium()
-                        onResume()
-                    } label: {
-                        Label(
-                            IOSLocalization.t("ios_checkpoint_resume"),
-                            systemImage: "play.fill"
-                        )
-                    }
-                    .buttonStyle(.iosGlass(.primary, compact: true, expandsHorizontally: true))
+                    Spacer(minLength: 4)
 
                     Button {
                         IOSHaptics.light()
                         showDiscardConfirmation = true
                     } label: {
-                        Text(IOSLocalization.t("ios_checkpoint_discard"))
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.iosGlass(.secondary, compact: true))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(IOSLocalization.t("ios_checkpoint_discard")))
+                }
+
+                ProgressView(value: estimatedProgress)
+                    .tint(accentColor)
+
+                HStack(alignment: .center, spacing: 10) {
+                    Text(
+                        IOSLocalization.t(
+                            "ios_checkpoint_subtitle",
+                            min(max(1, checkpoint.currentSegmentIndex + 1), max(1, checkpoint.segments.count)),
+                            max(1, checkpoint.segments.count),
+                            savedGoals
+                        )
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.88)
+
+                    Spacer(minLength: 6)
+
+                    Button {
+                        IOSHaptics.medium()
+                        onResume()
+                    } label: {
+                        Text(IOSLocalization.t("ios_home_resume_cta"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 32)
+                            .background(
+                                IOSDesign.primaryFill(for: theme.currentTheme, colorScheme: colorScheme),
+                                in: Capsule(style: .continuous)
+                            )
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -108,14 +132,6 @@ struct StudioCheckpointBannerView: View {
         } message: {
             Text(IOSLocalization.t("ios_checkpoint_discard_confirm_message"))
         }
-        .accessibilityElement(children: .contain)
-    }
-
-    private func relativeDateString(from date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: IOSLocalization.currentLanguageCode)
-        formatter.unitsStyle = .abbreviated
-        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }
 #endif

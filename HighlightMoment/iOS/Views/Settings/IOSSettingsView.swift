@@ -3,13 +3,15 @@
 //  IOSSettingsView.swift
 //  HighlightMoment
 //
-//  iOS V1 设置页：外观与语言、检测与剪辑参数、导入缓存存储管理、隐私与版本说明
+//  iOS V1 设置页：原生 insetGrouped Form（外观与语言、检测与剪辑、存储空间、关于）
 //
 
 import SwiftUI
 import VideoAnalysisSDK
 
 struct IOSSettingsView: View {
+    let showsDoneButton: Bool
+
     @AppStorage("ios.appearanceMode") private var appearanceModeRaw: String = IOSAppearanceMode.dark.rawValue
 
     @ObservedObject private var localization = LocalizationManager.shared
@@ -18,6 +20,7 @@ struct IOSSettingsView: View {
     @ObservedObject private var analysisEngine = IOSAnalysisEngine.shared
     @ObservedObject private var importService = IOSPhotoLibraryImportService.shared
 
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -27,8 +30,12 @@ struct IOSSettingsView: View {
     @State private var cacheErrorMessage: String?
     @State private var showCacheErrorAlert = false
 
-    private var appearanceMode: IOSAppearanceMode {
-        IOSAppearanceMode(rawValue: appearanceModeRaw) ?? .dark
+    init(showsDoneButton: Bool = false) {
+        self.showsDoneButton = showsDoneButton
+    }
+
+    private var accentColor: Color {
+        IOSDesign.accent(for: themeManager.currentTheme, colorScheme: colorScheme)
     }
 
     private var appVersionText: String {
@@ -47,29 +54,28 @@ struct IOSSettingsView: View {
     var body: some View {
         // 引用 currentLanguage 以确保语言切换时即时刷新全部设置项文案
         let _ = localization.currentLanguage
-        let isDark = colorScheme == .dark
 
         NavigationStack {
-            ZStack {
-                IOSGlassBackground()
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        appearanceAndLanguageSection(isDark: isDark)
-                        detectionAndClippingSection(isDark: isDark)
-                        storageSection(isDark: isDark)
-                        aboutSection(isDark: isDark)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    // 为底部浮层 IOSFloatingTabBar 预留充足安全空间
-                    .padding(.bottom, 112)
-                }
-                .scrollIndicators(.hidden)
-                .scrollContentBackground(.hidden)
+            Form {
+                appearanceAndLanguageSection
+                detectionAndClippingSection
+                storageSection
+                aboutSection
             }
+            .formStyle(.grouped)
             .navigationTitle(IOSLocalization.t("ios_settings_title"))
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(showsDoneButton ? .inline : .large)
+            .toolbar {
+                if showsDoneButton {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(IOSLocalization.t("ios_common_done")) {
+                            IOSHaptics.light()
+                            dismiss()
+                        }
+                        .fontWeight(.semibold)
+                    }
+                }
+            }
         }
         .onAppear {
             refreshCacheSize()
@@ -103,110 +109,74 @@ struct IOSSettingsView: View {
 
     // MARK: - 1. Appearance & Language
 
-    private func appearanceAndLanguageSection(isDark: Bool) -> some View {
-        IOSGlassCard {
-            VStack(alignment: .leading, spacing: 16) {
-                sectionHeader(
-                    titleKey: "ios_settings_section_appearance",
-                    systemImage: "paintbrush.pointed.fill",
-                    isDark: isDark
-                )
+    private var appearanceAndLanguageSection: some View {
+        Section(IOSLocalization.t("ios_settings_section_appearance")) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(IOSLocalization.t("ios_settings_appearance_mode"))
+                    .font(.body)
 
-                // 深浅外观选择器（Dark / Light / System）
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(IOSLocalization.t("ios_settings_appearance_mode"))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
-
-                    Picker(
-                        IOSLocalization.t("ios_settings_appearance_mode"),
-                        selection: Binding(
-                            get: { appearanceModeRaw },
-                            set: { newValue in
-                                guard appearanceModeRaw != newValue else { return }
-                                IOSHaptics.light()
-                                withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
-                                    appearanceModeRaw = newValue
-                                }
+                Picker(
+                    IOSLocalization.t("ios_settings_appearance_mode"),
+                    selection: Binding(
+                        get: { appearanceModeRaw },
+                        set: { newValue in
+                            guard appearanceModeRaw != newValue else { return }
+                            IOSHaptics.light()
+                            withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
+                                appearanceModeRaw = newValue
                             }
-                        )
-                    ) {
-                        ForEach([IOSAppearanceMode.dark, .light, .system]) { mode in
-                            Text(IOSLocalization.t(mode.titleKey))
-                                .tag(mode.rawValue)
                         }
+                    )
+                ) {
+                    ForEach(IOSAppearanceMode.allCases) { mode in
+                        Text(IOSLocalization.t(mode.titleKey))
+                            .tag(mode.rawValue)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            .padding(.vertical, 2)
 
-                Divider()
-                    .opacity(isDark ? 0.25 : 0.45)
-
-                // 主题色卡（4 套 HighlightMoment 专属色板）
-                VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
                     Text(IOSLocalization.t("ios_settings_theme"))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(IOSLocalization.t(themeManager.currentTheme.titleKey))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
 
-                    LazyVGrid(
-                        columns: [
-                            GridItem(.flexible(), spacing: 10),
-                            GridItem(.flexible(), spacing: 10)
-                        ],
-                        spacing: 10
-                    ) {
-                        ForEach(AppTheme.allCases) { theme in
-                            themeSwatchButton(for: theme, isDark: isDark)
+                HStack(spacing: 12) {
+                    ForEach(AppTheme.allCases) { item in
+                        themeDotButton(for: item)
+                    }
+                }
+            }
+            .padding(.vertical, 2)
+
+            Picker(
+                IOSLocalization.t("ios_settings_language"),
+                selection: Binding(
+                    get: { localization.isChinese ? "zh-Hans" : "en" },
+                    set: { code in
+                        guard localization.currentLanguage != code else { return }
+                        IOSHaptics.light()
+                        withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
+                            localization.switchLanguage(to: code)
                         }
                     }
-                }
-
-                Divider()
-                    .opacity(isDark ? 0.25 : 0.45)
-
-                // 界面语言切换（简体中文 / English）
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(IOSLocalization.t("ios_settings_language"))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
-
-                    Picker(
-                        IOSLocalization.t("ios_settings_language"),
-                        selection: Binding(
-                            get: {
-                                localization.isChinese ? "zh-Hans" : "en"
-                            },
-                            set: { code in
-                                guard localization.currentLanguage != code else { return }
-                                IOSHaptics.light()
-                                withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
-                                    localization.switchLanguage(to: code)
-                                }
-                            }
-                        )
-                    ) {
-                        Text("简体中文").tag("zh-Hans")
-                        Text("English").tag("en")
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                }
+                )
+            ) {
+                Text("简体中文").tag("zh-Hans")
+                Text("English").tag("en")
             }
         }
     }
 
-    private func themeSwatchButton(for item: AppTheme, isDark: Bool) -> some View {
-        let palette = item.palette
+    private func themeDotButton(for item: AppTheme) -> some View {
         let isSelected = themeManager.currentTheme == item
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        let cardFill: Color = isSelected
-            ? palette.accent.opacity(isDark ? 0.16 : 0.11)
-            : (isDark ? Color.white.opacity(0.04) : Color.black.opacity(0.03))
-        let strokeColor: Color = isSelected
-            ? palette.accent.opacity(0.85)
-            : (isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08))
-        let strokeWidth: CGFloat = isSelected ? 1.5 : 1.0
+        let swatch = IOSDesign.swatchColor(for: item)
 
         return Button {
             guard themeManager.currentTheme != item else { return }
@@ -215,25 +185,31 @@ struct IOSSettingsView: View {
                 themeManager.select(item)
             }
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                themeSwatchPreview(palette: palette, isSelected: isSelected)
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(swatch)
+                        .frame(width: 28, height: 28)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(IOSLocalization.t(item.titleKey))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Text(IOSLocalization.t(item.subtitleKey))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    if isSelected {
+                        Circle()
+                            .strokeBorder(swatch, lineWidth: 2)
+                            .frame(width: 36, height: 36)
+                        Image(systemName: "checkmark")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                    }
                 }
+                .frame(width: 44, height: 44)
+
+                Text(IOSLocalization.t(item.titleKey))
+                    .font(.caption2.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(shape.fill(cardFill))
-            .overlay(shape.strokeBorder(strokeColor, lineWidth: strokeWidth))
-            .contentShape(shape)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(IOSLocalization.t(item.titleKey)))
@@ -241,165 +217,98 @@ struct IOSSettingsView: View {
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 
-    private func themeSwatchPreview(palette: ThemePalette, isSelected: Bool) -> some View {
-        let previewShape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-        return ZStack(alignment: .bottomLeading) {
-            previewShape
-                .fill(
-                    LinearGradient(
-                        colors: [palette.darkBg, palette.panelBg],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .overlay(
-                    RadialGradient(
-                        colors: [palette.ambientGlow.opacity(0.35), Color.clear],
-                        center: .bottomTrailing,
-                        startRadius: 2,
-                        endRadius: 56
-                    )
-                    .clipShape(previewShape)
-                )
-                .frame(height: 36)
-
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(palette.accent)
-                    .frame(width: 10, height: 10)
-                Capsule()
-                    .fill(palette.accentLight.opacity(0.88))
-                    .frame(width: 24, height: 4)
-                Spacer()
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(palette.accentLight)
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 7)
-        }
-    }
-
     // MARK: - 2. Detection & Clipping
 
-    private func detectionAndClippingSection(isDark: Bool) -> some View {
-        IOSGlassCard {
-            VStack(alignment: .leading, spacing: 16) {
-                sectionHeader(
-                    titleKey: "ios_settings_section_detection",
-                    systemImage: "basketball.fill",
-                    isDark: isDark
-                )
+    private var detectionAndClippingSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(IOSLocalization.t("ios_settings_camera_mode"))
+                    .font(.body)
 
-                // 默认机位模式（Fixed / Dynamic）
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(IOSLocalization.t("ios_settings_camera_mode"))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
-
-                    Picker(
-                        IOSLocalization.t("ios_settings_camera_mode"),
-                        selection: Binding(
-                            get: {
-                                CameraMode(rawValue: settings.cameraMode)?.rawValue ?? CameraMode.fixed.rawValue
-                            },
-                            set: { newValue in
-                                guard settings.cameraMode != newValue else { return }
-                                IOSHaptics.light()
-                                withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
-                                    settings.cameraMode = newValue
-                                }
-                            }
-                        )
-                    ) {
-                        Text(IOSLocalization.t("ios_import_camera_fixed")).tag(CameraMode.fixed.rawValue)
-                        Text(IOSLocalization.t("ios_import_camera_dynamic")).tag(CameraMode.dynamic.rawValue)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-
-                    Text(
-                        settings.cameraMode == CameraMode.dynamic.rawValue
-                            ? IOSLocalization.t("ios_import_camera_dynamic_desc")
-                            : IOSLocalization.t("ios_import_camera_fixed_desc")
+                Picker(
+                    IOSLocalization.t("ios_settings_camera_mode"),
+                    selection: Binding(
+                        get: {
+                            CameraMode(rawValue: settings.cameraMode)?.rawValue ?? CameraMode.fixed.rawValue
+                        },
+                        set: { newValue in
+                            guard settings.cameraMode != newValue else { return }
+                            IOSHaptics.light()
+                            settings.cameraMode = newValue
+                        }
                     )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                ) {
+                    Text(IOSLocalization.t("ios_import_camera_fixed")).tag(CameraMode.fixed.rawValue)
+                    Text(IOSLocalization.t("ios_import_camera_dynamic")).tag(CameraMode.dynamic.rawValue)
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
 
-                Divider()
-                    .opacity(isDark ? 0.25 : 0.45)
-
-                // 检测灵敏度（Balanced / High Recall）
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(IOSLocalization.t("ios_settings_sensitivity"))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
-
-                    Picker(
-                        IOSLocalization.t("ios_settings_sensitivity"),
-                        selection: Binding(
-                            get: {
-                                settings.detectionSensitivity == DetectionSensitivity.balanced.rawValue
-                                    ? DetectionSensitivity.balanced.rawValue
-                                    : DetectionSensitivity.highRecall.rawValue
-                            },
-                            set: { newValue in
-                                guard settings.detectionSensitivity != newValue else { return }
-                                IOSHaptics.light()
-                                withAnimation(IOSMotion.adaptive(IOSMotion.snappy, reduceMotion: reduceMotion)) {
-                                    settings.detectionSensitivity = newValue
-                                }
-                            }
-                        )
-                    ) {
-                        Text(IOSLocalization.t("settings_mode_balanced"))
-                            .tag(DetectionSensitivity.balanced.rawValue)
-                        Text(IOSLocalization.t("settings_mode_loose"))
-                            .tag(DetectionSensitivity.highRecall.rawValue)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-
-                    Text(
-                        settings.detectionSensitivity == DetectionSensitivity.balanced.rawValue
-                            ? IOSLocalization.t("settings_mode_balanced_desc")
-                            : IOSLocalization.t("settings_mode_loose_desc")
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Divider()
-                    .opacity(isDark ? 0.25 : 0.45)
-
-                // 前置保留时长（0.0s - 10.0s）
-                durationControlRow(
-                    titleKey: "ios_settings_lead_time",
-                    systemImage: "backward.fill",
-                    value: $settings.clipLeadSeconds
+                Text(
+                    settings.cameraMode == CameraMode.dynamic.rawValue
+                        ? IOSLocalization.t("ios_import_camera_dynamic_desc")
+                        : IOSLocalization.t("ios_import_camera_fixed_desc")
                 )
-
-                Divider()
-                    .opacity(isDark ? 0.25 : 0.45)
-
-                // 后置保留时长（0.0s - 10.0s）
-                durationControlRow(
-                    titleKey: "ios_settings_trail_time",
-                    systemImage: "forward.fill",
-                    value: $settings.clipTrailSeconds
-                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.vertical, 2)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text(IOSLocalization.t("ios_settings_sensitivity"))
+                    .font(.body)
+
+                Picker(
+                    IOSLocalization.t("ios_settings_sensitivity"),
+                    selection: Binding(
+                        get: {
+                            settings.detectionSensitivity == DetectionSensitivity.balanced.rawValue
+                                ? DetectionSensitivity.balanced.rawValue
+                                : DetectionSensitivity.highRecall.rawValue
+                        },
+                        set: { newValue in
+                            guard settings.detectionSensitivity != newValue else { return }
+                            IOSHaptics.light()
+                            settings.detectionSensitivity = newValue
+                        }
+                    )
+                ) {
+                    Text(IOSLocalization.t("settings_mode_balanced"))
+                        .tag(DetectionSensitivity.balanced.rawValue)
+                    Text(IOSLocalization.t("settings_mode_loose"))
+                        .tag(DetectionSensitivity.highRecall.rawValue)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                Text(
+                    settings.detectionSensitivity == DetectionSensitivity.balanced.rawValue
+                        ? IOSLocalization.t("settings_mode_balanced_desc")
+                        : IOSLocalization.t("settings_mode_loose_desc")
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 2)
+
+            durationSliderRow(
+                titleKey: "ios_settings_lead_time",
+                value: $settings.clipLeadSeconds
+            )
+
+            durationSliderRow(
+                titleKey: "ios_settings_trail_time",
+                value: $settings.clipTrailSeconds
+            )
+        } header: {
+            Text(IOSLocalization.t("ios_settings_section_detection"))
         }
     }
 
-    private func durationControlRow(
+    private func durationSliderRow(
         titleKey: String,
-        systemImage: String,
         value: Binding<Double>
     ) -> some View {
         let clampedBinding = Binding<Double>(
@@ -407,152 +316,78 @@ struct IOSSettingsView: View {
             set: { value.wrappedValue = min(10.0, max(0.0, ($0 * 2.0).rounded() / 2.0)) }
         )
 
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
-                Image(systemName: systemImage)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(themeManager.palette.accent)
-                    .accessibilityHidden(true)
-
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
                 Text(IOSLocalization.t(titleKey))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-
                 Spacer()
-
                 Text(IOSLocalization.t("ios_settings_seconds_value", clampedBinding.wrappedValue))
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(themeManager.palette.accent)
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(accentColor)
             }
 
-            HStack(spacing: 12) {
-                Slider(value: clampedBinding, in: 0.0...10.0, step: 0.5)
-                    .tint(themeManager.palette.accent)
-                    .frame(minHeight: 44)
-                    .accessibilityLabel(Text(IOSLocalization.t(titleKey)))
-                    .accessibilityValue(Text(IOSLocalization.t("ios_settings_seconds_value", clampedBinding.wrappedValue)))
-
-                Stepper("", value: clampedBinding, in: 0.0...10.0, step: 0.5)
-                    .labelsHidden()
-                    .frame(minHeight: 44)
-                    .accessibilityLabel(Text(IOSLocalization.t(titleKey)))
-            }
+            Slider(value: clampedBinding, in: 0.0...10.0, step: 0.5)
+                .tint(accentColor)
+                .accessibilityLabel(Text(IOSLocalization.t(titleKey)))
+                .accessibilityValue(
+                    Text(IOSLocalization.t("ios_settings_seconds_value", clampedBinding.wrappedValue))
+                )
         }
+        .padding(.vertical, 2)
     }
 
     // MARK: - 3. Storage
 
-    private func storageSection(isDark: Bool) -> some View {
-        IOSGlassCard {
-            VStack(alignment: .leading, spacing: 14) {
-                sectionHeader(
-                    titleKey: "ios_settings_section_storage",
-                    systemImage: "internaldrive.fill",
-                    isDark: isDark
-                )
+    private var storageSection: some View {
+        Section {
+            LabeledContent(IOSLocalization.t("ios_settings_import_cache")) {
+                Text(formattedCacheSize)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
 
-                HStack(spacing: 12) {
-                    Text(IOSLocalization.t("ios_settings_import_cache"))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
-
-                    Spacer()
-
-                    Text(formattedCacheSize)
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                .frame(minHeight: 28)
-
-                Button {
-                    showClearCacheConfirm = true
-                } label: {
-                    Label(IOSLocalization.t("ios_settings_clear_cache"), systemImage: "trash")
-                }
-                .buttonStyle(.iosGlass(.destructive, expandsHorizontally: true))
-                .disabled(analysisEngine.isAnalyzing || importService.isImporting || importCacheBytes == 0)
-
-                if analysisEngine.isAnalyzing {
-                    Label(IOSLocalization.t("ios_settings_clear_cache_busy"), systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if let cacheFeedbackMessage {
-                    Label(cacheFeedbackMessage, systemImage: "checkmark.circle.fill")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.neonGreen)
-                        .transition(.opacity)
-                }
+            Button(role: .destructive) {
+                showClearCacheConfirm = true
+            } label: {
+                Text(IOSLocalization.t("ios_settings_clear_cache"))
+            }
+            .disabled(analysisEngine.isAnalyzing || importService.isImporting || importCacheBytes == 0)
+        } header: {
+            Text(IOSLocalization.t("ios_settings_section_storage"))
+        } footer: {
+            if analysisEngine.isAnalyzing {
+                Text(IOSLocalization.t("ios_settings_clear_cache_busy"))
+                    .foregroundStyle(.orange)
+            } else if let cacheFeedbackMessage {
+                Text(cacheFeedbackMessage)
+                    .foregroundStyle(.green)
             }
         }
     }
 
     // MARK: - 4. About
 
-    private func aboutSection(isDark: Bool) -> some View {
-        IOSGlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                sectionHeader(
-                    titleKey: "ios_settings_section_about",
-                    systemImage: "info.circle.fill",
-                    isDark: isDark
-                )
-
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(IOSLocalization.t("app_name"))
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-
-                        HStack(spacing: 6) {
-                            Text(IOSLocalization.t("ios_settings_version"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(appVersionText)
-                                .font(.caption.weight(.medium).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    Spacer()
-
-                    IOSGlassBadge(
-                        IOSLocalization.t("ios_studio_offline_badge"),
-                        systemImage: "cpu.fill",
-                        tint: themeManager.palette.accent
-                    )
-                }
-
-                Divider()
-                    .opacity(isDark ? 0.25 : 0.45)
-
-                Text(IOSLocalization.t("ios_settings_privacy_note"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+    private var aboutSection: some View {
+        Section {
+            LabeledContent(IOSLocalization.t("app_name")) {
+                Text(IOSLocalization.t("ios_studio_offline_badge"))
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(accentColor)
             }
+
+            LabeledContent(IOSLocalization.t("ios_settings_version")) {
+                Text(appVersionText)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(IOSLocalization.t("ios_settings_section_about"))
+        } footer: {
+            Text(IOSLocalization.t("ios_settings_privacy_note"))
         }
     }
 
     // MARK: - Helpers
-
-    private func sectionHeader(titleKey: String, systemImage: String, isDark: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(themeManager.palette.accent)
-                .frame(width: 24, height: 24)
-                .background(
-                    Circle()
-                        .fill(themeManager.palette.accent.opacity(isDark ? 0.18 : 0.12))
-                )
-                .accessibilityHidden(true)
-
-            Text(IOSLocalization.t(titleKey))
-                .font(.headline)
-                .foregroundStyle(.primary)
-        }
-    }
 
     private func refreshCacheSize() {
         importCacheBytes = importService.importCacheSizeBytes()

@@ -224,3 +224,134 @@
 "ios_settings_section_about" = "关于";
 "ios_settings_version" = "版本";
 "ios_settings_privacy_note" = "进球检测、球员分组与集锦导出均在您的 iPhone 本地离线完成，不会上传任何视频或画面数据。";
+
+// MARK: - 商业化单轴动线 (V2)
+"ios_home_title" = "我的比赛";
+"ios_home_empty_headline" = "打完球，集锦自动就位";
+"ios_home_empty_subheadline" = "导入球场录像，自动抓出每一球，按球员一键生成个人集锦。";
+"ios_home_step_1" = "导入录像";
+"ios_home_step_2" = "自动抓进球";
+"ios_home_step_3" = "按人一键成片";
+"ios_home_import_primary" = "导入比赛视频";
+"ios_home_import_new" = "导入新比赛";
+"ios_home_import_files_short" = "从「文件」导入";
+"ios_home_camera_tips_short" = "拍摄机位建议";
+"ios_home_resume_cta" = "继续识别";
+"ios_home_games_count" = "%d 场比赛";
+"ios_home_goals_count" = "%d 球";
+"ios_home_kept_goals" = "%d 球精选";
+
+"ios_preflight_preset_label" = "识别参数";
+"ios_preflight_start_cta" = "开始识别进球";
+
+"ios_live_goals_found" = "已发现 %d 球";
+"ios_live_recent_header" = "最新检出（仅显示最近 3 球）";
+"ios_live_scanning_placeholder" = "正在扫描球场画面，检测到第一个进球后将实时展示…";
+"ios_live_checkpoint_active" = "已开启防熄屏与断点保护";
+
+"ios_workspace_export_all" = "导出全场 (%d球)";
+"ios_workspace_export_player" = "导出 %@ (%d球)";
+"ios_workspace_export_generic" = "导出集锦";
+"ios_workspace_group_banner_title" = "按球员自动分组";
+"ios_workspace_group_banner_desc" = "端侧识别每位射手，一键筛出个人集锦";
+"ios_workspace_group_start" = "开始分组";
+"ios_workspace_manage_players" = "管理";
+"ios_workspace_unassigned" = "未归类";
+"ios_workspace_quick_share" = "单条极速转发";
+"ios_workspace_all_clips" = "全部";
+"ios_workspace_filter_excluded_toggle" = "显示已剔除 (%d)";
+"ios_workspace_clip_excluded" = "已剔除";
+
+"ios_review_toggle_keep" = "保留";
+"ios_review_toggle_discard" = "剔除";
+"ios_review_quick_share" = "极速转发";
+"ios_review_save_photos" = "存相册";
+"ios_review_saved_badge" = "已存相册";
+"ios_review_toast_discarded" = "已剔除该进球";
+"ios_review_toast_kept" = "已恢复保留";
+
+"ios_export_hd_badge" = "原比例高清";
+"ios_export_start_cta" = "开始导出";
+"ios_export_complete_title" = "集锦已就绪";
+"ios_export_share_friends" = "立即分享给球友";
+
+// MARK: - V3 主题橙烟熏玻璃商业化 UI
+"ios_v3_tab_home" = "首页";
+"ios_v3_tab_highlights" = "高光";
+"ios_v3_tab_me" = "我的";
+
+"ios_v3_splash_subtitle" = "高光时刻 · 篮球进球智能剪辑";
+"ios_v3_splash_footer" = "v%@ · ON-DEVICE COREML";
+
+"ios_v3_greeting_morning" = "早上好，准备开球。";
+"ios_v3_greeting_afternoon" = "下午好，打完球了。";
+"ios_v3_greeting_evening" = "晚上好，打完球了。";
+"ios_v3_home_editorial_sub" = "从整场录像里，留住每一个高光瞬间。";
+"ios_v3_home_latest_kicker" = "最近一场";
+"ios_v3_home_resume_section" = "继续识别";
+"ios_v3_home_resume_meta" = "第 %d 段 · 共 %d 段 · 已抓 %d 球";
+"ios_v3_home_shortcut_games" = "全部场次";
+"ios_v3_home_shortcut_files" = "文件导入";
+"ios_v3_home_shortcut_files_sub" = "多段合并";
+
+"ios_v3_games_header_title" = "高光场次";
+"ios_v3_games_header_sub" = "点进任意场次，按球员筛选或一键导出集锦。";
+"ios_v3_games_search_placeholder" = "搜索比赛场次名称…";
+"ios_v3_games_search_empty" = "未找到包含「%@」的比赛场次。";
+"ios_v3_games_groupable_tag" = "可分组";
+"ios_v3_games_empty_hint" = "前往「首页」导入你的第一场篮球录像。";
+
+"ios_v3_me_headline" = "多一记，值得回看的高光。";
+"ios_v3_me_stats_line" = "累计 %d 场比赛 · 捕捉 %d 个进球 · 导出 %d 支集锦";
+"ios_v3_me_value_offline" = "端侧离线识别，原始录像不上传云端";
+"ios_v3_me_value_players" = "按球员自动分组，一键筛出个人集锦";
+"ios_v3_me_value_share" = "原比例高清，单条高光一键极速转发";
+"ios_v3_me_plan_title" = "V1 创始免费版";
+"ios_v3_me_plan_badge" = "限免中";
+"ios_v3_me_plan_sub" = "端侧识别、球员分组与原比例高清导出全量开放";
+"ios_v3_me_preset_title" = "默认识别与剪辑参数";
+"ios_v3_me_guide_row" = "拍摄机位与画质指南";
+"ios_v3_me_clear_cache_inline" = "清理缓存 %@";
+
+"ios_v3_import_add_clip" = "加片段";
+"ios_v3_import_preset_title" = "本次识别参数";
+
+"ios_v3_analysis_elapsed_eta_fps" = "已用 %@ · 预计剩余 %@ · %@";
+"ios_v3_analysis_live_fps_label" = "实时速度";
+
+"ios_v3_workspace_view_grid" = "切网格";
+"ios_v3_workspace_view_list" = "切列表";
+"ios_v3_workspace_export_hint" = "原比例高清导出 · 导出后一键分享";
+"ios_v3_workspace_export_all_pill" = "导出全场集锦 (%d 球)";
+
+"ios_v3_export_badge_hd" = "原比例高清 · 无裁切";
+"ios_v3_export_start_and_save" = "开始导出并存相册";
+"ios_v3_export_saved_title" = "集锦已保存到相册";
+"ios_v3_export_back_to_games" = "返回高光场次";
+"ios_v3_share_wechat" = "微信";
+"ios_v3_share_douyin" = "抖音";
+"ios_v3_share_airdrop" = "隔空投送";
+"ios_v3_share_system" = "系统分享";
+
+"ios_v3_guide_title" = "拍摄机位与画质指南";
+"ios_v3_guide_sub" = "拍得清、筐完整，自动识别更准";
+"ios_v3_guide_fixed_tag" = "固定机位 · 最推荐";
+"ios_v3_guide_fixed_title" = "三脚架 / 围网固定拍摄";
+"ios_v3_guide_fixed_badge" = "自动锁筐";
+"ios_v3_guide_fixed_desc" = "三脚架或围网固定拍摄，自动锁筐最稳，适合整场无人值守录制。";
+"ios_v3_guide_dynamic_tag" = "动态机位 · 已支持";
+"ios_v3_guide_dynamic_title" = "手持 / 云台跟拍";
+"ios_v3_guide_dynamic_badge" = "实时追筐";
+"ios_v3_guide_dynamic_desc" = "支持场边手持或云台跟拍，投篮与进球瞬间保持篮筐完整入镜即可追踪。";
+"ios_v3_guide_res_4k_sub" = "最佳精度";
+"ios_v3_guide_res_1080_sub" = "最低要求";
+"ios_v3_guide_res_720_sub" = "不建议";
+"ios_v3_guide_res_sharp_title" = "1080p / 4K 清晰轮廓";
+"ios_v3_guide_res_sharp_sub" = "球体与篮网锐利 · 稳定识别";
+"ios_v3_guide_res_blur_sub" = "糊边易漏检";
+"ios_v3_guide_res_desc" = "视频清晰度至少 1080p，优先 4K（30/60fps），确保远距离篮球与球网轮廓清晰。";
+"ios_v3_guide_tip_flip_title" = "支持 180° 倒拍";
+"ios_v3_guide_tip_flip_sub" = "导入一键翻转";
+"ios_v3_guide_tip_light_title" = "避免强逆光";
+"ios_v3_guide_tip_light_sub" = "别直拍顶灯/太阳";
+"ios_v3_guide_got_it" = "知道了";

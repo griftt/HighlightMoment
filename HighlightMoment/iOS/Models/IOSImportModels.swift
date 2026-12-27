@@ -331,5 +331,110 @@ struct IOSAnalyzedClipPayload: Identifiable, Codable, Sendable, Equatable {
         self.rotate180 = rotate180
         self.verdict = verdict
     }
+
+    var videoURL: URL {
+        IOSAppPaths.resolve(relativePath: relativeVideoPath)
+    }
+}
+
+/// 实时分析阶段的进球缩略图流：始终按最新优先排序，严格只保留最近 3 条用于界面展示。
+struct IOSLiveDetectedGoalFeed: Equatable, Sendable {
+    static let maxVisibleCount: Int = 3
+
+    private(set) var visibleGoals: [IOSAnalyzedClipPayload] = []
+    private(set) var totalDetectedCount: Int = 0
+    private var seenIDs: Set<UUID> = []
+    private var seenPaths: Set<String> = []
+
+    init() {}
+
+    init(clips: [IOSAnalyzedClipPayload], totalCount: Int? = nil) {
+        for clip in clips {
+            append(clip)
+        }
+        if let totalCount {
+            self.totalDetectedCount = max(self.totalDetectedCount, totalCount)
+        }
+    }
+
+    /// 从任意已检出列表截取最新 N 条（默认 3 条，最新优先）
+    static func latest(
+        from clips: [IOSAnalyzedClipPayload],
+        limit: Int = maxVisibleCount
+    ) -> [IOSAnalyzedClipPayload] {
+        guard limit > 0 else { return [] }
+        var seenIDs = Set<UUID>()
+        var seenPaths = Set<String>()
+        var newestFirst: [IOSAnalyzedClipPayload] = []
+
+        for clip in clips.reversed() {
+            if seenIDs.contains(clip.id) || (!clip.relativeVideoPath.isEmpty && seenPaths.contains(clip.relativeVideoPath)) {
+                continue
+            }
+            seenIDs.insert(clip.id)
+            if !clip.relativeVideoPath.isEmpty {
+                seenPaths.insert(clip.relativeVideoPath)
+            }
+            newestFirst.append(clip)
+            if newestFirst.count >= limit {
+                break
+            }
+        }
+        return newestFirst
+    }
+
+    mutating func append(_ clip: IOSAnalyzedClipPayload) {
+        if seenIDs.contains(clip.id) || (!clip.relativeVideoPath.isEmpty && seenPaths.contains(clip.relativeVideoPath)) {
+            return
+        }
+        seenIDs.insert(clip.id)
+        if !clip.relativeVideoPath.isEmpty {
+            seenPaths.insert(clip.relativeVideoPath)
+        }
+        totalDetectedCount += 1
+        visibleGoals.insert(clip, at: 0)
+        if visibleGoals.count > Self.maxVisibleCount {
+            visibleGoals.removeLast(visibleGoals.count - Self.maxVisibleCount)
+        }
+    }
+
+    mutating func reset() {
+        visibleGoals.removeAll()
+        totalDetectedCount = 0
+        seenIDs.removeAll()
+        seenPaths.removeAll()
+    }
+}
+
+/// 实时分析遥测格式化工具（帧率、已用/剩余时间），供 UI 与单元测试复用
+enum IOSAnalysisTelemetryFormatter {
+    static func formatFPS(_ fps: Double) -> String {
+        guard fps.isFinite, fps > 0.1 else {
+            return "-- FPS"
+        }
+        return String(format: "%.1f FPS", fps)
+    }
+
+    static func formatClock(_ seconds: TimeInterval?) -> String {
+        guard let seconds, seconds.isFinite, seconds >= 0 else {
+            return "--:--"
+        }
+        let total = Int(seconds.rounded())
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+}
+
+/// 高光场次页的纯名称搜索筛选（大小写不敏感、首尾空白自动裁剪）
+enum IOSGameSearchFilter {
+    static func filter(
+        sessions: [IOSSessionAggregate],
+        query: String
+    ) -> [IOSSessionAggregate] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return sessions }
+        return sessions.filter { session in
+            session.name.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
 }
 #endif
