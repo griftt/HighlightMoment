@@ -1,0 +1,3449 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HighlightMoment iOS V1 — Interactive Glass Prototype</title>
+  <style>
+    /* =====================================================================
+       1. DESIGN TOKENS & THEME SYSTEM (Matches ThemeManager.swift)
+       ===================================================================== */
+    :root {
+      /* Default: Court Orange + Dark */
+      --accent: #FA8C17;
+      --accent-light: #FFA638;
+      --accent-deep: #E0730A;
+      --accent-peak: #FFE6B8;
+      --glow-rgb: 250, 140, 23;
+      --accent-rgb: 250, 140, 23;
+
+      --dark-bg: #0C0D10;
+      --panel-bg: #14161A;
+      --elevated-bg: #1D1F25;
+
+      /* Semantic Status Colors (Apple HIG Tuned) */
+      --brand-red: #FF453A;
+      --neon-green: #30D158;
+      --neon-blue: #389BFF;
+      --neon-purple: #8C6BFA;
+      --amber: #FFD60A;
+
+      /* Surface & Ink Tokens (Dark Mode Default) */
+      --phone-bg: linear-gradient(170deg, var(--dark-bg) 0%, var(--panel-bg) 100%);
+      --stage-bg: radial-gradient(circle at 20% 15%, rgba(var(--glow-rgb), 0.12), transparent 45%),
+                  radial-gradient(circle at 80% 85%, rgba(56, 155, 255, 0.08), transparent 45%),
+                  #06070A;
+      --glass-fill: rgba(29, 31, 37, 0.62);
+      --glass-fill-strong: rgba(22, 24, 30, 0.84);
+      --glass-fill-soft: rgba(255, 255, 255, 0.06);
+      --glass-rim-top: rgba(255, 255, 255, 0.22);
+      --glass-rim-bottom: rgba(255, 255, 255, 0.05);
+      --glass-shadow: 0 12px 30px rgba(0, 0, 0, 0.38);
+      --dock-bg: rgba(22, 24, 30, 0.72);
+      --sheet-bg: rgba(20, 22, 28, 0.88);
+      --scrim: rgba(0, 0, 0, 0.56);
+
+      --ink-primary: rgba(255, 255, 255, 0.96);
+      --ink-secondary: rgba(235, 235, 245, 0.66);
+      --ink-tertiary: rgba(235, 235, 245, 0.42);
+      --separator: rgba(255, 255, 255, 0.10);
+      --control-bg: rgba(255, 255, 255, 0.08);
+      --control-bg-hover: rgba(255, 255, 255, 0.14);
+      --pill-active-bg: rgba(255, 255, 255, 0.16);
+      --court-opacity: 0.11;
+
+      /* Apple Spring Curves */
+      --spring-fluid: cubic-bezier(0.2, 0.9, 0.3, 1);
+      --spring-bouncy: cubic-bezier(0.22, 1.28, 0.36, 1);
+      --spring-snappy: cubic-bezier(0.25, 1.08, 0.35, 1);
+      --ease-press: cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    /* Light Appearance Overrides (WCAG AA/AAA Contrast + Translucent Frost) */
+    [data-appearance="light"] {
+      --phone-bg: linear-gradient(175deg, #F5F6FA 0%, #ECEEF4 100%);
+      --glass-fill: rgba(255, 255, 255, 0.74);
+      --glass-fill-strong: rgba(255, 255, 255, 0.90);
+      --glass-fill-soft: rgba(15, 23, 42, 0.045);
+      --glass-rim-top: rgba(255, 255, 255, 0.92);
+      --glass-rim-bottom: rgba(15, 23, 42, 0.08);
+      --glass-shadow: 0 10px 26px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+      --dock-bg: rgba(255, 255, 255, 0.80);
+      --sheet-bg: rgba(248, 249, 252, 0.92);
+      --scrim: rgba(15, 23, 42, 0.32);
+
+      --ink-primary: rgba(15, 18, 26, 0.94);
+      --ink-secondary: rgba(15, 18, 26, 0.62);
+      --ink-tertiary: rgba(15, 18, 26, 0.42);
+      --separator: rgba(15, 18, 42, 0.09);
+      --control-bg: rgba(15, 18, 42, 0.06);
+      --control-bg-hover: rgba(15, 18, 42, 0.11);
+      --pill-active-bg: rgba(255, 255, 255, 0.94);
+      --court-opacity: 0.14;
+    }
+
+    /* =====================================================================
+       2. GLOBAL RESET & STAGE LAYOUT
+       ===================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Helvetica Neue", sans-serif;
+      background: var(--stage-bg);
+      color: #F5F7FA;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    .prototype-stage {
+      min-height: 100vh;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 28px;
+      padding: 24px 20px 36px;
+    }
+
+    /* =====================================================================
+       3. EXTERNAL PROTOTYPE CONTROL BAR (Outside iPhone Bezel)
+       ===================================================================== */
+    .control-panel {
+      width: 340px;
+      max-width: 100%;
+      background: rgba(20, 22, 29, 0.78);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border-radius: 22px;
+      padding: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      position: sticky;
+      top: 20px;
+    }
+
+    .ctrl-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .ctrl-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent-light), var(--accent-deep));
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 16px rgba(var(--accent-rgb), 0.38);
+      flex-shrink: 0;
+    }
+
+    .ctrl-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #fff;
+    }
+
+    .ctrl-sub {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.56);
+      margin-top: 1px;
+    }
+
+    .ctrl-group {
+      margin-bottom: 14px;
+    }
+
+    .ctrl-group:last-child { margin-bottom: 0; }
+
+    .ctrl-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: rgba(255, 255, 255, 0.52);
+      margin-bottom: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+
+    .theme-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 0.2s var(--spring-snappy), background 0.2s, border-color 0.2s;
+    }
+
+    .theme-btn:active { transform: scale(0.96); }
+
+    .theme-btn.active {
+      background: rgba(var(--accent-rgb), 0.16);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .swatch-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.2);
+    }
+
+    .seg-row {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.65);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 8px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: transform 0.18s var(--ease-press), background 0.24s var(--spring-snappy), color 0.2s;
+    }
+
+    .seg-btn:active { transform: scale(0.96); }
+
+    .seg-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+
+    .preset-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .preset-chip {
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.82);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: transform 0.2s var(--spring-bouncy), background 0.2s, border-color 0.2s;
+    }
+
+    .preset-chip:hover { background: rgba(255, 255, 255, 0.11); }
+    .preset-chip:active { transform: scale(0.95); }
+    .preset-chip.active {
+      background: var(--accent);
+      border-color: var(--accent-light);
+      color: #0B0C10;
+      font-weight: 700;
+    }
+
+    .v1-badge {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(48, 209, 88, 0.09);
+      border: 1px solid rgba(48, 209, 88, 0.22);
+      font-size: 11px;
+      line-height: 1.45;
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    /* =====================================================================
+       4. iPHONE 14 PRO HARDWARE SHELL (Exact 393×852pt Viewport)
+       ===================================================================== */
+    .iphone-bezel {
+      position: relative;
+      padding: 12px;
+      border-radius: 56px;
+      background: linear-gradient(145deg, #2B2D35 0%, #141519 45%, #23252C 100%);
+      box-shadow:
+        0 34px 80px rgba(0, 0, 0, 0.65),
+        0 0 0 1px rgba(255, 255, 255, 0.16),
+        inset 0 0 0 2px rgba(0, 0, 0, 0.8);
+      flex-shrink: 0;
+    }
+
+    .iphone-screen {
+      position: relative;
+      width: 393px;
+      height: 852px;
+      border-radius: 46px;
+      overflow: hidden;
+      background: var(--phone-bg);
+      color: var(--ink-primary);
+      display: flex;
+      flex-direction: column;
+      transition: background 0.35s var(--spring-fluid), color 0.25s;
+      user-select: none;
+    }
+
+    /* Ambient Court Glow + Blueprint Watermark */
+    .ambient-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+
+    .ambient-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(55px);
+      transition: background 0.4s ease, opacity 0.4s ease;
+    }
+
+    .ambient-orb.top {
+      width: 320px;
+      height: 260px;
+      top: -70px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: radial-gradient(circle, rgba(var(--glow-rgb), 0.24), transparent 70%);
+      animation: breatheGlow 7s ease-in-out infinite alternate;
+    }
+
+    .ambient-orb.bottom {
+      width: 260px;
+      height: 220px;
+      bottom: 40px;
+      right: -60px;
+      background: radial-gradient(circle, rgba(56, 155, 255, 0.14), transparent 70%);
+    }
+
+    [data-appearance="light"] .ambient-orb.top {
+      background: radial-gradient(circle, rgba(var(--glow-rgb), 0.15), transparent 72%);
+    }
+
+    @keyframes breatheGlow {
+      from { transform: translateX(-50%) scale(1); opacity: 0.85; }
+      to { transform: translateX(-50%) scale(1.08); opacity: 1; }
+    }
+
+    .court-watermark {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: var(--court-opacity);
+      color: var(--accent);
+      transition: color 0.35s ease, opacity 0.35s ease;
+    }
+
+    /* Status Bar + Dynamic Island (Hardware Chrome) */
+    .ios-status-bar {
+      position: relative;
+      z-index: 30;
+      height: 54px;
+      padding: 14px 26px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      flex-shrink: 0;
+    }
+
+    .dynamic-island {
+      position: absolute;
+      top: 11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120px;
+      height: 34px;
+      border-radius: 20px;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 10px;
+      gap: 6px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+      transition: width 0.36s var(--spring-bouncy), background 0.25s;
+    }
+
+    .dynamic-island.live-dot::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      margin-right: auto;
+      box-shadow: 0 0 8px var(--accent);
+      animation: pulseDot 1.4s ease-in-out infinite;
+    }
+
+    .di-camera {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #2a3456, #0a0b10 70%);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .status-icons {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+
+    .home-indicator {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 134px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--ink-primary);
+      opacity: 0.34;
+      z-index: 60;
+      pointer-events: none;
+    }
+
+    /* =====================================================================
+       5. GLASSMORPHISM SURFACES & APPLE-STYLE MOTION PRIMITIVES
+       ===================================================================== */
+    .app-viewport {
+      position: relative;
+      z-index: 10;
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 6px 16px 104px;
+      scrollbar-width: none;
+    }
+    .app-viewport::-webkit-scrollbar { display: none; }
+
+    .glass-card {
+      position: relative;
+      background: var(--glass-fill);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border-radius: 20px;
+      box-shadow: var(--glass-shadow);
+      padding: 15px;
+      border: 1px solid transparent;
+      background-clip: padding-box;
+      transition: transform 0.25s var(--spring-fluid), background 0.3s, box-shadow 0.3s;
+    }
+
+    /* Specular 1px top-left rim highlight gradient */
+    .glass-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(155deg, var(--glass-rim-top) 0%, var(--glass-rim-bottom) 55%, rgba(255,255,255,0.02) 100%);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    .glass-card.compact { border-radius: 16px; padding: 12px 14px; }
+
+    /* Tactile press-down feedback */
+    .tactile {
+      cursor: pointer;
+      transition: transform 0.16s var(--ease-press), opacity 0.16s, background 0.22s, box-shadow 0.22s;
+    }
+    .tactile:active { transform: scale(0.96); }
+
+    .btn-primary {
+      width: 100%;
+      min-height: 48px;
+      border: none;
+      border-radius: 15px;
+      padding: 12px 16px;
+      background: linear-gradient(135deg, var(--accent-light), var(--accent-deep));
+      color: #0B0C10;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 8px 20px rgba(var(--accent-rgb), 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      cursor: pointer;
+      transition: transform 0.16s var(--spring-snappy), filter 0.2s, box-shadow 0.2s;
+    }
+    .btn-primary:active { transform: scale(0.96); filter: brightness(0.95); }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-secondary {
+      width: 100%;
+      min-height: 46px;
+      border-radius: 14px;
+      padding: 10px 14px;
+      background: var(--control-bg);
+      border: 1px solid var(--separator);
+      color: var(--ink-primary);
+      font-size: 14px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: transform 0.16s var(--spring-snappy), background 0.2s;
+    }
+    .btn-secondary:hover { background: var(--control-bg-hover); }
+    .btn-secondary:active { transform: scale(0.96); }
+
+    .btn-ghost-icon {
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--separator);
+      background: var(--control-bg);
+      color: var(--ink-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.16s var(--ease-press), background 0.2s;
+    }
+    .btn-ghost-icon:active { transform: scale(0.94); }
+
+    .screen-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin: 4px 2px 14px;
+      gap: 10px;
+    }
+
+    .screen-title {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+      margin: 0;
+    }
+
+    .screen-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin-bottom: 3px;
+    }
+
+    .pill-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--control-bg);
+      color: var(--ink-secondary);
+      border: 1px solid var(--separator);
+      white-space: nowrap;
+    }
+
+    .pill-badge.accent {
+      background: rgba(var(--accent-rgb), 0.14);
+      color: var(--accent);
+      border-color: rgba(var(--accent-rgb), 0.30);
+    }
+
+    .pill-badge.green {
+      background: rgba(48, 209, 88, 0.14);
+      color: var(--neon-green);
+      border-color: rgba(48, 209, 88, 0.30);
+    }
+
+    .pill-badge.amber {
+      background: rgba(255, 214, 10, 0.16);
+      color: #D99B00;
+      border-color: rgba(255, 214, 10, 0.34);
+    }
+    [data-appearance="dark"] .pill-badge.amber { color: var(--amber); }
+
+    .pill-badge.red {
+      background: rgba(255, 69, 58, 0.16);
+      color: var(--brand-red);
+      border-color: rgba(255, 69, 58, 0.32);
+    }
+
+    .pill-badge.blue {
+      background: rgba(56, 155, 255, 0.14);
+      color: var(--neon-blue);
+      border-color: rgba(56, 155, 255, 0.28);
+    }
+
+    /* =====================================================================
+       6. FLOATING GLASS BOTTOM TAB DOCK (With Sliding Pill Indicator)
+       ===================================================================== */
+    .floating-tab-dock {
+      position: absolute;
+      bottom: 20px;
+      left: 16px;
+      right: 16px;
+      height: 62px;
+      padding: 6px;
+      border-radius: 30px;
+      background: var(--dock-bg);
+      backdrop-filter: blur(26px) saturate(190%);
+      -webkit-backdrop-filter: blur(26px) saturate(190%);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32), inset 0 1px 0 var(--glass-rim-top);
+      border: 1px solid var(--separator);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      z-index: 40;
+      transition: transform 0.35s var(--spring-fluid), opacity 0.25s;
+    }
+
+    .floating-tab-dock.hidden {
+      transform: translateY(90px);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .tab-pill-indicator {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      width: calc((100% - 12px) / 3);
+      height: calc(100% - 12px);
+      border-radius: 24px;
+      background: var(--pill-active-bg);
+      border: 1px solid rgba(var(--accent-rgb), 0.32);
+      box-shadow: 0 4px 14px rgba(var(--accent-rgb), 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+      transition: transform 0.38s var(--spring-bouncy);
+      z-index: 0;
+    }
+
+    .tab-item {
+      position: relative;
+      z-index: 1;
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      border-radius: 24px;
+      transition: color 0.2s, transform 0.16s var(--ease-press);
+    }
+
+    .tab-item:active { transform: scale(0.94); }
+    .tab-item.active { color: var(--accent); font-weight: 700; }
+
+    /* =====================================================================
+       7. STUDIO TAB STYLES
+       ===================================================================== */
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+
+    .checkpoint-banner {
+      border-left: 3px solid var(--accent);
+      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.15), var(--glass-fill));
+      animation: cardEnter 0.42s var(--spring-bouncy);
+    }
+
+    @keyframes cardEnter {
+      from { opacity: 0; transform: translateY(10px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .hero-import-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.06));
+      border: 1px solid rgba(var(--accent-rgb), 0.32);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .import-actions-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    /* Progress Ring */
+    .ring-wrap {
+      position: relative;
+      width: 158px;
+      height: 158px;
+      margin: 6px auto 12px;
+      display: grid;
+      place-items: center;
+    }
+
+    .ring-svg { transform: rotate(-90deg); width: 158px; height: 158px; }
+    .ring-track { fill: none; stroke: var(--control-bg); stroke-width: 11; }
+    .ring-fill {
+      fill: none;
+      stroke: url(#ringGrad);
+      stroke-width: 11;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.35s var(--spring-fluid);
+      filter: drop-shadow(0 0 8px rgba(var(--accent-rgb), 0.45));
+    }
+
+    .ring-center {
+      position: absolute;
+      text-align: center;
+    }
+    .ring-pct {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1;
+    }
+    .ring-sub {
+      font-size: 11px;
+      color: var(--ink-secondary);
+      margin-top: 4px;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .metric-box {
+      padding: 10px 8px;
+      border-radius: 14px;
+      background: var(--glass-fill-soft);
+      border: 1px solid var(--separator);
+      text-align: center;
+    }
+    .metric-val { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .metric-lbl { font-size: 10.5px; color: var(--ink-secondary); margin-top: 2px; }
+
+    /* Thermal pulse animation */
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      animation: pulseDot 1.3s ease-in-out infinite;
+    }
+
+    .thermal-sim-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--control-bg);
+    }
+
+    .thermal-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 7px 4px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s, color 0.2s, transform 0.14s;
+    }
+    .thermal-btn:active { transform: scale(0.95); }
+    .thermal-btn.active { background: var(--pill-active-bg); color: var(--ink-primary); box-shadow: 0 2px 6px rgba(0,0,0,0.16); }
+
+    /* =====================================================================
+       8. LIBRARY, CLIP REVIEW, BILLIARD BADGES & GROUPING
+       ===================================================================== */
+    .session-hero {
+      background: linear-gradient(145deg, rgba(var(--accent-rgb), 0.18), var(--glass-fill));
+    }
+
+    .video-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #07090D;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42);
+    }
+
+    .video-stage-hud {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: linear-gradient(180deg, rgba(0,0,0,0.45) 0%, transparent 32%, transparent 62%, rgba(0,0,0,0.65) 100%);
+      pointer-events: none;
+    }
+
+    .video-stage-hud > * { pointer-events: auto; }
+
+    .review-dock {
+      display: grid;
+      grid-template-columns: 1fr 1fr 56px;
+      gap: 9px;
+      margin-top: 10px;
+    }
+
+    .review-action {
+      min-height: 50px;
+      border-radius: 16px;
+      border: 1px solid var(--separator);
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: transform 0.2s var(--spring-bouncy), background 0.2s, box-shadow 0.2s;
+    }
+    .review-action:active { transform: scale(0.93); }
+    .review-action.bounce-pop { animation: bouncePop 0.38s var(--spring-bouncy); }
+
+    @keyframes bouncePop {
+      0% { transform: scale(0.92); }
+      55% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    .review-action.reject {
+      background: rgba(255, 69, 58, 0.16);
+      color: var(--brand-red);
+      border-color: rgba(255, 69, 58, 0.34);
+    }
+    .review-action.keep {
+      background: rgba(48, 209, 88, 0.18);
+      color: var(--neon-green);
+      border-color: rgba(48, 209, 88, 0.36);
+    }
+    .review-action.undo {
+      background: var(--control-bg);
+      color: var(--ink-primary);
+    }
+    .review-action:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .filter-row {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding: 2px 0;
+      scrollbar-width: none;
+    }
+    .filter-row::-webkit-scrollbar { display: none; }
+
+    .filter-pill {
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--separator);
+      background: var(--control-bg);
+      color: var(--ink-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.16s var(--spring-snappy), background 0.2s, color 0.2s;
+    }
+    .filter-pill:active { transform: scale(0.95); }
+    .filter-pill.active {
+      background: var(--accent);
+      color: #0B0C10;
+      border-color: var(--accent-light);
+      font-weight: 700;
+    }
+
+    .clip-strip {
+      display: flex;
+      gap: 9px;
+      overflow-x: auto;
+      padding: 4px 2px 6px;
+      scrollbar-width: none;
+    }
+    .clip-strip::-webkit-scrollbar { display: none; }
+
+    .clip-thumb {
+      position: relative;
+      flex: 0 0 92px;
+      height: 62px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #1E2534, #10141C);
+      border: 2px solid transparent;
+      overflow: hidden;
+      cursor: pointer;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.22s var(--spring-bouncy), border-color 0.2s, box-shadow 0.2s;
+    }
+    .clip-thumb:active { transform: scale(0.94); }
+    .clip-thumb.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.25), 0 6px 14px rgba(0,0,0,0.3);
+      transform: translateY(-2px);
+    }
+
+    /* BilliardBallBadge (Faithful to BilliardBallBadge.swift) */
+    .billiard-ball {
+      position: relative;
+      border-radius: 50%;
+      display: inline-grid;
+      place-items: center;
+      flex-shrink: 0;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.38);
+      border: 1px solid rgba(0,0,0,0.28);
+    }
+    .billiard-ball.selected {
+      border: 1.5px solid rgba(255,255,255,0.92);
+      box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.45);
+    }
+    .billiard-ball::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 25%, rgba(255,255,255,0.42), transparent 55%, rgba(0,0,0,0.34) 100%);
+      pointer-events: none;
+    }
+    .billiard-stripe {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 58%;
+      top: 21%;
+    }
+    .billiard-num {
+      position: relative;
+      z-index: 1;
+      width: 56%;
+      height: 56%;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.95);
+      color: #14171C;
+      font-weight: 800;
+      font-size: 9.5px;
+      display: grid;
+      place-items: center;
+      line-height: 1;
+      box-shadow: 0 0.5px 1px rgba(0,0,0,0.22);
+    }
+
+    /* =====================================================================
+       9. MODAL SHEETS & ALERTS (Slide-up Spring + Drag Handle)
+       ===================================================================== */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: var(--scrim);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+      display: flex;
+      align-items: flex-end;
+    }
+    .sheet-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .sheet-panel {
+      width: 100%;
+      max-height: 86%;
+      background: var(--sheet-bg);
+      backdrop-filter: blur(30px) saturate(190%);
+      -webkit-backdrop-filter: blur(30px) saturate(190%);
+      border-radius: 28px 28px 0 0;
+      border-top: 1px solid var(--glass-rim-top);
+      box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.42);
+      padding: 10px 16px 28px;
+      overflow-y: auto;
+      transform: translateY(104%);
+      transition: transform 0.42s var(--spring-fluid);
+      scrollbar-width: none;
+    }
+    .sheet-panel::-webkit-scrollbar { display: none; }
+    .sheet-backdrop.open .sheet-panel { transform: translateY(0); }
+
+    .sheet-handle {
+      width: 38px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--ink-tertiary);
+      margin: 2px auto 12px;
+      cursor: grab;
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .sheet-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+
+    /* Court 180° Flip Live Preview */
+    .flip-preview-box {
+      position: relative;
+      width: 100%;
+      height: 112px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #161C28 0%, #0D1118 100%);
+      border: 1px solid var(--separator);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .flip-preview-scene {
+      width: 100%;
+      height: 100%;
+      transition: transform 0.48s var(--spring-bouncy);
+    }
+    .flip-preview-scene.rotated { transform: rotate(180deg); }
+
+    /* iOS Switch */
+    .ios-switch {
+      position: relative;
+      width: 50px;
+      height: 30px;
+      border-radius: 999px;
+      background: var(--control-bg-hover);
+      border: 1px solid var(--separator);
+      cursor: pointer;
+      transition: background 0.25s var(--spring-snappy);
+      flex-shrink: 0;
+    }
+    .ios-switch.on { background: var(--neon-green); border-color: transparent; }
+    .ios-switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.28);
+      transition: transform 0.28s var(--spring-bouncy);
+    }
+    .ios-switch.on .ios-switch-thumb { transform: translateX(20px); }
+
+    /* Dual-thumb trim bar */
+    .trim-container {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: var(--glass-fill-soft);
+      min-height: 44px;
+    }
+    .trim-track {
+      position: relative;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--control-bg);
+      margin: 10px 4px 4px;
+    }
+    .trim-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-light));
+    }
+    .trim-thumb {
+      position: absolute;
+      top: 50%;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      border: 2px solid var(--accent);
+      transform: translate(-50%, -50%);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+
+    /* Native Alert Dialog Overlay */
+    .alert-backdrop {
+      position: absolute;
+      inset: 0;
+      background: var(--scrim);
+      backdrop-filter: blur(8px);
+      z-index: 70;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+    }
+    .alert-backdrop.open { display: flex; }
+    .alert-box {
+      width: 100%;
+      max-width: 286px;
+      background: var(--glass-fill-strong);
+      backdrop-filter: blur(30px);
+      border-radius: 20px;
+      border: 1px solid var(--glass-rim-top);
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+      text-align: center;
+      animation: cardEnter 0.3s var(--spring-bouncy);
+    }
+    .alert-body { padding: 18px 16px 14px; }
+    .alert-title { font-size: 16px; font-weight: 700; margin-bottom: 5px; }
+    .alert-msg { font-size: 12.5px; color: var(--ink-secondary); line-height: 1.45; }
+    .alert-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid var(--separator);
+    }
+    .alert-btn {
+      min-height: 46px;
+      border: none;
+      background: transparent;
+      color: var(--neon-blue);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .alert-btn + .alert-btn { border-left: 1px solid var(--separator); }
+    .alert-btn.destructive { color: var(--brand-red); font-weight: 700; }
+
+    /* Toast */
+    .toast-pill {
+      position: absolute;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px) scale(0.95);
+      z-index: 65;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--glass-fill-strong);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-rim-top);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+      transition: transform 0.32s var(--spring-bouncy), opacity 0.22s;
+    }
+    .toast-pill.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    /* Settings rows */
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--separator);
+    }
+    .setting-row:last-child { border-bottom: none; padding-bottom: 2px; }
+    .setting-row:first-child { padding-top: 2px; }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+      width: 100%;
+      cursor: pointer;
+    }
+
+    .text-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--separator);
+      background: var(--control-bg);
+      color: var(--ink-primary);
+      font-size: 14px;
+      outline: none;
+    }
+    .text-input:focus { border-color: var(--accent); }
+
+    /* =====================================================================
+       10. ACCESSIBILITY: REDUCE MOTION & REDUCE TRANSPARENCY
+       ===================================================================== */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.16s !important;
+        transition-timing-function: ease-in-out !important;
+      }
+      .tactile:active, .btn-primary:active, .btn-secondary:active { transform: none !important; }
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+      .glass-card, .floating-tab-dock, .sheet-panel, .alert-box {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: var(--elevated-bg) !important;
+      }
+      [data-appearance="light"] .glass-card,
+      [data-appearance="light"] .floating-tab-dock,
+      [data-appearance="light"] .sheet-panel {
+        background: #FFFFFF !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="prototype-stage">
+
+  <!-- =======================================================================
+       EXTERNAL PROTOTYPE CONTROL BAR (Theme / Appearance / Language / Presets)
+       ======================================================================= -->
+  <aside class="control-panel" aria-label="Prototype Controls">
+    <div class="ctrl-header">
+      <div class="ctrl-logo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B0C10" stroke-width="2.2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path>
+        </svg>
+      </div>
+      <div>
+        <div class="ctrl-title" id="ctrlTitle">HighlightMoment iOS V1</div>
+        <div class="ctrl-sub" id="ctrlSub">iPhone 14 Pro (393×852pt) · Glass Prototype</div>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span data-i18n="ctrl_theme">Theme (ThemeManager)</span></div>
+      <div class="theme-grid" id="extThemeGrid"></div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span data-i18n="ctrl_appearance">Appearance</span></div>
+      <div class="seg-row" id="extAppearanceSeg">
+        <button class="seg-btn active" data-appearance-val="dark" data-i18n="appearance_dark">Dark</button>
+        <button class="seg-btn" data-appearance-val="light" data-i18n="appearance_light">Light</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span data-i18n="ctrl_language">Language</span></div>
+      <div class="seg-row" id="extLangSeg">
+        <button class="seg-btn active" data-lang-val="zh-Hans">简体中文</button>
+        <button class="seg-btn" data-lang-val="en">English</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label"><span data-i18n="ctrl_presets">Quick State Presets</span></div>
+      <div class="preset-grid" id="presetGrid"></div>
+    </div>
+
+    <div class="v1-badge" id="v1ScopeNote">
+      V1 Scope: 100% On-Device CoreML · Auto Rim · Original Aspect Ratio · Free (No BYOK / No Vertical Crop / No Paywall)
+    </div>
+  </aside>
+
+  <!-- =======================================================================
+       iPHONE 14 PRO FRAME (393×852pt)
+       ======================================================================= -->
+  <main class="iphone-bezel" aria-label="iPhone 14 Pro Preview">
+    <div class="iphone-screen" id="iphoneScreen" data-appearance="dark">
+
+      <!-- Ambient Glow + CourtBlueprintWatermark SVG -->
+      <div class="ambient-layer" aria-hidden="true">
+        <div class="ambient-orb top"></div>
+        <div class="ambient-orb bottom"></div>
+        <svg class="court-watermark" viewBox="0 0 393 852" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+          <!-- Half-court key -->
+          <rect x="132" y="-2" width="129" height="195"></rect>
+          <!-- Free-throw arc -->
+          <path d="M 152 193 A 44 44 0 0 0 241 193"></path>
+          <!-- 3-point arc -->
+          <path d="M 28 18 L 28 126 A 168 168 0 0 0 365 126 L 365 18"></path>
+          <!-- Bottom center-court arc -->
+          <path d="M 135 856 A 62 62 0 0 1 258 856"></path>
+        </svg>
+      </div>
+
+      <!-- Simulated Hardware Status Bar -->
+      <header class="ios-status-bar">
+        <span class="tabular">9:41</span>
+        <div class="dynamic-island" id="dynamicIsland">
+          <div class="di-camera"></div>
+        </div>
+        <div class="status-icons">
+          <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor">
+            <rect x="0" y="7" width="2.5" height="4" rx="0.8"/>
+            <rect x="4" y="5" width="2.5" height="6" rx="0.8"/>
+            <rect x="8" y="3" width="2.5" height="8" rx="0.8"/>
+            <rect x="12" y="0" width="2.5" height="11" rx="0.8"/>
+          </svg>
+          <svg width="14" height="11" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <path d="M1.5 4.2a9.8 9.8 0 0 1 13 0M4.2 7a6 6 0 0 1 7.6 0"/>
+            <circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/>
+          </svg>
+          <svg width="23" height="11" viewBox="0 0 25 12" fill="none">
+            <rect x="0.8" y="0.8" width="20.4" height="10.4" rx="3" stroke="currentColor" stroke-opacity="0.45"/>
+            <rect x="2.5" y="2.5" width="16" height="7" rx="1.6" fill="currentColor"/>
+            <path d="M22.5 4v4a1.5 1.5 0 0 0 0-4z" fill="currentColor" fill-opacity="0.5"/>
+          </svg>
+        </div>
+      </header>
+
+      <!-- Live Toast Notification -->
+      <div class="toast-pill" id="toastPill" role="status" aria-live="polite"></div>
+
+      <!-- Scrollable Tab Viewport -->
+      <div class="app-viewport" id="appViewport"></div>
+
+      <!-- Floating Glass Bottom Tab Dock -->
+      <nav class="floating-tab-dock" id="floatingTabDock" aria-label="Primary Tabs">
+        <div class="tab-pill-indicator" id="tabPillIndicator"></div>
+        <button class="tab-item active" data-tab="studio">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z"/>
+            <rect x="3" y="6" width="12" height="12" rx="3"/>
+          </svg>
+          <span data-i18n="tab_studio">Studio</span>
+        </button>
+        <button class="tab-item" data-tab="library">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3"/>
+            <path d="M7 8h10M7 12h6M14 16l4-2-4-2v4z"/>
+          </svg>
+          <span data-i18n="tab_library">Library</span>
+        </button>
+        <button class="tab-item" data-tab="settings">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span data-i18n="tab_settings">Settings</span>
+        </button>
+      </nav>
+
+      <!-- Modal Sheet Container -->
+      <div class="sheet-backdrop" id="sheetBackdrop">
+        <div class="sheet-panel" id="sheetPanel">
+          <div class="sheet-handle" id="sheetHandle" title="Close sheet"></div>
+          <div id="sheetContent"></div>
+        </div>
+      </div>
+
+      <!-- Native Alert Dialog Container -->
+      <div class="alert-backdrop" id="alertBackdrop">
+        <div class="alert-box" id="alertBox"></div>
+      </div>
+
+      <div class="home-indicator"></div>
+    </div>
+  </main>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =====================================================================
+     1. THEME & PALETTE DEFINITIONS (Exact match to ThemeManager.swift)
+     ===================================================================== */
+  const THEMES = {
+    courtOrange: {
+      id: 'courtOrange',
+      name_zh: '球馆炽橙', name_en: 'Court Orange',
+      accent: '#FA8C17', accentLight: '#FFA638', accentDeep: '#E0730A', accentPeak: '#FFE6B8',
+      darkBg: '#0C0D10', panelBg: '#14161A', elevatedBg: '#1D1F25',
+      accentRgb: '250, 140, 23', glowRgb: '250, 140, 23'
+    },
+    obsidianCyan: {
+      id: 'obsidianCyan',
+      name_zh: '夜场电青', name_en: 'Obsidian Cyan',
+      accent: '#0FBDEB', accentLight: '#3DDBFF', accentDeep: '#0A94C2', accentPeak: '#C7F7FF',
+      darkBg: '#070B11', panelBg: '#0E141D', elevatedBg: '#161F2B',
+      accentRgb: '15, 189, 235', glowRgb: '15, 189, 235'
+    },
+    royalGold: {
+      id: 'royalGold',
+      name_zh: '紫金王朝', name_en: 'Royal Gold',
+      accent: '#F5B814', accentLight: '#FFD44D', accentDeep: '#D49405', accentPeak: '#FFF2C2',
+      darkBg: '#0D0A14', panelBg: '#161121', elevatedBg: '#21192F',
+      accentRgb: '245, 184, 20', glowRgb: '158, 71, 235'
+    },
+    proMono: {
+      id: 'proMono',
+      name_zh: '静谧黑棚', name_en: 'Pro Mono',
+      accent: '#E3A85C', accentLight: '#F2C482', accentDeep: '#C2853B', accentPeak: '#F7EBD6',
+      darkBg: '#0E0E0F', panelBg: '#17171A', elevatedBg: '#222225',
+      accentRgb: '227, 168, 92', glowRgb: '227, 168, 92'
+    }
+  };
+
+  /* =====================================================================
+     2. BILINGUAL DICTIONARY (中文 / English)
+     ===================================================================== */
+  const I18N = {
+    'zh-Hans': {
+      ctrl_theme: '主题配色 (ThemeManager)',
+      ctrl_appearance: '外观模式',
+      ctrl_language: '界面语言',
+      ctrl_presets: '快速状态预设',
+      appearance_dark: '深色',
+      appearance_light: '浅色',
+      appearance_system: '跟随系统',
+      v1_scope: 'V1 约束：100% 端侧 CoreML · 自动框检测 · 原比例导出 · 全免费（无 BYOK / 无竖屏裁切 / 无内购）',
+
+      tab_studio: '识别室',
+      tab_library: '片段库',
+      tab_settings: '设置',
+
+      studio_kicker: '端侧 CoreML 引擎',
+      studio_title: '识别室',
+      studio_on_device: '端侧离线',
+      resume_title: '发现未完成的识别任务',
+      resume_desc: '周五半场 5v5 · 第 2/2 段 (64%) · 已锁定篮筐与 5 个进球',
+      resume_btn: '继续识别',
+      discard_btn: '放弃',
+      hero_title: '导入球赛录像',
+      hero_desc: '自动识别篮筐与每一次空心/打板进球，零上传、零配置。',
+      import_photos: '从相册导入',
+      import_files: '从文件导入',
+      camera_guide_btn: '机位与拍摄指南',
+      auto_rim_pill: '自动识别篮筐 · 无需手动框选',
+
+      preset_studio_idle: '识别室空闲',
+      preset_import_180: '导入与 180° 翻转',
+      preset_analyzing: '识别中 + 温控',
+      preset_checkpoint: '断点续传横幅',
+      preset_library: '场次列表',
+      preset_review: '片段审阅',
+      preset_grouping: '球员分组',
+      preset_export: '原比例导出',
+      preset_settings: '设置页',
+
+      import_sheet_title: '片段整理与识别配置',
+      segments_title: '已选录像片段',
+      add_segment: '+ 添加片段',
+      merge_same_game: '合并为同一场比赛',
+      merge_same_game_sub: '跨片段继承自动篮筐与连续片段编号',
+      rotate_180: '画面 180° 倒置翻转',
+      rotate_180_sub: '适用于倒挂夹具或倒置三脚架拍摄',
+      flip_preview_normal: '正常朝向',
+      flip_preview_rotated: '已开启 180° 翻转',
+      camera_mode: '机位模式',
+      cam_fixed: '固定机位',
+      cam_dynamic: '动态跟拍',
+      cam_fixed_desc: '三脚架固定拍摄，锁定篮筐位置，抗遮挡更稳。',
+      cam_dynamic_desc: '手持或云台移动跟拍，每帧自适应重检篮筐。',
+      start_analysis: '开始识别进球',
+
+      analyzing_title: '正在分析录像',
+      segment_progress: '第 {cur} / {total} 段',
+      keep_awake_on: '分析期间保持屏幕常亮',
+      keep_awake_paused: '已暂停 · 屏幕可正常休眠',
+      thermal_sim: '设备温度模拟 (ProcessInfo.ThermalState)',
+      thermal_nominal: '正常',
+      thermal_fair: '微温',
+      thermal_serious: '过热降频',
+      thermal_critical: '严重过热',
+      thermal_msg_nominal: '算力全开 · 0 跳帧',
+      thermal_msg_fair: '温度轻微上升 · 保持稳定抽帧',
+      thermal_msg_serious: '温控降温中 — 已自动调整跳帧步长 (+1)',
+      thermal_msg_critical: '设备过热 — 识别已减速 / 建议暂停散热',
+      metric_goals: '检出进球',
+      metric_fps: '处理 FPS',
+      metric_eta: '预计剩余',
+      pause: '暂停',
+      resume: '继续',
+      stop: '停止',
+
+      done_title: '本场识别完成',
+      done_desc: '已提取高光进球并保留原始视频比例，可在片段库继续审阅与分组。',
+      done_elapsed: '总耗时',
+      done_avg_fps: '平均 FPS',
+      open_in_library: '前往片段库审阅',
+      new_session: '新建识别任务',
+
+      guide_title: '机位与拍摄指南',
+      guide_tip1_t: '1. 无需手动框选篮筐',
+      guide_tip1_d: 'App 会自动定位篮板与篮筐区域，保持篮筐清晰入画即可。',
+      guide_tip2_t: '2. 固定机位 vs 动态机位',
+      guide_tip2_d: '支架拍摄选「固定机位」准确率最高；手持跟随选「动态跟拍」。',
+      guide_tip3_t: '3. 倒挂拍摄支持 180° 一键纠偏',
+      guide_tip3_d: '若夹具倒装，在导入弹窗开启「180° 倒置翻转」，导出片段自动正向。',
+
+      library_kicker: '场次与高光管理',
+      library_title: '片段库',
+      clips_unit: '个片段',
+      keep_unit: '保留',
+      players_unit: '位球员',
+      grouped_done: '已分组',
+      grouped_none: '未分组',
+      rename_session: '重命名',
+      delete_session: '删除场次',
+
+      review_back: '场次',
+      export_btn: '导出',
+      group_shooters_btn: '球员分组',
+      reject_btn: '剔除',
+      keep_btn: '保留',
+      filter_all: '全部',
+      filter_keep: '保留',
+      filter_pending: '待审',
+      filter_excluded: '已剔除',
+      status_keep: '保留',
+      status_pending: '待审',
+      status_excluded: '已剔除',
+      orig_ratio_tag: '原比例 16:9',
+      landscape_hint: '横屏',
+
+      grouping_title: '端侧射手分组',
+      grouping_run: '运行端侧球员识别分组',
+      grouping_running: '端侧 DINOv2 + OSNet 聚类中',
+      grouping_all_players: '全部球员',
+      grouping_assign: '指派给当前片段',
+      grouping_merge: '合并球员',
+      grouping_add_manual: '手动添加球员',
+      grouping_merge_hint: '选择要合并的目标球员：',
+      grouping_cancel: '取消',
+
+      add_player_title: '手动添加球员',
+      add_player_name_lbl: '球员名称 / 球号',
+      add_player_placeholder: '例如：7号 库里 / 队长',
+      add_player_assign_cur: '同时指派给当前片段',
+      add_player_confirm: '添加球员',
+      add_player_err_empty: '请输入球员名称',
+      add_player_err_dup: '该场次已存在同名球员',
+
+      export_title: '导出高光视频',
+      export_scope: '导出范围',
+      scope_single: '当前片段',
+      scope_full: '全场保留集锦',
+      scope_player: '按球员合集',
+      export_aspect_badge: '原始视频比例 (Original Aspect Ratio)',
+      export_aspect_note: 'V1 严格保持拍摄原比例输出，不进行竖屏裁切，也不会重复 180° 旋转。',
+      export_summary: '将合并 {count} 个片段 · 预计 {dur}s',
+      export_save_photos: '保存到系统相册',
+      export_share: '准备并 ShareLink 分享',
+      export_preparing: '正在端侧合成 MP4…',
+      export_ready: '合成完成 · 可直接保存或分享',
+      export_saved_ok: '已保存到「照片」相册',
+
+      settings_kicker: '偏好与存储',
+      settings_title: '设置',
+      sec_appearance: '外观与语言',
+      sec_detection: '识别与剪辑参数',
+      sec_storage: '本地缓存',
+      sec_about: '关于与隐私',
+      default_cam_mode: '默认机位模式',
+      sensitivity: '检测灵敏度',
+      sens_balanced: '均衡',
+      sens_high: '高召回',
+      clip_lead: '进球前缓冲 (Lead)',
+      clip_trail: '进球后延续 (Trail)',
+      import_cache_lbl: '本地导入缓存',
+      clear_cache_btn: '清理导入缓存',
+      clear_cache_title: '清理本地导入缓存？',
+      clear_cache_msg: '将删除 Application Support/HighlightMomentIOS/Imports 中的临时拷贝文件（不影响片段库已导出高光）。',
+      clear_cache_blocked: '识别任务进行中，请先停止分析后再清理导入缓存。',
+      privacy_title: '100% 端侧 CoreML 隐私保护',
+      privacy_desc: '所有录像与球员特征均在 iPhone 本地完成推理，不上传云端、无需第三方 API Key（无 BYOK）。',
+      version_lbl: '版本',
+      cancel: '取消',
+      confirm_clear: '确认清理'
+    },
+    'en': {
+      ctrl_theme: 'Theme (ThemeManager)',
+      ctrl_appearance: 'Appearance',
+      ctrl_language: 'Language',
+      ctrl_presets: 'Quick State Presets',
+      appearance_dark: 'Dark',
+      appearance_light: 'Light',
+      appearance_system: 'System',
+      v1_scope: 'V1 Contract: 100% On-Device CoreML · Auto Rim · Original Aspect Ratio · Free (No BYOK / No Vertical Crop / No Paywall)',
+
+      tab_studio: 'Studio',
+      tab_library: 'Library',
+      tab_settings: 'Settings',
+
+      studio_kicker: 'On-Device CoreML',
+      studio_title: 'Studio',
+      studio_on_device: 'On-Device',
+      resume_title: 'Interrupted Analysis Found',
+      resume_desc: 'Friday 5v5 Run · Seg 2/2 (64%) · Rim locked · 5 goals saved',
+      resume_btn: 'Resume',
+      discard_btn: 'Discard',
+      hero_title: 'Import Game Footage',
+      hero_desc: 'Auto-detects rim & made shots completely on-device. Zero cloud upload.',
+      import_photos: 'Import from Photos',
+      import_files: 'Import from Files',
+      camera_guide_btn: 'Camera & Mounting Guide',
+      auto_rim_pill: 'Auto Rim Detection · No Manual Box',
+
+      preset_studio_idle: 'Studio Idle',
+      preset_import_180: 'Import & 180°',
+      preset_analyzing: 'Analyzing + Thermal',
+      preset_checkpoint: 'Resume Checkpoint',
+      preset_library: 'Library Sessions',
+      preset_review: 'Clip Review',
+      preset_grouping: 'Shooter Grouping',
+      preset_export: 'Export Sheet',
+      preset_settings: 'Settings',
+
+      import_sheet_title: 'Import & Analysis Setup',
+      segments_title: 'Video Segments',
+      add_segment: '+ Add Segment',
+      merge_same_game: 'Merge as Same Game',
+      merge_same_game_sub: 'Inherit locked rim & continuous clip numbering',
+      rotate_180: '180° Flip (Upside-Down Mount)',
+      rotate_180_sub: 'For inverted fence mounts or upside-down tripods',
+      flip_preview_normal: 'Normal Orientation',
+      flip_preview_rotated: '180° Flipped Upright',
+      camera_mode: 'Camera Mode',
+      cam_fixed: 'Fixed',
+      cam_dynamic: 'Dynamic',
+      cam_fixed_desc: 'Tripod-mounted fixed angle. Locks rim box for high stability.',
+      cam_dynamic_desc: 'Handheld or gimbal tracking. Re-detects rim continuously.',
+      start_analysis: 'Start Analysis',
+
+      analyzing_title: 'Analyzing Footage',
+      segment_progress: 'Segment {cur} / {total}',
+      keep_awake_on: 'Screen stays on during analysis',
+      keep_awake_paused: 'Paused · Screen sleep restored',
+      thermal_sim: 'Thermal State Simulator (ProcessInfo)',
+      thermal_nominal: 'Nominal',
+      thermal_fair: 'Fair',
+      thermal_serious: 'Serious',
+      thermal_critical: 'Critical',
+      thermal_msg_nominal: 'Full Neural Engine speed · 0 frame skip',
+      thermal_msg_fair: 'Slightly warm · steady sampling maintained',
+      thermal_msg_serious: 'Cooling down — frame skip adjusted (+1)',
+      thermal_msg_critical: 'Device hot — analysis slowed / pause recommended',
+      metric_goals: 'Goals',
+      metric_fps: 'FPS',
+      metric_eta: 'ETA',
+      pause: 'Pause',
+      resume: 'Resume',
+      stop: 'Stop',
+
+      done_title: 'Analysis Complete',
+      done_desc: 'Made shots clipped in original aspect ratio and saved to your Library.',
+      done_elapsed: 'Elapsed',
+      done_avg_fps: 'Avg FPS',
+      open_in_library: 'Open in Library',
+      new_session: 'New Session',
+
+      guide_title: 'Camera & Mounting Guide',
+      guide_tip1_t: '1. Zero Manual Rim Setup',
+      guide_tip1_d: 'HighlightMoment automatically locates the backboard & rim. Keep the hoop unobstructed.',
+      guide_tip2_t: '2. Fixed vs. Dynamic Mode',
+      guide_tip2_d: 'Choose Fixed for tripods/fence mounts; choose Dynamic for handheld panning.',
+      guide_tip3_t: '3. 180° Flip Support',
+      guide_tip3_d: 'Inverted clamp? Enable 180° Flip in Import Setup so clips export upright automatically.',
+
+      library_kicker: 'Sessions & Clips',
+      library_title: 'Library',
+      clips_unit: 'clips',
+      keep_unit: 'keep',
+      players_unit: 'players',
+      grouped_done: 'Grouped',
+      grouped_none: 'Ungrouped',
+      rename_session: 'Rename',
+      delete_session: 'Delete',
+
+      review_back: 'Library',
+      export_btn: 'Export',
+      group_shooters_btn: 'Shooters',
+      reject_btn: 'Reject',
+      keep_btn: 'Keep',
+      filter_all: 'All',
+      filter_keep: 'Keep',
+      filter_pending: 'Pending',
+      filter_excluded: 'Excluded',
+      status_keep: 'Keep',
+      status_pending: 'Pending',
+      status_excluded: 'Excluded',
+      orig_ratio_tag: 'Original 16:9',
+      landscape_hint: 'Wide',
+
+      grouping_title: 'On-Device Shooter Grouping',
+      grouping_run: 'Run On-Device Shooter Grouping',
+      grouping_running: 'Clustering via DINOv2 + OSNet',
+      grouping_all_players: 'All Players',
+      grouping_assign: 'Assign Current Clip',
+      grouping_merge: 'Merge Players',
+      grouping_add_manual: 'Add Manual Player',
+      grouping_merge_hint: 'Select target player to merge into:',
+      grouping_cancel: 'Cancel',
+
+      add_player_title: 'Add Manual Player',
+      add_player_name_lbl: 'Player Name / Jersey',
+      add_player_placeholder: 'e.g. #7 Steph / Captain',
+      add_player_assign_cur: 'Assign to current clip',
+      add_player_confirm: 'Add Player',
+      add_player_err_empty: 'Please enter a player name',
+      add_player_err_dup: 'A player with this name already exists',
+
+      export_title: 'Export Highlights',
+      export_scope: 'Export Scope',
+      scope_single: 'Single Clip',
+      scope_full: 'Full Game',
+      scope_player: 'By Player',
+      export_aspect_badge: 'Original Aspect Ratio',
+      export_aspect_note: 'V1 exports strictly in original recorded ratio (no vertical crop, no double 180° flip).',
+      export_summary: 'Exporting {count} clip(s) · est. {dur}s',
+      export_save_photos: 'Save to Photos',
+      export_share: 'Prepare & ShareLink',
+      export_preparing: 'Composing MP4 on-device…',
+      export_ready: 'Export Ready · Save or Share',
+      export_saved_ok: 'Saved to Photos Library',
+
+      settings_kicker: 'Preferences & Storage',
+      settings_title: 'Settings',
+      sec_appearance: 'Appearance & Language',
+      sec_detection: 'Detection & Clipping',
+      sec_storage: 'Local Storage',
+      sec_about: 'About & Privacy',
+      default_cam_mode: 'Default Camera Mode',
+      sensitivity: 'Detection Sensitivity',
+      sens_balanced: 'Balanced',
+      sens_high: 'High Recall',
+      clip_lead: 'Clip Lead Time',
+      clip_trail: 'Clip Trail Time',
+      import_cache_lbl: 'Local Import Cache',
+      clear_cache_btn: 'Clear Import Cache',
+      clear_cache_title: 'Clear Local Import Cache?',
+      clear_cache_msg: 'Deletes copied source videos inside Application Support/HighlightMomentIOS/Imports. Exported clips in Library remain safe.',
+      clear_cache_blocked: 'Please stop the active analysis before clearing the import cache.',
+      privacy_title: '100% On-Device CoreML Privacy',
+      privacy_desc: 'All video inference & shooter clustering run locally on iPhone. Zero cloud upload, zero third-party API keys (no BYOK).',
+      version_lbl: 'Version',
+      cancel: 'Cancel',
+      confirm_clear: 'Clear Cache'
+    }
+  };
+
+  /* =====================================================================
+     3. APPLICATION STATE
+     ===================================================================== */
+  const state = {
+    theme: 'courtOrange',
+    appearance: 'dark',       // 'dark' | 'light'
+    settingsAppearance: 'dark', // 'dark' | 'light' | 'system'
+    lang: 'zh-Hans',          // 'zh-Hans' | 'en'
+    activeTab: 'studio',      // 'studio' | 'library' | 'settings'
+    activePreset: 'preset_studio_idle',
+
+    // Studio state
+    hasCheckpoint: true,
+    studioPhase: 'idle',      // 'idle' | 'analyzing' | 'done'
+    analysisPaused: false,
+    progress: 0.64,
+    segmentIdx: 2,
+    totalSegments: 2,
+    goalsDetected: 7,
+    fps: 28.4,
+    etaSec: 42,
+    thermalLevel: 'nominal',  // 'nominal' | 'fair' | 'serious' | 'critical'
+
+    // Import & Config sheet state
+    segments: [
+      { id: 'seg1', name: 'HalfCourt_Q1_4K.mov', duration: 640, start: 18, end: 625 },
+      { id: 'seg2', name: 'HalfCourt_Q2_4K.mov', duration: 580, start: 0, end: 572 }
+    ],
+    mergeAsSameGame: true,
+    rotate180: false,
+    cameraMode: 'fixed',
+
+    // Library & Review state
+    libraryViewMode: 'sessions', // 'sessions' | 'review'
+    activeSessionId: 's1',
+    sessions: [
+      {
+        id: 's1', name: 'Friday Night Run · 5v5', date: 'Today · 20:45',
+        groupingDone: true,
+        players: [
+          { id: 'p1', num: 1, name: '#1 White Hoodie', isManual: false, needsReview: false },
+          { id: 'p2', num: 2, name: '#2 Blue Jersey', isManual: false, needsReview: true },
+          { id: 'p3', num: 3, name: '#3 Red Sneakers', isManual: false, needsReview: false },
+          { id: 'p4', num: 8, name: '#8 Black Cap', isManual: true, needsReview: false }
+        ],
+        clips: [
+          { id: 'c1', num: 1, time: '02:14', dur: 8.5, status: 'keep', playerId: 'p1', shotType: 'Swish 3PT' },
+          { id: 'c2', num: 2, time: '04:42', dur: 7.2, status: 'keep', playerId: 'p2', shotType: 'Bank Layup' },
+          { id: 'c3', num: 3, time: '06:18', dur: 9.0, status: 'pending', playerId: 'p1', shotType: 'Stepback 3' },
+          { id: 'c4', num: 4, time: '08:51', dur: 6.8, status: 'keep', playerId: 'p3', shotType: 'Corner 3PT' },
+          { id: 'c5', num: 5, time: '11:03', dur: 8.1, status: 'pending', playerId: 'p2', shotType: 'Floater' },
+          { id: 'c6', num: 6, time: '13:29', dur: 7.4, status: 'excluded', playerId: 'p4', shotType: 'Rim-out?' },
+          { id: 'c7', num: 7, time: '15:47', dur: 8.8, status: 'keep', playerId: 'p3', shotType: 'Fastbreak' }
+        ]
+      },
+      {
+        id: 's2', name: 'Sunday Half-Court Shootaround', date: 'Dec 22 · 16:10',
+        groupingDone: false,
+        players: [],
+        clips: [
+          { id: 'c21', num: 1, time: '01:05', dur: 7.0, status: 'keep', playerId: null, shotType: 'Catch & Shoot' },
+          { id: 'c22', num: 2, time: '03:20', dur: 7.5, status: 'pending', playerId: null, shotType: 'Pull-up 2' },
+          { id: 'c23', num: 3, time: '05:11', dur: 8.2, status: 'keep', playerId: null, shotType: '3PT Swish' }
+        ]
+      },
+      {
+        id: 's3', name: 'Gym Scrimmage Q1–Q2', date: 'Dec 19 · 19:30',
+        groupingDone: true,
+        players: [
+          { id: 'p31', num: 5, name: '#5 Orange Tee', isManual: false, needsReview: false },
+          { id: 'p32', num: 9, name: '#9 Stripe', isManual: false, needsReview: false }
+        ],
+        clips: [
+          { id: 'c31', num: 1, time: '01:40', dur: 8.0, status: 'keep', playerId: 'p31', shotType: 'Layup' },
+          { id: 'c32', num: 2, time: '04:08', dur: 7.8, status: 'keep', playerId: 'p32', shotType: 'Mid-range' }
+        ]
+      }
+    ],
+    reviewFilter: 'all',      // 'all' | 'keep' | 'pending' | 'excluded'
+    playerFilterId: null,     // null or playerId
+    selectedClipId: 'c3',
+    undoStacks: { s1: [], s2: [], s3: [] },
+    isPlaying: true,
+    playbackSpeed: 1,
+    playheadPct: 46,
+    landscapePreview: false,
+
+    // Grouping modal state
+    groupingProgress: null,   // null or 0..100
+    mergeSourcePlayerId: null,
+
+    // Export modal state
+    exportScope: 'full',      // 'single' | 'full' | 'player'
+    exportPlayerId: 'p1',
+    exportState: 'idle',      // 'idle' | 'preparing' | 'ready' | 'saved'
+    exportProgress: 0,
+
+    // Settings state
+    defaultCameraMode: 'fixed',
+    sensitivity: 'highRecall', // 'balanced' | 'highRecall'
+    leadTime: 3.5,
+    trailTime: 2.5,
+    importCacheMB: 412.6,
+
+    // Active Sheet
+    activeSheet: null         // null | 'import' | 'guide' | 'grouping' | 'addPlayer' | 'export'
+  };
+
+  /* =====================================================================
+     4. HELPERS: I18N, BILLIARD COLORS, FORMATTERS, TIMERS
+     ===================================================================== */
+  function t(key, vars) {
+    const dict = I18N[state.lang] || I18N.en;
+    let str = dict[key] || I18N.en[key] || key;
+    if (vars) {
+      Object.keys(vars).forEach(k => {
+        str = str.replace('{' + k + '}', vars[k]);
+      });
+    }
+    return str;
+  }
+
+  function billiardColor(num) {
+    if (num === 0) return '#0FB8D6';
+    if (num === 8) return '#1C1E22';
+    const idx = ((num - 1) % 7) + 1;
+    const map = {
+      1: '#F5C40D',
+      2: '#1F73EB',
+      3: '#E63836',
+      4: '#7D40E3',
+      5: '#FA8514',
+      6: '#21A366',
+      7: '#A32930'
+    };
+    return map[idx] || '#7B8290';
+  }
+
+  function renderBilliardBall(num, size = 21, selected = false) {
+    if (num === null || num === undefined) {
+      return `<span class="billiard-ball" style="width:${size}px;height:${size}px;background:rgba(255,255,255,0.10);color:var(--ink-secondary);font-size:11px;display:inline-grid;place-items:center;">·</span>`;
+    }
+    const isStriped = num >= 9;
+    const color = billiardColor(num);
+    const numFontSize = Math.max(8, Math.round(size * (num >= 10 ? 0.38 : 0.44)));
+    return `
+      <span class="billiard-ball ${selected ? 'selected' : ''}" style="width:${size}px;height:${size}px;background:${isStriped ? '#F0F0F5' : color}">
+        ${isStriped ? `<span class="billiard-stripe" style="background:${color}"></span>` : ''}
+        <span class="billiard-num" style="font-size:${numFontSize}px">${num}</span>
+      </span>
+    `;
+  }
+
+  function fmtSec(sec) {
+    const s = Math.max(0, Math.round(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
+
+  let toastTimer = null;
+  function showToast(msg, iconColor = 'var(--neon-green)') {
+    const el = document.getElementById('toastPill');
+    el.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:${iconColor};display:inline-block;"></span><span>${msg}</span>`;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
+  }
+
+  function activeSession() {
+    return state.sessions.find(s => s.id === state.activeSessionId) || state.sessions[0];
+  }
+
+  function filteredClips(sess) {
+    return sess.clips.filter(c => {
+      if (state.playerFilterId && c.playerId !== state.playerFilterId) return false;
+      if (state.reviewFilter === 'all') return true;
+      return c.status === state.reviewFilter;
+    });
+  }
+
+  /* =====================================================================
+     5. THEME, APPEARANCE & LANGUAGE APPLICATION
+     ===================================================================== */
+  function applyThemeAndAppearance() {
+    const th = THEMES[state.theme] || THEMES.courtOrange;
+    const root = document.documentElement;
+    root.style.setProperty('--accent', th.accent);
+    root.style.setProperty('--accent-light', th.accentLight);
+    root.style.setProperty('--accent-deep', th.accentDeep);
+    root.style.setProperty('--accent-peak', th.accentPeak);
+    root.style.setProperty('--dark-bg', th.darkBg);
+    root.style.setProperty('--panel-bg', th.panelBg);
+    root.style.setProperty('--elevated-bg', th.elevatedBg);
+    root.style.setProperty('--accent-rgb', th.accentRgb);
+    root.style.setProperty('--glow-rgb', th.glowRgb);
+
+    const screen = document.getElementById('iphoneScreen');
+    screen.setAttribute('data-appearance', state.appearance);
+    document.documentElement.setAttribute('data-appearance', state.appearance);
+
+    // Sync External Control Bar
+    document.querySelectorAll('#extThemeGrid .theme-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.themeId === state.theme);
+    });
+    document.querySelectorAll('#extAppearanceSeg .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.appearanceVal === state.appearance);
+    });
+    document.querySelectorAll('#extLangSeg .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.langVal === state.lang);
+    });
+
+    // Update static i18n nodes outside viewport
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    document.getElementById('v1ScopeNote').textContent = t('v1_scope');
+  }
+
+  /* =====================================================================
+     6. ANALYSIS SIMULATION LOOP & VIDEO SCRUB LOOP
+     ===================================================================== */
+  let analysisInterval = null;
+  function syncAnalysisLoop() {
+    clearInterval(analysisInterval);
+    const di = document.getElementById('dynamicIsland');
+    di.classList.toggle('live-dot', state.activeTab === 'studio' && state.studioPhase === 'analyzing' && !state.analysisPaused);
+
+    if (state.studioPhase === 'analyzing' && !state.analysisPaused) {
+      analysisInterval = setInterval(() => {
+        const thermalSpeedFactor = { nominal: 1.0, fair: 0.92, serious: 0.62, critical: 0.28 }[state.thermalLevel];
+        state.progress = Math.min(1, state.progress + 0.012 * thermalSpeedFactor);
+        state.segmentIdx = state.progress < 0.5 ? 1 : 2;
+        state.fps = +(29.4 * thermalSpeedFactor + (Math.random() * 1.4 - 0.7)).toFixed(1);
+        state.etaSec = Math.max(0, Math.round((1 - state.progress) * 118 / thermalSpeedFactor));
+        if (Math.random() < 0.08 * thermalSpeedFactor && state.goalsDetected < 12) {
+          state.goalsDetected += 1;
+        }
+        if (state.progress >= 1) {
+          state.studioPhase = 'done';
+          state.hasCheckpoint = false;
+          clearInterval(analysisInterval);
+        }
+        if (state.activeTab === 'studio') renderViewport();
+      }, 450);
+    }
+  }
+
+  let videoLoop = null;
+  function syncVideoLoop() {
+    clearInterval(videoLoop);
+    if (state.activeTab === 'library' && state.libraryViewMode === 'review' && state.isPlaying) {
+      videoLoop = setInterval(() => {
+        state.playheadPct = (state.playheadPct + 1.8 * state.playbackSpeed) % 100;
+        const bar = document.getElementById('videoScrubRange');
+        const timeEl = document.getElementById('videoTimeCode');
+        const arcBall = document.getElementById('arcBall');
+        if (bar) bar.value = Math.round(state.playheadPct);
+        if (timeEl) {
+          const sess = activeSession();
+          const clip = sess.clips.find(c => c.id === state.selectedClipId) || sess.clips[0];
+          const cur = ((clip ? clip.dur : 8) * state.playheadPct / 100).toFixed(1);
+          const tot = (clip ? clip.dur : 8).toFixed(1);
+          timeEl.textContent = `00:${cur.padStart(4, '0')} / 00:${tot.padStart(4, '0')}`;
+        }
+        if (arcBall) {
+          const p = state.playheadPct / 100;
+          const x = 65 + p * 185;
+          const y = 115 - Math.sin(p * Math.PI) * 76;
+          arcBall.setAttribute('cx', x.toFixed(1));
+          arcBall.setAttribute('cy', y.toFixed(1));
+        }
+      }, 120);
+    }
+  }
+
+  /* =====================================================================
+     7. RENDERERS: TAB BAR, STUDIO, LIBRARY, SETTINGS, SHEETS
+     ===================================================================== */
+  function renderTabDock() {
+    const dock = document.getElementById('floatingTabDock');
+    const indicator = document.getElementById('tabPillIndicator');
+    const idxMap = { studio: 0, library: 1, settings: 2 };
+    const idx = idxMap[state.activeTab] || 0;
+    indicator.style.transform = `translateX(${idx * 100}%)`;
+
+    document.querySelectorAll('.tab-item').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
+    });
+
+    // Hide dock inside immersive Clip Review (mirrors iOS NavigationStack push)
+    const hideDock = state.activeTab === 'library' && state.libraryViewMode === 'review';
+    dock.classList.toggle('hidden', hideDock);
+  }
+
+  function renderStudio() {
+    if (state.studioPhase === 'analyzing') {
+      const pct = Math.round(state.progress * 100);
+      const circ = 2 * Math.PI * 64;
+      const offset = circ * (1 - state.progress);
+      const thBadgeMap = {
+        nominal: { cls: 'green', msg: t('thermal_msg_nominal') },
+        fair: { cls: 'blue', msg: t('thermal_msg_fair') },
+        serious: { cls: 'amber', msg: t('thermal_msg_serious') },
+        critical: { cls: 'red', msg: t('thermal_msg_critical') }
+      }[state.thermalLevel];
+
+      return `
+        <div class="screen-header">
+          <div>
+            <div class="screen-kicker">${t('studio_kicker')}</div>
+            <h1 class="screen-title">${t('analyzing_title')}</h1>
+          </div>
+          <span class="pill-badge accent tabular">${t('segment_progress', { cur: state.segmentIdx, total: state.totalSegments })}</span>
+        </div>
+
+        <div class="stack">
+          <div class="glass-card" style="text-align:center;">
+            <div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+              <span class="pill-badge ${state.analysisPaused ? '' : 'green'}">
+                <span class="pulse-dot" style="background:${state.analysisPaused ? 'var(--ink-tertiary)' : 'var(--neon-green)'};"></span>
+                ${state.analysisPaused ? t('keep_awake_paused') : t('keep_awake_on')}
+              </span>
+            </div>
+
+            <div class="ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 158 158">
+                <defs>
+                  <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="var(--accent-light)" />
+                    <stop offset="100%" stop-color="var(--accent-deep)" />
+                  </linearGradient>
+                </defs>
+                <circle class="ring-track" cx="79" cy="79" r="64" />
+                <circle class="ring-fill" cx="79" cy="79" r="64"
+                        stroke-dasharray="${circ.toFixed(2)}"
+                        stroke-dashoffset="${offset.toFixed(2)}" />
+              </svg>
+              <div class="ring-center">
+                <div class="ring-pct tabular">${pct}%</div>
+                <div class="ring-sub">${state.cameraMode === 'fixed' ? t('cam_fixed') : t('cam_dynamic')} · ${state.rotate180 ? '180°' : '0°'}</div>
+              </div>
+            </div>
+
+            <div class="metrics-grid">
+              <div class="metric-box">
+                <div class="metric-val tabular" style="color:var(--accent);">${state.goalsDetected}</div>
+                <div class="metric-lbl">${t('metric_goals')}</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-val tabular">${state.analysisPaused ? '0.0' : state.fps}</div>
+                <div class="metric-lbl">${t('metric_fps')}</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-val tabular">${state.analysisPaused ? '--:--' : fmtSec(state.etaSec)}</div>
+                <div class="metric-lbl">${t('metric_eta')}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Thermal Monitor & Simulator -->
+          <div class="glass-card compact">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <span style="font-size:12px;font-weight:700;">${t('thermal_sim')}</span>
+              <span class="pill-badge ${thBadgeMap.cls}">${t('thermal_' + state.thermalLevel)}</span>
+            </div>
+            <div class="thermal-sim-bar">
+              ${['nominal', 'fair', 'serious', 'critical'].map(lvl => `
+                <button class="thermal-btn ${state.thermalLevel === lvl ? 'active' : ''}" data-action="set-thermal" data-thermal="${lvl}">
+                  ${t('thermal_' + lvl)}
+                </button>
+              `).join('')}
+            </div>
+            <div style="font-size:11.5px;color:var(--ink-secondary);margin-top:8px;display:flex;align-items:center;gap:6px;">
+              <span class="pulse-dot" style="background:${state.thermalLevel === 'critical' ? 'var(--brand-red)' : state.thermalLevel === 'serious' ? 'var(--amber)' : 'var(--neon-green)'};"></span>
+              <span>${thBadgeMap.msg}</span>
+            </div>
+          </div>
+
+          <!-- Touch Action Bar -->
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <button class="btn-secondary" data-action="toggle-pause">
+              ${state.analysisPaused ? t('resume') : t('pause')}
+            </button>
+            <button class="btn-secondary" style="color:var(--brand-red);border-color:rgba(255,69,58,0.28);" data-action="stop-analysis">
+              ${t('stop')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    if (state.studioPhase === 'done') {
+      return `
+        <div class="screen-header">
+          <div>
+            <div class="screen-kicker">${t('studio_kicker')}</div>
+            <h1 class="screen-title">${t('done_title')}</h1>
+          </div>
+          <span class="pill-badge green">✓ 100%</span>
+        </div>
+
+        <div class="stack">
+          <div class="glass-card" style="text-align:center;padding:22px 16px;">
+            <div style="width:62px;height:62px;border-radius:50%;margin:0 auto 12px;background:rgba(48,209,88,0.16);border:1px solid rgba(48,209,88,0.4);display:grid;place-items:center;color:var(--neon-green);font-size:28px;animation:bouncePop 0.45s var(--spring-bouncy);">✓</div>
+            <div style="font-size:18px;font-weight:800;margin-bottom:6px;">${t('done_title')}</div>
+            <div style="font-size:12.5px;color:var(--ink-secondary);line-height:1.45;margin-bottom:16px;">${t('done_desc')}</div>
+
+            <div class="metrics-grid" style="margin-bottom:16px;">
+              <div class="metric-box">
+                <div class="metric-val tabular" style="color:var(--accent);">${state.goalsDetected}</div>
+                <div class="metric-lbl">${t('metric_goals')}</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-val tabular">01:54</div>
+                <div class="metric-lbl">${t('done_elapsed')}</div>
+              </div>
+              <div class="metric-box">
+                <div class="metric-val tabular">28.9</div>
+                <div class="metric-lbl">${t('done_avg_fps')}</div>
+              </div>
+            </div>
+
+            <div class="stack">
+              <button class="btn-primary" data-action="open-in-library">${t('open_in_library')}</button>
+              <button class="btn-secondary" data-action="reset-studio">${t('new_session')}</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // Studio Idle
+    return `
+      <div class="screen-header">
+        <div>
+          <div class="screen-kicker">${t('studio_kicker')}</div>
+          <h1 class="screen-title">${t('studio_title')}</h1>
+        </div>
+        <span class="pill-badge green">● ${t('studio_on_device')}</span>
+      </div>
+
+      <div class="stack">
+        ${state.hasCheckpoint ? `
+          <div class="glass-card compact checkpoint-banner">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+              <div>
+                <div style="font-size:13.5px;font-weight:700;margin-bottom:3px;">${t('resume_title')}</div>
+                <div style="font-size:11.5px;color:var(--ink-secondary);line-height:1.35;">${t('resume_desc')}</div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:8px;margin-top:10px;">
+              <button class="btn-primary" style="min-height:44px;font-size:13px;" data-action="resume-checkpoint">${t('resume_btn')}</button>
+              <button class="btn-secondary" style="min-height:44px;font-size:13px;" data-action="discard-checkpoint">${t('discard_btn')}</button>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Hero Import Card -->
+        <div class="glass-card">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <div class="hero-import-icon">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path>
+              </svg>
+            </div>
+            <div>
+              <div style="font-size:17px;font-weight:800;letter-spacing:-0.015em;">${t('hero_title')}</div>
+              <div style="font-size:12px;color:var(--ink-secondary);line-height:1.4;margin-top:3px;">${t('hero_desc')}</div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <span class="pill-badge accent">✦ ${t('auto_rim_pill')}</span>
+          </div>
+
+          <div class="import-actions-grid">
+            <button class="btn-primary" style="font-size:13px;padding:10px;" data-action="open-import" data-source="photos">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              <span>${t('import_photos')}</span>
+            </button>
+            <button class="btn-secondary" style="font-size:13px;padding:10px;" data-action="open-import" data-source="files">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+              <span>${t('import_files')}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Camera Guide Trigger -->
+        <button class="glass-card compact tactile" style="width:100%;text-align:left;color:var(--ink-primary);display:flex;align-items:center;justify-content:space-between;" data-action="open-guide">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="width:36px;height:36px;border-radius:11px;background:rgba(56,155,255,0.14);color:var(--neon-blue);display:grid;place-items:center;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
+            </span>
+            <div>
+              <div style="font-size:13.5px;font-weight:700;">${t('camera_guide_btn')}</div>
+              <div style="font-size:11.5px;color:var(--ink-secondary);">${t('cam_fixed')} · ${t('cam_dynamic')} · 180°</div>
+            </div>
+          </div>
+          <span style="color:var(--ink-tertiary);font-size:16px;">›</span>
+        </button>
+      </div>
+    `;
+  }
+
+  function renderLibrary() {
+    if (state.libraryViewMode === 'review') {
+      const sess = activeSession();
+      const visClips = filteredClips(sess);
+      const clip = visClips.find(c => c.id === state.selectedClipId) || visClips[0] || sess.clips[0];
+      if (clip && state.selectedClipId !== clip.id) state.selectedClipId = clip.id;
+
+      const player = clip && clip.playerId ? sess.players.find(p => p.id === clip.playerId) : null;
+      const undoStack = state.undoStacks[sess.id] || [];
+
+      const counts = {
+        all: sess.clips.length,
+        keep: sess.clips.filter(c => c.status === 'keep').length,
+        pending: sess.clips.filter(c => c.status === 'pending').length,
+        excluded: sess.clips.filter(c => c.status === 'excluded').length
+      };
+
+      const statusBadge = {
+        keep: `<span class="pill-badge green">✓ ${t('status_keep')}</span>`,
+        pending: `<span class="pill-badge amber">• ${t('status_pending')}</span>`,
+        excluded: `<span class="pill-badge red">✕ ${t('status_excluded')}</span>`
+      }[clip ? clip.status : 'pending'];
+
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px;gap:6px;">
+          <button class="btn-ghost-icon" style="padding:0 10px;gap:4px;font-size:13px;font-weight:600;" data-action="back-to-sessions">
+            ‹ ${t('review_back')}
+          </button>
+          <div style="font-size:13.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;text-align:center;">
+            ${sess.name}
+          </div>
+          <button class="btn-ghost-icon" style="padding:0 10px;font-size:12px;font-weight:700;color:var(--accent);" data-action="open-export">
+            ${t('export_btn')}
+          </button>
+        </div>
+
+        <!-- Original 16:9 Aspect Ratio Video Stage -->
+        <div class="video-stage" style="${state.landscapePreview ? 'aspect-ratio:16/10;box-shadow:0 0 0 2px var(--accent);' : ''}">
+          <svg viewBox="0 0 360 202" width="100%" height="100%" style="display:block;">
+            <defs>
+              <linearGradient id="courtFloor" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#192130"/>
+                <stop offset="100%" stop-color="#0E121B"/>
+              </linearGradient>
+            </defs>
+            <rect width="360" height="202" fill="url(#courtFloor)"/>
+            <!-- Court lines -->
+            <path d="M22 175 L82 110 L278 110 L338 175" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1.5"/>
+            <rect x="130" y="110" width="100" height="65" fill="rgba(var(--accent-rgb),0.08)" stroke="rgba(255,255,255,0.18)" stroke-width="1.4"/>
+            <!-- Backboard & Auto-detected Rim -->
+            <rect x="242" y="34" width="44" height="28" rx="3" fill="rgba(255,255,255,0.14)" stroke="rgba(255,255,255,0.55)" stroke-width="1.5"/>
+            <ellipse cx="254" cy="56" rx="11" ry="3.5" fill="none" stroke="var(--accent)" stroke-width="2.4"/>
+            <!-- Shot Trajectory -->
+            <path d="M65 115 Q160 2 250 54" fill="none" stroke="var(--accent-light)" stroke-width="1.6" stroke-dasharray="4 4" opacity="0.65"/>
+            <circle id="arcBall" cx="${(65 + (state.playheadPct / 100) * 185).toFixed(1)}" cy="${(115 - Math.sin((state.playheadPct / 100) * Math.PI) * 76).toFixed(1)}" r="7.5" fill="var(--accent)" stroke="#fff" stroke-width="1"/>
+            <!-- Shooter Silhouette -->
+            <circle cx="62" cy="126" r="7" fill="rgba(255,255,255,0.75)"/>
+            <path d="M62 134 L62 162 M62 142 L74 128 M62 162 L54 182 M62 162 L70 182" stroke="rgba(255,255,255,0.75)" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+
+          <div class="video-stage-hud">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="pill-badge" style="background:rgba(0,0,0,0.55);color:#fff;border-color:rgba(255,255,255,0.18);">
+                  #${clip ? String(clip.num).padStart(2, '0') : '01'} · ${clip ? clip.shotType : ''}
+                </span>
+                ${statusBadge}
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="pill-badge" style="background:rgba(0,0,0,0.55);color:rgba(255,255,255,0.86);border-color:rgba(255,255,255,0.18);">
+                  ${t('orig_ratio_tag')}
+                </span>
+                <button class="pill-badge tactile" data-action="toggle-landscape" style="background:rgba(0,0,0,0.55);color:#fff;border-color:rgba(255,255,255,0.22);">
+                  ⤢ ${t('landscape_hint')}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <button class="tactile" data-action="toggle-play" style="width:34px;height:34px;border-radius:50%;border:none;background:rgba(255,255,255,0.22);backdrop-filter:blur(8px);color:#fff;display:grid;place-items:center;">
+                  ${state.isPlaying ? '❚❚' : '▶'}
+                </button>
+                <input id="videoScrubRange" type="range" min="0" max="100" value="${Math.round(state.playheadPct)}" style="flex:1;" />
+                <button class="tactile" data-action="cycle-speed" style="padding:4px 8px;border-radius:999px;border:1px solid rgba(255,255,255,0.25);background:rgba(0,0,0,0.55);color:#fff;font-size:11px;font-weight:700;">
+                  ${state.playbackSpeed}x
+                </button>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:10.5px;color:rgba(255,255,255,0.82);margin-top:3px;" class="tabular">
+                <span id="videoTimeCode">00:${clip ? String((clip.dur * state.playheadPct / 100).toFixed(1)).padStart(4, '0') : '03.7'} / 00:${clip ? String(clip.dur.toFixed(1)).padStart(4, '0') : '08.0'}</span>
+                <span>${player ? player.name : 'Unassigned'}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Large Touch-Friendly Review Dock (48pt+ targets) -->
+        <div class="review-dock">
+          <button class="review-action reject" id="btnReject" data-action="review-set" data-status="excluded">
+            <span>✕</span><span>${t('reject_btn')}</span>
+          </button>
+          <button class="review-action keep" id="btnKeep" data-action="review-set" data-status="keep">
+            <span>✓</span><span>${t('keep_btn')}</span>
+          </button>
+          <button class="review-action undo" data-action="review-undo" ${undoStack.length === 0 ? 'disabled' : ''} title="Undo">
+            ↩
+          </button>
+        </div>
+
+        <!-- Shooter Grouping Bar + Filter Pills -->
+        <div class="glass-card compact" style="margin-top:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <div style="display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;">
+              <button class="filter-pill ${state.playerFilterId === null ? 'active' : ''}" style="min-height:30px;padding:4px 9px;font-size:11px;" data-action="filter-player" data-pid="">
+                ${t('grouping_all_players')}
+              </button>
+              ${sess.players.map(p => `
+                <button class="filter-pill ${state.playerFilterId === p.id ? 'active' : ''}" style="min-height:30px;padding:3px 8px 3px 4px;font-size:11px;" data-action="filter-player" data-pid="${p.id}">
+                  ${renderBilliardBall(p.num, 19, state.playerFilterId === p.id)}
+                  <span>${p.name.split(' ')[0]}</span>
+                </button>
+              `).join('')}
+            </div>
+            <button class="pill-badge accent tactile" style="min-height:32px;" data-action="open-grouping">
+              ⚙ ${t('group_shooters_btn')}
+            </button>
+          </div>
+
+          <!-- Status Filter Pills -->
+          <div class="filter-row">
+            ${['all', 'keep', 'pending', 'excluded'].map(f => `
+              <button class="filter-pill ${state.reviewFilter === f ? 'active' : ''}" data-action="set-filter" data-filter="${f}">
+                <span>${t('filter_' + f)}</span>
+                <span class="tabular" style="opacity:0.78;">(${counts[f]})</span>
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- Horizontal Clip Thumbnail Strip -->
+          <div class="clip-strip" style="margin-top:8px;">
+            ${visClips.length === 0 ? `<div style="font-size:12px;color:var(--ink-secondary);padding:14px 4px;">No clips match current filter.</div>` : visClips.map(c => {
+              const cp = c.playerId ? sess.players.find(p => p.id === c.playerId) : null;
+              const dotCol = c.status === 'keep' ? 'var(--neon-green)' : c.status === 'excluded' ? 'var(--brand-red)' : 'var(--amber)';
+              return `
+                <div class="clip-thumb ${clip && c.id === clip.id ? 'selected' : ''}" data-action="select-clip" data-cid="${c.id}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span class="tabular" style="font-size:11px;font-weight:700;color:#fff;">#${String(c.num).padStart(2, '0')}</span>
+                    <span style="width:7px;height:7px;border-radius:50%;background:${dotCol};"></span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+                    <span class="tabular" style="font-size:10px;color:rgba(255,255,255,0.72);">${c.dur}s</span>
+                    ${renderBilliardBall(cp ? cp.num : null, 18, clip && c.id === clip.id)}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // Sessions List View
+    return `
+      <div class="screen-header">
+        <div>
+          <div class="screen-kicker">${t('library_kicker')}</div>
+          <h1 class="screen-title">${t('library_title')}</h1>
+        </div>
+        <span class="pill-badge tabular">${state.sessions.length}</span>
+      </div>
+
+      <div class="stack">
+        ${state.sessions.map((s, idx) => {
+          const keepCount = s.clips.filter(c => c.status === 'keep').length;
+          const totalDur = s.clips.reduce((acc, c) => acc + c.dur, 0);
+          const isHero = idx === 0;
+          return `
+            <div class="glass-card ${isHero ? 'session-hero' : 'compact'} tactile" data-action="open-session" data-sid="${s.id}">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                <div style="min-width:0;flex:1;">
+                  <div style="font-size:${isHero ? '16px' : '14.5px'};font-weight:700;letter-spacing:-0.015em;">${s.name}</div>
+                  <div style="font-size:11.5px;color:var(--ink-secondary);margin-top:2px;" class="tabular">${s.date} · ${fmtSec(totalDur)}</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:5px;">
+                  <span class="pill-badge ${s.groupingDone ? 'green' : ''}">
+                    ${s.groupingDone ? t('grouped_done') : t('grouped_none')}
+                  </span>
+                  <button class="btn-ghost-icon" style="min-width:30px;min-height:30px;font-size:11px;border-radius:9px;" data-action="rename-session" data-sid="${s.id}" title="${t('rename_session')}">✎</button>
+                  ${state.sessions.length > 1 ? `<button class="btn-ghost-icon" style="min-width:30px;min-height:30px;font-size:11px;border-radius:9px;color:var(--brand-red);" data-action="delete-session" data-sid="${s.id}" title="${t('delete_session')}">✕</button>` : ''}
+                </div>
+              </div>
+
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;">
+                <div style="display:flex;gap:8px;font-size:12px;color:var(--ink-secondary);" class="tabular">
+                  <span><strong style="color:var(--ink-primary);">${s.clips.length}</strong> ${t('clips_unit')}</span>
+                  <span>·</span>
+                  <span><strong style="color:var(--neon-green);">${keepCount}</strong> ${t('keep_unit')}</span>
+                  <span>·</span>
+                  <span><strong style="color:var(--ink-primary);">${s.players.length}</strong> ${t('players_unit')}</span>
+                </div>
+                <div style="display:flex;gap:-4px;align-items:center;">
+                  ${s.players.slice(0, 4).map(p => `<span style="margin-left:-4px;">${renderBilliardBall(p.num, 20)}</span>`).join('')}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  }
+
+  function renderSettings() {
+    return `
+      <div class="screen-header">
+        <div>
+          <div class="screen-kicker">${t('settings_kicker')}</div>
+          <h1 class="screen-title">${t('settings_title')}</h1>
+        </div>
+      </div>
+
+      <div class="stack">
+        <!-- Appearance & Language -->
+        <div class="glass-card compact">
+          <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:8px;">${t('sec_appearance')}</div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-bottom:10px;">
+            ${Object.values(THEMES).map(th => `
+              <button class="tactile" data-action="set-theme" data-theme="${th.id}" style="display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:12px;background:${state.theme === th.id ? 'rgba(var(--accent-rgb),0.16)' : 'var(--control-bg)'};border:1px solid ${state.theme === th.id ? 'var(--accent)' : 'var(--separator)'};color:var(--ink-primary);font-size:12px;font-weight:600;">
+                <span class="swatch-dot" style="background:${th.accent};"></span>
+                <span>${state.lang === 'zh-Hans' ? th.name_zh : th.name_en}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="setting-row">
+            <span style="font-size:13px;font-weight:600;">${t('ctrl_appearance')}</span>
+            <div style="display:flex;gap:4px;background:var(--control-bg);padding:3px;border-radius:10px;">
+              ${['dark', 'light', 'system'].map(m => `
+                <button class="tactile" data-action="set-appearance" data-mode="${m}" style="border:none;padding:5px 9px;border-radius:8px;font-size:11.5px;font-weight:600;background:${state.settingsAppearance === m ? 'var(--pill-active-bg)' : 'transparent'};color:var(--ink-primary);">
+                  ${t('appearance_' + m)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <span style="font-size:13px;font-weight:600;">${t('ctrl_language')}</span>
+            <div style="display:flex;gap:4px;background:var(--control-bg);padding:3px;border-radius:10px;">
+              <button class="tactile" data-action="set-lang" data-lang="zh-Hans" style="border:none;padding:5px 10px;border-radius:8px;font-size:11.5px;font-weight:600;background:${state.lang === 'zh-Hans' ? 'var(--pill-active-bg)' : 'transparent'};color:var(--ink-primary);">中文</button>
+              <button class="tactile" data-action="set-lang" data-lang="en" style="border:none;padding:5px 10px;border-radius:8px;font-size:11.5px;font-weight:600;background:${state.lang === 'en' ? 'var(--pill-active-bg)' : 'transparent'};color:var(--ink-primary);">EN</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Detection & Clipping -->
+        <div class="glass-card compact">
+          <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;">${t('sec_detection')}</div>
+          <div class="setting-row">
+            <span style="font-size:13px;font-weight:600;">${t('default_cam_mode')}</span>
+            <div style="display:flex;gap:4px;background:var(--control-bg);padding:3px;border-radius:10px;">
+              <button class="tactile" data-action="set-default-cam" data-cam="fixed" style="border:none;padding:5px 10px;border-radius:8px;font-size:11.5px;font-weight:600;background:${state.defaultCameraMode === 'fixed' ? 'var(--pill-active-bg)' : 'transparent'};color:var(--ink-primary);">${t('cam_fixed')}</button>
+              <button class="tactile" data-action="set-default-cam" data-cam="dynamic" style="border:none;padding:5px 10px;border-radius:8px;font-size:11.5px;font-weight:600;background:${state.defaultCameraMode === 'dynamic' ? 'var(--pill-active-bg)' : 'transparent'};color:var(--ink-primary);">${t('cam_dynamic')}</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <span style="font-size:13px;font-weight:600;">${t('sensitivity')}</span>
+            <div style="display:flex;gap:4px;background:var(--control-bg);padding:3px;border-radius:10px;">
+              <button class="tactile" data-action="set-sens" data-sens="balanced" style="border:none;padding:5px 10px;border-radius:8px;font-size:11.5px;font-weight:600;background:${state.sensitivity === 'balanced' ? 'var(--pill-active-bg)' : 'transparent'};color:var(--ink-primary);">${t('sens_balanced')}</button>
+              <button class="tactile" data-action="set-sens" data-sens="highRecall" style="border:none;padding:5px 10px;border-radius:8px;font-size:11.5px;font-weight:600;background:${state.sensitivity === 'highRecall' ? 'var(--pill-active-bg)' : 'transparent'};color:var(--ink-primary);">${t('sens_high')}</button>
+            </div>
+          </div>
+
+          <div style="padding:10px 0 4px;">
+            <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;">
+              <span>${t('clip_lead')}</span><strong class="tabular" id="leadVal">${state.leadTime.toFixed(1)}s</strong>
+            </div>
+            <input type="range" min="0" max="10" step="0.5" value="${state.leadTime}" data-slider="lead" />
+          </div>
+          <div style="padding:4px 0 2px;">
+            <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;">
+              <span>${t('clip_trail')}</span><strong class="tabular" id="trailVal">${state.trailTime.toFixed(1)}s</strong>
+            </div>
+            <input type="range" min="0" max="10" step="0.5" value="${state.trailTime}" data-slider="trail" />
+          </div>
+        </div>
+
+        <!-- Storage -->
+        <div class="glass-card compact">
+          <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;">${t('sec_storage')}</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <span style="font-size:13px;font-weight:600;">${t('import_cache_lbl')}</span>
+            <span class="pill-badge tabular">${state.importCacheMB.toFixed(1)} MB</span>
+          </div>
+          <button class="btn-secondary" style="color:var(--brand-red);border-color:rgba(255,69,58,0.28);" data-action="ask-clear-cache">
+            ${t('clear_cache_btn')}
+          </button>
+        </div>
+
+        <!-- About & Privacy -->
+        <div class="glass-card compact">
+          <div style="font-size:12px;font-weight:700;color:var(--accent);margin-bottom:6px;">${t('sec_about')}</div>
+          <div style="font-size:13px;font-weight:700;margin-bottom:4px;">🔒 ${t('privacy_title')}</div>
+          <div style="font-size:11.5px;color:var(--ink-secondary);line-height:1.45;margin-bottom:8px;">${t('privacy_desc')}</div>
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-tertiary);">
+            <span>${t('version_lbl')}</span><span class="tabular">1.0.0 (iOS 18.0+)</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /* =====================================================================
+     8. MODAL SHEETS RENDERING
+     ===================================================================== */
+  function renderSheet() {
+    const backdrop = document.getElementById('sheetBackdrop');
+    const content = document.getElementById('sheetContent');
+
+    if (!state.activeSheet) {
+      backdrop.classList.remove('open');
+      return;
+    }
+
+    let html = '';
+
+    if (state.activeSheet === 'import') {
+      html = `
+        <div class="sheet-header">
+          <div class="sheet-title">${t('import_sheet_title')}</div>
+          <button class="btn-ghost-icon" style="min-width:34px;min-height:34px;border-radius:50%;" data-action="close-sheet">✕</button>
+        </div>
+
+        <div class="stack">
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+              <span style="font-size:12.5px;font-weight:700;color:var(--ink-secondary);">${t('segments_title')} (${state.segments.length})</span>
+              <button class="pill-badge accent tactile" data-action="add-sample-seg">${t('add_segment')}</button>
+            </div>
+            <div class="stack" style="gap:8px;">
+              ${state.segments.map((seg, i) => {
+                const startPct = (seg.start / seg.duration) * 100;
+                const endPct = (seg.end / seg.duration) * 100;
+                return `
+                  <div class="glass-card compact">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <div style="min-width:0;flex:1;">
+                        <div style="font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${i + 1}. ${seg.name}</div>
+                        <div style="font-size:11px;color:var(--ink-secondary);" class="tabular">${fmtSec(seg.start)} → ${fmtSec(seg.end)} (${fmtSec(seg.end - seg.start)})</div>
+                      </div>
+                      <div style="display:flex;gap:4px;">
+                        <button class="btn-ghost-icon" style="min-width:34px;min-height:34px;font-size:12px;" data-action="move-seg" data-idx="${i}" data-dir="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+                        <button class="btn-ghost-icon" style="min-width:34px;min-height:34px;font-size:12px;" data-action="move-seg" data-idx="${i}" data-dir="1" ${i === state.segments.length - 1 ? 'disabled' : ''}>↓</button>
+                        <button class="btn-ghost-icon" style="min-width:34px;min-height:34px;font-size:12px;color:var(--brand-red);" data-action="remove-seg" data-idx="${i}" ${state.segments.length <= 1 ? 'disabled' : ''}>✕</button>
+                      </div>
+                    </div>
+                    <div class="trim-container">
+                      <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-secondary);">
+                        <span>Trim Start: ${fmtSec(seg.start)}</span>
+                        <span>End: ${fmtSec(seg.end)}</span>
+                      </div>
+                      <div class="trim-track">
+                        <div class="trim-fill" style="left:${startPct}%;right:${100 - endPct}%;"></div>
+                        <div class="trim-thumb" style="left:${startPct}%;"></div>
+                        <div class="trim-thumb" style="left:${endPct}%;"></div>
+                      </div>
+                      <div style="display:flex;gap:8px;margin-top:6px;">
+                        <input type="range" min="0" max="${Math.floor(seg.duration * 0.45)}" value="${seg.start}" data-trim-idx="${i}" data-trim-edge="start" />
+                        <input type="range" min="${Math.ceil(seg.duration * 0.55)}" max="${seg.duration}" value="${seg.end}" data-trim-idx="${i}" data-trim-edge="end" />
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          ${state.segments.length > 1 ? `
+            <div class="glass-card compact" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <div style="font-size:13px;font-weight:700;">${t('merge_same_game')}</div>
+                <div style="font-size:11px;color:var(--ink-secondary);">${t('merge_same_game_sub')}</div>
+              </div>
+              <div class="ios-switch ${state.mergeAsSameGame ? 'on' : ''}" data-action="toggle-merge-game"><div class="ios-switch-thumb"></div></div>
+            </div>
+          ` : ''}
+
+          <!-- 180° Flip + Live Court Preview -->
+          <div class="glass-card compact">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+              <div>
+                <div style="font-size:13px;font-weight:700;">${t('rotate_180')}</div>
+                <div style="font-size:11px;color:var(--ink-secondary);">${t('rotate_180_sub')}</div>
+              </div>
+              <div class="ios-switch ${state.rotate180 ? 'on' : ''}" data-action="toggle-rotate180"><div class="ios-switch-thumb"></div></div>
+            </div>
+
+            <div class="flip-preview-box">
+              <svg class="flip-preview-scene ${state.rotate180 ? 'rotated' : ''}" viewBox="0 0 320 112">
+                <rect width="320" height="112" fill="none"/>
+                <!-- Ceiling/sky top vs hardwood bottom -->
+                <rect x="0" y="64" width="320" height="48" fill="rgba(var(--accent-rgb), 0.14)"/>
+                <line x1="0" y1="64" x2="320" y2="64" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+                <!-- Hoop + Backboard -->
+                <rect x="135" y="16" width="50" height="30" rx="3" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.7)" stroke-width="1.5"/>
+                <ellipse cx="160" cy="42" rx="11" ry="3.2" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+                <line x1="160" y1="46" x2="160" y2="88" stroke="rgba(255,255,255,0.3)" stroke-width="3"/>
+                <text x="16" y="24" fill="rgba(255,255,255,0.75)" font-size="10" font-weight="700">CAM 1080p/4K</text>
+              </svg>
+              <span class="pill-badge ${state.rotate180 ? 'accent' : ''}" style="position:absolute;bottom:7px;right:8px;background:rgba(0,0,0,0.62);color:#fff;">
+                ${state.rotate180 ? t('flip_preview_rotated') : t('flip_preview_normal')}
+              </span>
+            </div>
+          </div>
+
+          <!-- Fixed / Dynamic Camera Mode -->
+          <div class="glass-card compact">
+            <div style="font-size:13px;font-weight:700;margin-bottom:8px;">${t('camera_mode')}</div>
+            <div class="seg-row" style="background:var(--control-bg);border-color:var(--separator);">
+              <button class="seg-btn ${state.cameraMode === 'fixed' ? 'active' : ''}" style="color:var(--ink-primary);" data-action="set-import-cam" data-cam="fixed">${t('cam_fixed')}</button>
+              <button class="seg-btn ${state.cameraMode === 'dynamic' ? 'active' : ''}" style="color:var(--ink-primary);" data-action="set-import-cam" data-cam="dynamic">${t('cam_dynamic')}</button>
+            </div>
+            <div style="font-size:11.5px;color:var(--ink-secondary);margin-top:8px;line-height:1.4;">
+              ${state.cameraMode === 'fixed' ? t('cam_fixed_desc') : t('cam_dynamic_desc')}
+            </div>
+          </div>
+
+          <button class="btn-primary" data-action="start-analysis">${t('start_analysis')}</button>
+        </div>
+      `;
+    } else if (state.activeSheet === 'guide') {
+      html = `
+        <div class="sheet-header">
+          <div class="sheet-title">${t('guide_title')}</div>
+          <button class="btn-ghost-icon" style="min-width:34px;min-height:34px;border-radius:50%;" data-action="close-sheet">✕</button>
+        </div>
+        <div class="stack">
+          ${[1, 2, 3].map(n => `
+            <div class="glass-card compact">
+              <div style="font-size:13.5px;font-weight:700;color:var(--accent);margin-bottom:4px;">${t('guide_tip' + n + '_t')}</div>
+              <div style="font-size:12px;color:var(--ink-secondary);line-height:1.45;">${t('guide_tip' + n + '_d')}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else if (state.activeSheet === 'grouping') {
+      const sess = activeSession();
+      html = `
+        <div class="sheet-header">
+          <div class="sheet-title">${t('grouping_title')}</div>
+          <button class="btn-ghost-icon" style="min-width:34px;min-height:34px;border-radius:50%;" data-action="close-sheet">✕</button>
+        </div>
+        <div class="stack">
+          ${state.groupingProgress !== null ? `
+            <div class="glass-card compact">
+              <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:6px;">
+                <span>${t('grouping_running')}</span>
+                <span class="tabular">${state.groupingProgress}%</span>
+              </div>
+              <div style="height:7px;border-radius:999px;background:var(--control-bg);overflow:hidden;">
+                <div style="height:100%;width:${state.groupingProgress}%;background:var(--accent);transition:width 0.25s ease;"></div>
+              </div>
+            </div>
+          ` : `
+            <button class="btn-primary" style="min-height:44px;font-size:13.5px;" data-action="run-grouping">
+              ✦ ${t('grouping_run')}
+            </button>
+          `}
+
+          ${state.mergeSourcePlayerId ? `
+            <div class="glass-card compact" style="border-color:var(--accent);">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:12px;font-weight:700;">${t('grouping_merge_hint')}</span>
+                <button class="pill-badge tactile" data-action="cancel-merge">${t('grouping_cancel')}</button>
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="stack" style="gap:8px;">
+            ${sess.players.map(p => {
+              const cnt = sess.clips.filter(c => c.playerId === p.id).length;
+              const isMergeSrc = state.mergeSourcePlayerId === p.id;
+              return `
+                <div class="glass-card compact" style="${isMergeSrc ? 'opacity:0.55;' : ''}">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <div style="display:flex;align-items:center;gap:9px;">
+                      ${renderBilliardBall(p.num, 26, state.playerFilterId === p.id)}
+                      <div>
+                        <div style="font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:5px;">
+                          <span>${p.name}</span>
+                          ${p.needsReview ? `<span style="width:7px;height:7px;border-radius:50%;background:var(--amber);" title="Needs review"></span>` : ''}
+                        </div>
+                        <div style="font-size:11px;color:var(--ink-secondary);" class="tabular">${cnt} ${t('clips_unit')}</div>
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:5px;">
+                      ${state.mergeSourcePlayerId && !isMergeSrc ? `
+                        <button class="pill-badge accent tactile" data-action="confirm-merge" data-target="${p.id}">Merge Here</button>
+                      ` : `
+                        <button class="pill-badge tactile" data-action="assign-player" data-pid="${p.id}">${t('grouping_assign')}</button>
+                        <button class="pill-badge tactile" data-action="start-merge" data-pid="${p.id}">${t('grouping_merge')}</button>
+                      `}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <button class="btn-secondary" data-action="open-add-player">+ ${t('grouping_add_manual')}</button>
+        </div>
+      `;
+    } else if (state.activeSheet === 'addPlayer') {
+      html = `
+        <div class="sheet-header">
+          <div class="sheet-title">${t('add_player_title')}</div>
+          <button class="btn-ghost-icon" style="min-width:34px;min-height:34px;border-radius:50%;" data-action="open-grouping">‹</button>
+        </div>
+        <div class="stack">
+          <div class="glass-card compact">
+            <label style="font-size:12px;font-weight:700;display:block;margin-bottom:6px;">${t('add_player_name_lbl')}</label>
+            <input class="text-input" id="manualPlayerNameInput" type="text" placeholder="${t('add_player_placeholder')}" />
+            <div id="manualPlayerError" style="font-size:11.5px;color:var(--brand-red);margin-top:6px;display:none;"></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-top:12px;">
+              <span style="font-size:12.5px;font-weight:600;">${t('add_player_assign_cur')}</span>
+              <div class="ios-switch on" id="assignCurClipSwitch" onclick="this.classList.toggle('on')"><div class="ios-switch-thumb"></div></div>
+            </div>
+          </div>
+          <button class="btn-primary" data-action="submit-add-player">${t('add_player_confirm')}</button>
+        </div>
+      `;
+    } else if (state.activeSheet === 'export') {
+      const sess = activeSession();
+      const targetClips = state.exportScope === 'single'
+        ? sess.clips.filter(c => c.id === state.selectedClipId)
+        : state.exportScope === 'player'
+          ? sess.clips.filter(c => c.status === 'keep' && c.playerId === state.exportPlayerId)
+          : sess.clips.filter(c => c.status === 'keep');
+      const totalDur = targetClips.reduce((acc, c) => acc + c.dur, 0).toFixed(1);
+
+      html = `
+        <div class="sheet-header">
+          <div class="sheet-title">${t('export_title')}</div>
+          <button class="btn-ghost-icon" style="min-width:34px;min-height:34px;border-radius:50%;" data-action="close-sheet">✕</button>
+        </div>
+
+        <div class="stack">
+          <div class="glass-card compact">
+            <div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">${t('export_scope')}</div>
+            <div class="seg-row" style="grid-template-columns:repeat(3,1fr);background:var(--control-bg);border-color:var(--separator);">
+              ${['single', 'full', 'player'].map(sc => `
+                <button class="seg-btn ${state.exportScope === sc ? 'active' : ''}" style="color:var(--ink-primary);font-size:11.5px;" data-action="set-export-scope" data-scope="${sc}">
+                  ${t('scope_' + sc)}
+                </button>
+              `).join('')}
+            </div>
+
+            ${state.exportScope === 'player' && sess.players.length > 0 ? `
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;">
+                ${sess.players.map(p => `
+                  <button class="filter-pill ${state.exportPlayerId === p.id ? 'active' : ''}" style="min-height:32px;padding:3px 9px 3px 4px;" data-action="set-export-player" data-pid="${p.id}">
+                    ${renderBilliardBall(p.num, 18, state.exportPlayerId === p.id)}
+                    <span>${p.name}</span>
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Read-Only Original Aspect Ratio Badge (Zero vertical crop in V1) -->
+          <div class="glass-card compact" style="border-color:rgba(48,209,88,0.28);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
+              <span class="pill-badge green">✓ ${t('export_aspect_badge')}</span>
+              <span class="tabular" style="font-size:11.5px;font-weight:700;">16:9</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--ink-secondary);line-height:1.4;">${t('export_aspect_note')}</div>
+          </div>
+
+          <div class="glass-card compact">
+            <div style="font-size:13px;font-weight:700;" class="tabular">${t('export_summary', { count: targetClips.length, dur: totalDur })}</div>
+            ${state.exportState === 'preparing' ? `
+              <div style="margin-top:10px;">
+                <div style="font-size:11.5px;color:var(--accent);margin-bottom:5px;">${t('export_preparing')} (${state.exportProgress}%)</div>
+                <div style="height:6px;border-radius:999px;background:var(--control-bg);overflow:hidden;">
+                  <div style="height:100%;width:${state.exportProgress}%;background:var(--accent);transition:width 0.2s;"></div>
+                </div>
+              </div>
+            ` : state.exportState === 'ready' || state.exportState === 'saved' ? `
+              <div style="margin-top:8px;font-size:12px;color:var(--neon-green);font-weight:600;">
+                ✓ ${state.exportState === 'saved' ? t('export_saved_ok') : t('export_ready')}
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="stack" style="gap:9px;">
+            <button class="btn-primary" data-action="export-save-photos" ${targetClips.length === 0 ? 'disabled' : ''}>
+              ${t('export_save_photos')}
+            </button>
+            <button class="btn-secondary" data-action="export-share" ${targetClips.length === 0 ? 'disabled' : ''}>
+              ↑ ${t('export_share')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    content.innerHTML = html;
+    backdrop.classList.add('open');
+  }
+
+  /* =====================================================================
+     9. MAIN VIEWPORT RENDERER + EVENT DELEGATION
+     ===================================================================== */
+  function renderViewport() {
+    const vp = document.getElementById('appViewport');
+    if (state.activeTab === 'studio') vp.innerHTML = renderStudio();
+    else if (state.activeTab === 'library') vp.innerHTML = renderLibrary();
+    else vp.innerHTML = renderSettings();
+
+    renderTabDock();
+    renderSheet();
+  }
+
+  /* =====================================================================
+     10. QUICK STATE PRESETS
+     ===================================================================== */
+  const PRESETS = [
+    { id: 'preset_studio_idle', fn: () => { state.activeTab = 'studio'; state.studioPhase = 'idle'; state.hasCheckpoint = false; state.activeSheet = null; } },
+    { id: 'preset_import_180', fn: () => { state.activeTab = 'studio'; state.studioPhase = 'idle'; state.rotate180 = true; state.activeSheet = 'import'; } },
+    { id: 'preset_analyzing', fn: () => { state.activeTab = 'studio'; state.studioPhase = 'analyzing'; state.analysisPaused = false; state.progress = 0.64; state.thermalLevel = 'serious'; state.activeSheet = null; } },
+    { id: 'preset_checkpoint', fn: () => { state.activeTab = 'studio'; state.studioPhase = 'idle'; state.hasCheckpoint = true; state.activeSheet = null; } },
+    { id: 'preset_library', fn: () => { state.activeTab = 'library'; state.libraryViewMode = 'sessions'; state.activeSheet = null; } },
+    { id: 'preset_review', fn: () => { state.activeTab = 'library'; state.libraryViewMode = 'review'; state.activeSessionId = 's1'; state.activeSheet = null; } },
+    { id: 'preset_grouping', fn: () => { state.activeTab = 'library'; state.libraryViewMode = 'review'; state.activeSessionId = 's1'; state.activeSheet = 'grouping'; } },
+    { id: 'preset_export', fn: () => { state.activeTab = 'library'; state.libraryViewMode = 'review'; state.activeSessionId = 's1'; state.activeSheet = 'export'; } },
+    { id: 'preset_settings', fn: () => { state.activeTab = 'settings'; state.activeSheet = null; } }
+  ];
+
+  function renderExternalControls() {
+    document.getElementById('extThemeGrid').innerHTML = Object.values(THEMES).map(th => `
+      <button class="theme-btn ${state.theme === th.id ? 'active' : ''}" data-theme-id="${th.id}">
+        <span class="swatch-dot" style="background:${th.accent};"></span>
+        <span>${state.lang === 'zh-Hans' ? th.name_zh : th.name_en}</span>
+      </button>
+    `).join('');
+
+    document.getElementById('presetGrid').innerHTML = PRESETS.map(p => `
+      <button class="preset-chip ${state.activePreset === p.id ? 'active' : ''}" data-preset-id="${p.id}">
+        ${t(p.id)}
+      </button>
+    `).join('');
+  }
+
+  function applyPreset(presetId) {
+    const p = PRESETS.find(x => x.id === presetId);
+    if (!p) return;
+    state.activePreset = presetId;
+    p.fn();
+    syncAnalysisLoop();
+    syncVideoLoop();
+    renderExternalControls();
+    renderViewport();
+  }
+
+  /* =====================================================================
+     11. INTERACTIVE HANDLERS
+     ===================================================================== */
+  function openAlert(title, msg, confirmLabel, onConfirm) {
+    const box = document.getElementById('alertBox');
+    const bd = document.getElementById('alertBackdrop');
+    box.innerHTML = `
+      <div class="alert-body">
+        <div class="alert-title">${title}</div>
+        <div class="alert-msg">${msg}</div>
+      </div>
+      <div class="alert-actions">
+        <button class="alert-btn" id="alertCancelBtn">${t('cancel')}</button>
+        <button class="alert-btn destructive" id="alertConfirmBtn">${confirmLabel}</button>
+      </div>
+    `;
+    bd.classList.add('open');
+    document.getElementById('alertCancelBtn').onclick = () => bd.classList.remove('open');
+    document.getElementById('alertConfirmBtn').onclick = () => {
+      bd.classList.remove('open');
+      if (onConfirm) onConfirm();
+    };
+  }
+
+  function runExportFlow(kind) {
+    state.exportState = 'preparing';
+    state.exportProgress = 12;
+    renderSheet();
+    const timer = setInterval(() => {
+      state.exportProgress = Math.min(100, state.exportProgress + 22);
+      if (state.exportProgress >= 100) {
+        clearInterval(timer);
+        state.exportState = kind === 'photos' ? 'saved' : 'ready';
+        showToast(kind === 'photos' ? t('export_saved_ok') : t('export_ready'));
+      }
+      renderSheet();
+    }, 180);
+  }
+
+  // External Control Bar Events
+  document.getElementById('extThemeGrid').addEventListener('click', e => {
+    const btn = e.target.closest('.theme-btn');
+    if (!btn) return;
+    state.theme = btn.dataset.themeId;
+    applyThemeAndAppearance();
+    renderViewport();
+  });
+
+  document.getElementById('extAppearanceSeg').addEventListener('click', e => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    state.appearance = btn.dataset.appearanceVal;
+    state.settingsAppearance = state.appearance;
+    applyThemeAndAppearance();
+    renderViewport();
+  });
+
+  document.getElementById('extLangSeg').addEventListener('click', e => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    state.lang = btn.dataset.langVal;
+    applyThemeAndAppearance();
+    renderExternalControls();
+    renderViewport();
+  });
+
+  document.getElementById('presetGrid').addEventListener('click', e => {
+    const btn = e.target.closest('.preset-chip');
+    if (!btn) return;
+    applyPreset(btn.dataset.presetId);
+  });
+
+  // Tab Dock Events
+  document.getElementById('floatingTabDock').addEventListener('click', e => {
+    const btn = e.target.closest('.tab-item');
+    if (!btn) return;
+    state.activeTab = btn.dataset.tab;
+    state.activeSheet = null;
+    syncAnalysisLoop();
+    syncVideoLoop();
+    renderViewport();
+  });
+
+  // Sheet Backdrop & Handle Dismiss
+  document.getElementById('sheetBackdrop').addEventListener('click', e => {
+    if (e.target.id === 'sheetBackdrop' || e.target.id === 'sheetHandle') {
+      state.activeSheet = null;
+      renderSheet();
+    }
+  });
+
+  // Delegated In-Phone Clicks
+  document.getElementById('iphoneScreen').addEventListener('click', e => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const action = el.dataset.action;
+
+    switch (action) {
+      case 'open-import':
+        state.cameraMode = state.defaultCameraMode;
+        state.activeSheet = 'import';
+        renderSheet();
+        break;
+      case 'open-guide':
+        state.activeSheet = 'guide';
+        renderSheet();
+        break;
+      case 'close-sheet':
+        state.activeSheet = null;
+        renderSheet();
+        break;
+      case 'resume-checkpoint':
+        state.studioPhase = 'analyzing';
+        state.analysisPaused = false;
+        state.progress = 0.64;
+        state.segmentIdx = 2;
+        state.goalsDetected = 5;
+        syncAnalysisLoop();
+        renderViewport();
+        break;
+      case 'discard-checkpoint':
+        state.hasCheckpoint = false;
+        renderViewport();
+        showToast(t('discard_btn'), 'var(--ink-secondary)');
+        break;
+      case 'add-sample-seg':
+        state.segments.push({
+          id: 'seg' + (state.segments.length + 1),
+          name: `Quarter_${state.segments.length + 1}_4K.mov`,
+          duration: 420, start: 0, end: 420
+        });
+        renderSheet();
+        break;
+      case 'move-seg': {
+        const i = Number(el.dataset.idx);
+        const dir = Number(el.dataset.dir);
+        const j = i + dir;
+        if (j >= 0 && j < state.segments.length) {
+          const tmp = state.segments[i];
+          state.segments[i] = state.segments[j];
+          state.segments[j] = tmp;
+          renderSheet();
+        }
+        break;
+      }
+      case 'remove-seg': {
+        const i = Number(el.dataset.idx);
+        if (state.segments.length > 1) {
+          state.segments.splice(i, 1);
+          renderSheet();
+        }
+        break;
+      }
+      case 'toggle-merge-game':
+        state.mergeAsSameGame = !state.mergeAsSameGame;
+        renderSheet();
+        break;
+      case 'toggle-rotate180':
+        state.rotate180 = !state.rotate180;
+        renderSheet();
+        break;
+      case 'set-import-cam':
+        state.cameraMode = el.dataset.cam;
+        renderSheet();
+        break;
+      case 'start-analysis':
+        state.activeSheet = null;
+        state.studioPhase = 'analyzing';
+        state.analysisPaused = false;
+        state.progress = 0.08;
+        state.segmentIdx = 1;
+        state.totalSegments = state.segments.length;
+        state.goalsDetected = 1;
+        syncAnalysisLoop();
+        renderViewport();
+        break;
+      case 'set-thermal':
+        state.thermalLevel = el.dataset.thermal;
+        renderViewport();
+        break;
+      case 'toggle-pause':
+        state.analysisPaused = !state.analysisPaused;
+        syncAnalysisLoop();
+        renderViewport();
+        break;
+      case 'stop-analysis':
+        state.studioPhase = 'idle';
+        state.hasCheckpoint = true;
+        syncAnalysisLoop();
+        renderViewport();
+        break;
+      case 'open-in-library':
+        state.activeTab = 'library';
+        state.libraryViewMode = 'review';
+        state.activeSessionId = 's1';
+        syncVideoLoop();
+        renderViewport();
+        break;
+      case 'reset-studio':
+        state.studioPhase = 'idle';
+        renderViewport();
+        break;
+
+      // Library & Review
+      case 'open-session':
+        state.activeSessionId = el.dataset.sid;
+        state.libraryViewMode = 'review';
+        state.playerFilterId = null;
+        state.reviewFilter = 'all';
+        const s = activeSession();
+        state.selectedClipId = s.clips[0] ? s.clips[0].id : null;
+        syncVideoLoop();
+        renderViewport();
+        break;
+      case 'rename-session': {
+        e.stopPropagation();
+        const targetSess = state.sessions.find(x => x.id === el.dataset.sid);
+        if (targetSess) {
+          targetSess.name = targetSess.name.endsWith(' (Edited)') ? targetSess.name.replace(' (Edited)', '') : targetSess.name + ' (Edited)';
+          renderViewport();
+          showToast(t('rename_session'));
+        }
+        break;
+      }
+      case 'delete-session': {
+        e.stopPropagation();
+        const delId = el.dataset.sid;
+        const targetSess = state.sessions.find(x => x.id === delId);
+        if (targetSess && state.sessions.length > 1) {
+          openAlert(t('delete_session'), targetSess.name, t('delete_session'), () => {
+            state.sessions = state.sessions.filter(x => x.id !== delId);
+            if (state.activeSessionId === delId) state.activeSessionId = state.sessions[0].id;
+            renderViewport();
+            showToast(t('delete_session'), 'var(--brand-red)');
+          });
+        }
+        break;
+      }
+      case 'toggle-landscape':
+        state.landscapePreview = !state.landscapePreview;
+        renderViewport();
+        break;
+      case 'back-to-sessions':
+        state.libraryViewMode = 'sessions';
+        syncVideoLoop();
+        renderViewport();
+        break;
+      case 'select-clip':
+        state.selectedClipId = el.dataset.cid;
+        state.playheadPct = 10;
+        renderViewport();
+        break;
+      case 'set-filter':
+        state.reviewFilter = el.dataset.filter;
+        renderViewport();
+        break;
+      case 'filter-player':
+        state.playerFilterId = el.dataset.pid || null;
+        renderViewport();
+        break;
+      case 'toggle-play':
+        state.isPlaying = !state.isPlaying;
+        syncVideoLoop();
+        renderViewport();
+        break;
+      case 'cycle-speed': {
+        const speeds = [0.5, 1, 1.5, 2];
+        state.playbackSpeed = speeds[(speeds.indexOf(state.playbackSpeed) + 1) % speeds.length];
+        renderViewport();
+        break;
+      }
+      case 'review-set': {
+        const sess = activeSession();
+        const clip = sess.clips.find(c => c.id === state.selectedClipId);
+        if (!clip) break;
+        state.undoStacks[sess.id].push({ clipId: clip.id, prevStatus: clip.status });
+        clip.status = el.dataset.status;
+
+        // Advance to next visible clip when filtering by keep/pending
+        const vis = filteredClips(sess);
+        if (vis.length > 0 && !vis.some(c => c.id === clip.id)) {
+          state.selectedClipId = vis[0].id;
+        }
+        renderViewport();
+        const btn = document.getElementById(el.dataset.status === 'keep' ? 'btnKeep' : 'btnReject');
+        if (btn) btn.classList.add('bounce-pop');
+        break;
+      }
+      case 'review-undo': {
+        const sess = activeSession();
+        const stack = state.undoStacks[sess.id];
+        if (!stack || stack.length === 0) break;
+        const last = stack.pop();
+        const clip = sess.clips.find(c => c.id === last.clipId);
+        if (clip) {
+          clip.status = last.prevStatus;
+          state.selectedClipId = clip.id;
+        }
+        renderViewport();
+        showToast('↩ Undo');
+        break;
+      }
+
+      // Grouping & Manual Player
+      case 'open-grouping':
+        state.activeSheet = 'grouping';
+        state.mergeSourcePlayerId = null;
+        renderSheet();
+        break;
+      case 'run-grouping': {
+        state.groupingProgress = 12;
+        renderSheet();
+        const tmr = setInterval(() => {
+          state.groupingProgress = Math.min(100, state.groupingProgress + 24);
+          if (state.groupingProgress >= 100) {
+            clearInterval(tmr);
+            state.groupingProgress = null;
+            activeSession().groupingDone = true;
+            showToast(t('grouped_done'));
+            renderViewport();
+          } else {
+            renderSheet();
+          }
+        }, 200);
+        break;
+      }
+      case 'assign-player': {
+        const sess = activeSession();
+        const clip = sess.clips.find(c => c.id === state.selectedClipId);
+        if (clip) clip.playerId = el.dataset.pid;
+        state.activeSheet = null;
+        renderViewport();
+        showToast(t('grouping_assign'));
+        break;
+      }
+      case 'start-merge':
+        state.mergeSourcePlayerId = el.dataset.pid;
+        renderSheet();
+        break;
+      case 'cancel-merge':
+        state.mergeSourcePlayerId = null;
+        renderSheet();
+        break;
+      case 'confirm-merge': {
+        const sess = activeSession();
+        const srcId = state.mergeSourcePlayerId;
+        const tgtId = el.dataset.target;
+        sess.clips.forEach(c => { if (c.playerId === srcId) c.playerId = tgtId; });
+        sess.players = sess.players.filter(p => p.id !== srcId);
+        state.mergeSourcePlayerId = null;
+        if (state.playerFilterId === srcId) state.playerFilterId = tgtId;
+        renderViewport();
+        showToast(t('grouping_merge'));
+        break;
+      }
+      case 'open-add-player':
+        state.activeSheet = 'addPlayer';
+        renderSheet();
+        break;
+      case 'submit-add-player': {
+        const sess = activeSession();
+        const inp = document.getElementById('manualPlayerNameInput');
+        const err = document.getElementById('manualPlayerError');
+        const name = (inp.value || '').trim();
+        if (!name) {
+          err.textContent = t('add_player_err_empty');
+          err.style.display = 'block';
+          break;
+        }
+        if (sess.players.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+          err.textContent = t('add_player_err_dup');
+          err.style.display = 'block';
+          break;
+        }
+        const usedNums = new Set(sess.players.map(p => p.num));
+        let nextNum = 0;
+        while (usedNums.has(nextNum)) nextNum++;
+        const newPlayer = { id: 'pm_' + Date.now(), num: nextNum, name, isManual: true, needsReview: false };
+        sess.players.push(newPlayer);
+        const assignCur = document.getElementById('assignCurClipSwitch').classList.contains('on');
+        if (assignCur) {
+          const clip = sess.clips.find(c => c.id === state.selectedClipId);
+          if (clip) clip.playerId = newPlayer.id;
+        }
+        state.activeSheet = 'grouping';
+        renderViewport();
+        showToast(name);
+        break;
+      }
+
+      // Export
+      case 'open-export':
+        state.exportState = 'idle';
+        state.exportProgress = 0;
+        const sessExp = activeSession();
+        if (sessExp.players.length > 0 && !sessExp.players.some(p => p.id === state.exportPlayerId)) {
+          state.exportPlayerId = sessExp.players[0].id;
+        }
+        state.activeSheet = 'export';
+        renderSheet();
+        break;
+      case 'set-export-scope':
+        state.exportScope = el.dataset.scope;
+        state.exportState = 'idle';
+        renderSheet();
+        break;
+      case 'set-export-player':
+        state.exportPlayerId = el.dataset.pid;
+        renderSheet();
+        break;
+      case 'export-save-photos':
+        runExportFlow('photos');
+        break;
+      case 'export-share':
+        runExportFlow('share');
+        break;
+
+      // Settings
+      case 'set-theme':
+        state.theme = el.dataset.theme;
+        applyThemeAndAppearance();
+        renderExternalControls();
+        renderViewport();
+        break;
+      case 'set-appearance':
+        state.settingsAppearance = el.dataset.mode;
+        state.appearance = el.dataset.mode === 'system' ? 'dark' : el.dataset.mode;
+        applyThemeAndAppearance();
+        renderViewport();
+        break;
+      case 'set-lang':
+        state.lang = el.dataset.lang;
+        applyThemeAndAppearance();
+        renderExternalControls();
+        renderViewport();
+        break;
+      case 'set-default-cam':
+        state.defaultCameraMode = el.dataset.cam;
+        renderViewport();
+        break;
+      case 'set-sens':
+        state.sensitivity = el.dataset.sens;
+        renderViewport();
+        break;
+      case 'ask-clear-cache':
+        if (state.studioPhase === 'analyzing') {
+          showToast(t('clear_cache_blocked'), 'var(--amber)');
+        } else {
+          openAlert(t('clear_cache_title'), t('clear_cache_msg'), t('confirm_clear'), () => {
+            state.importCacheMB = 0;
+            renderViewport();
+            showToast('0.0 MB');
+          });
+        }
+        break;
+    }
+  });
+
+  // Live range sliders (trim bars, video scrub, lead/trail)
+  document.getElementById('iphoneScreen').addEventListener('input', e => {
+    const tEl = e.target;
+    if (tEl.dataset.trimIdx !== undefined) {
+      const idx = Number(tEl.dataset.trimIdx);
+      const edge = tEl.dataset.trimEdge;
+      state.segments[idx][edge] = Number(tEl.value);
+      renderSheet();
+    } else if (tEl.id === 'videoScrubRange') {
+      state.playheadPct = Number(tEl.value);
+    } else if (tEl.dataset.slider === 'lead') {
+      state.leadTime = Number(tEl.value);
+      document.getElementById('leadVal').textContent = state.leadTime.toFixed(1) + 's';
+    } else if (tEl.dataset.slider === 'trail') {
+      state.trailTime = Number(tEl.value);
+      document.getElementById('trailVal').textContent = state.trailTime.toFixed(1) + 's';
+    }
+  });
+
+  // Initialize Prototype
+  applyThemeAndAppearance();
+  renderExternalControls();
+  renderViewport();
+  syncAnalysisLoop();
+  syncVideoLoop();
+})();
+</script>
+</body>
+</html>

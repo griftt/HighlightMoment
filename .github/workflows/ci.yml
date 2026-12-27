@@ -35,6 +35,40 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             -quiet
 
+  build-ios-app:
+    name: Build & test iOS app
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build & test (iOS Simulator)
+        run: |
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS-18" in runtime or "iOS-19" in runtime or "iOS-2" in runtime:
+                  for d in devices:
+                      if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                          candidates.append((runtime, d["name"], d["udid"]))
+          if not candidates:
+              sys.exit("No available iOS 18+ iPhone simulator found")
+          preferred = [c for c in candidates if "iPhone 16 Pro" == c[1]] or [c for c in candidates if "iPhone 16" in c[1]] or candidates
+          print(preferred[0][2])
+          ')
+          echo "Using iOS Simulator UDID: $SIM_UDID"
+          xcodebuild test \
+            -project HighlightMoment.xcodeproj \
+            -scheme HighlightMomentIOS \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -only-testing:HighlightMomentIOSTests \
+            CODE_SIGNING_ALLOWED=NO \
+            -quiet
+
   test-sdk:
     name: Build & test VideoAnalysisSDK
     runs-on: macos-15

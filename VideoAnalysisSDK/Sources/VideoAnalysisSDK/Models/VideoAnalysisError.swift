@@ -18,29 +18,91 @@ public enum VideoAnalysisError: LocalizedError {
     case cancelled
     case timeout
     case unknown(String)
-    
+
+    /// Structured machine-readable error code for programmatic handling and localization.
+    public var code: String {
+        switch self {
+        case .modelNotFound:
+            return "model_not_found"
+        case .modelLoadFailed:
+            return "model_load_failed"
+        case .videoLoadFailed:
+            return "video_load_failed"
+        case .videoTrackNotFound:
+            return "video_track_not_found"
+        case .readerCreationFailed:
+            return "reader_creation_failed"
+        case .exportFailed:
+            return "export_failed"
+        case .invalidTimeRange:
+            return "invalid_time_range"
+        case .cancelled:
+            return "cancelled"
+        case .timeout:
+            return "timeout"
+        case .unknown:
+            return "unknown"
+        }
+    }
+
     public var errorDescription: String? {
         switch self {
         case .modelNotFound(let name):
-            return "模型未找到: \(name)"
+            return VideoAnalysisLocalization.format(
+                "video_analysis.error.model_not_found",
+                default: "Model not found: %@",
+                name
+            )
         case .modelLoadFailed(let reason):
-            return "模型加载失败: \(reason)"
+            return VideoAnalysisLocalization.format(
+                "video_analysis.error.model_load_failed",
+                default: "Failed to load model: %@",
+                reason
+            )
         case .videoLoadFailed(let reason):
-            return "视频加载失败: \(reason)"
+            return VideoAnalysisLocalization.format(
+                "video_analysis.error.video_load_failed",
+                default: "Failed to load video: %@",
+                reason
+            )
         case .videoTrackNotFound:
-            return "视频轨道未找到"
+            return VideoAnalysisLocalization.string(
+                "video_analysis.error.video_track_not_found",
+                default: "Video track not found"
+            )
         case .readerCreationFailed(let reason):
-            return "读取器创建失败: \(reason)"
+            return VideoAnalysisLocalization.format(
+                "video_analysis.error.reader_creation_failed",
+                default: "Failed to create video reader: %@",
+                reason
+            )
         case .exportFailed(let reason):
-            return "导出失败: \(reason)"
+            return VideoAnalysisLocalization.format(
+                "video_analysis.error.export_failed",
+                default: "Export failed: %@",
+                reason
+            )
         case .invalidTimeRange:
-            return "无效的时间范围"
+            return VideoAnalysisLocalization.string(
+                "video_analysis.error.invalid_time_range",
+                default: "Invalid time range"
+            )
         case .cancelled:
-            return "操作已取消"
+            return VideoAnalysisLocalization.string(
+                "video_analysis.error.cancelled",
+                default: "Operation cancelled"
+            )
         case .timeout:
-            return "操作超时"
+            return VideoAnalysisLocalization.string(
+                "video_analysis.error.timeout",
+                default: "Operation timed out"
+            )
         case .unknown(let reason):
-            return "未知错误: \(reason)"
+            return VideoAnalysisLocalization.format(
+                "video_analysis.error.unknown",
+                default: "Unknown error: %@",
+                reason
+            )
         }
     }
 }

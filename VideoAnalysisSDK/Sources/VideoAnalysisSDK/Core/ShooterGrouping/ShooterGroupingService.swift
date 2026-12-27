@@ -19,26 +19,140 @@ public enum ShooterGroupingError: LocalizedError {
     case modelLoadFailed(String)
     case videoOpenFailed(URL)
 
+    /// Structured machine-readable error code.
+    public var code: String {
+        switch self {
+        case .modelLoadFailed:
+            return "shooter_grouping.model_load_failed"
+        case .videoOpenFailed:
+            return "shooter_grouping.video_open_failed"
+        }
+    }
+
     public var errorDescription: String? {
         switch self {
-        case .modelLoadFailed(let msg): return "模型加载失败: \(msg)"
-        case .videoOpenFailed(let url): return "无法打开视频文件: \(url.lastPathComponent)"
+        case .modelLoadFailed(let msg):
+            return VideoAnalysisLocalization.format(
+                "shooter_grouping.error.model_load_failed",
+                default: "Failed to load model: %@",
+                msg
+            )
+        case .videoOpenFailed(let url):
+            return VideoAnalysisLocalization.format(
+                "shooter_grouping.error.video_open_failed",
+                default: "Failed to open video file: %@",
+                url.lastPathComponent
+            )
         }
     }
 }
 
 public final class ShooterGroupingService {
-    private let detectorService: CoreMLInferenceService
-    private let poseModel: MLModel
-    private let reidModel: MLModel
+    internal struct LoadedModelState: Equatable {
+        let detectorLoaded: Bool
+        let poseLoaded: Bool
+        let reidLoaded: Bool
+        let actionLoaded: Bool
+        let dinoLoaded: Bool
+
+        var loadedCount: Int {
+            [detectorLoaded, poseLoaded, reidLoaded, actionLoaded, dinoLoaded].filter { $0 }.count
+        }
+    }
+
+    internal enum SerialStage: String, Equatable {
+        case stage1DetectAndPose
+        case stage2OSNet
+        case stage3DINOv2
+        case stage4Clustering
+    }
+
+    internal enum SerialStagePhase: String, Equatable {
+        case entered
+        case exited
+    }
+
+    internal struct SerialStageSnapshot: Equatable {
+        let stage: SerialStage
+        let phase: SerialStagePhase
+        let loadedModels: LoadedModelState
+    }
+
+    internal struct PreparedCropPart {
+        let image: CGImage
+        let weight: Float
+        let osnetWeight: Float
+    }
+
+    internal enum PreparedEmbeddingFrame {
+        case single(primary: CGImage, fallback: CGImage?, osnetWeight: Float)
+        case weightedParts(parts: [PreparedCropPart], fallback: CGImage, osnetWeight: Float)
+    }
+
+    internal struct Stage1ClipDraft {
+        let clipId: String
+        let needsReview: Bool
+        let shotTimestamp: TimeInterval?
+        let bestOverlap: Double
+        let avatarJPEG: Data?
+        let shooterStandingBoxes: [CGRect]
+        let shooterSkeletonRatios: [Double]
+        let shooterJerseyColors: [JerseyColorSample]
+        let sceneHeightSamples: [PerspectiveHeightSample]
+        var preparedFrames: [PreparedEmbeddingFrame]
+        var osnetOnlyFallbackCrop: CGImage?
+    }
+
+    internal struct Dependencies {
+        var loadModel: (URL, MLModelConfiguration) throws -> MLModel
+        var onSerialStageEvent: ((SerialStageSnapshot) -> Void)?
+        var stage1ExtractorOverride: ((ClipGroupingInput, LoadedModelState) -> Stage1ClipDraft)?
+        var osnetExtractorOverride: ((CGImage, LoadedModelState) -> [Float]?)?
+        var dinoExtractorOverride: ((CGImage, LoadedModelState) -> [Float]?)?
+        var visionFPExtractorOverride: ((CGImage) -> [Float]?)?
+
+        static var live: Dependencies {
+            Dependencies(
+                loadModel: { url, config in
+                    try ShooterGroupingService.loadMLModel(at: url, configuration: config)
+                },
+                onSerialStageEvent: nil,
+                stage1ExtractorOverride: nil,
+                osnetExtractorOverride: nil,
+                dinoExtractorOverride: nil,
+                visionFPExtractorOverride: nil
+            )
+        }
+    }
+
+    private let detectorModelURL: URL
+    private let poseModelURL: URL
+    private let reidModelURL: URL
+    private let actionModelURL: URL?
+    private let dinoModelURL: URL?
+
+    private var detectorService: CoreMLInferenceService?
+    private var poseModel: MLModel?
+    private var reidModel: MLModel?
     /// 可选：端侧轻量骨架时序动作分类器（shooting_action.mlpackage / .mlmodelc）
-    private let actionModel: MLModel?
+    private var actionModel: MLModel?
     /// 可选：DINOv2-Small CoreML 视觉基座编码器（dinov2_vits14.mlpackage / .mlmodelc，768 维 CLS+MeanPatch）
-    private let dinoModel: MLModel?
+    private var dinoModel: MLModel?
     private let config: ShooterGroupingConfig
+    private let dependencies: Dependencies
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
-    public init(
+    internal var loadedModelState: LoadedModelState {
+        LoadedModelState(
+            detectorLoaded: detectorService != nil,
+            poseLoaded: poseModel != nil,
+            reidLoaded: reidModel != nil,
+            actionLoaded: actionModel != nil,
+            dinoLoaded: dinoModel != nil
+        )
+    }
+
+    public convenience init(
         detectorModelURL: URL,
         poseModelURL: URL,
         reidModelURL: URL,
@@ -46,32 +160,123 @@ public final class ShooterGroupingService {
         dinoModelURL: URL? = nil,
         config: ShooterGroupingConfig = ShooterGroupingConfig()
     ) throws {
-        self.config = config
+        try self.init(
+            detectorModelURL: detectorModelURL,
+            poseModelURL: poseModelURL,
+            reidModelURL: reidModelURL,
+            actionModelURL: actionModelURL,
+            dinoModelURL: dinoModelURL,
+            config: config,
+            dependencies: .live
+        )
+    }
 
+    internal init(
+        detectorModelURL: URL,
+        poseModelURL: URL,
+        reidModelURL: URL,
+        actionModelURL: URL? = nil,
+        dinoModelURL: URL? = nil,
+        config: ShooterGroupingConfig = ShooterGroupingConfig(),
+        dependencies: Dependencies
+    ) throws {
+        self.detectorModelURL = detectorModelURL
+        self.poseModelURL = poseModelURL
+        self.reidModelURL = reidModelURL
+        self.actionModelURL = actionModelURL
+        self.dinoModelURL = dinoModelURL
+        self.config = config
+        self.dependencies = dependencies
+
+        if !config.lowMemorySerialLoading {
+            try loadAllModelsEagerly()
+        }
+    }
+
+    private func makeMLModelConfiguration() -> MLModelConfiguration {
         let mlConfig = MLModelConfiguration()
         mlConfig.computeUnits = .all
+        return mlConfig
+    }
 
-        let detMLModel = try Self.loadMLModel(at: detectorModelURL, configuration: mlConfig)
-        let detConfig = InferenceConfig(
+    private func makeDetectorConfig() -> InferenceConfig {
+        InferenceConfig(
             confidenceThreshold: config.detectionConfidence,
             nmsThreshold: 0.45,
             maxDetections: 60,
             enableMemoryOptimization: true,
             debugMode: false
         )
-        self.detectorService = CoreMLInferenceService(model: detMLModel, config: detConfig)
-        self.poseModel = try Self.loadMLModel(at: poseModelURL, configuration: mlConfig)
-        self.reidModel = try Self.loadMLModel(at: reidModelURL, configuration: mlConfig)
+    }
+
+    private func loadAllModelsEagerly() throws {
+        let mlConfig = makeMLModelConfiguration()
+        let detMLModel = try dependencies.loadModel(detectorModelURL, mlConfig)
+        self.detectorService = CoreMLInferenceService(model: detMLModel, config: makeDetectorConfig())
+        self.poseModel = try dependencies.loadModel(poseModelURL, mlConfig)
+        self.reidModel = try dependencies.loadModel(reidModelURL, mlConfig)
         if let actionModelURL {
-            self.actionModel = try? Self.loadMLModel(at: actionModelURL, configuration: mlConfig)
+            self.actionModel = try? dependencies.loadModel(actionModelURL, mlConfig)
         } else {
             self.actionModel = nil
         }
         if let dinoModelURL {
-            self.dinoModel = try? Self.loadMLModel(at: dinoModelURL, configuration: mlConfig)
+            self.dinoModel = try? dependencies.loadModel(dinoModelURL, mlConfig)
         } else {
             self.dinoModel = nil
         }
+    }
+
+    private func loadStage1Models() throws {
+        let mlConfig = makeMLModelConfiguration()
+        let detMLModel = try dependencies.loadModel(detectorModelURL, mlConfig)
+        self.detectorService = CoreMLInferenceService(model: detMLModel, config: makeDetectorConfig())
+        self.poseModel = try dependencies.loadModel(poseModelURL, mlConfig)
+        if let actionModelURL {
+            self.actionModel = try? dependencies.loadModel(actionModelURL, mlConfig)
+        } else {
+            self.actionModel = nil
+        }
+    }
+
+    private func releaseStage1Models() {
+        detectorService = nil
+        poseModel = nil
+        actionModel = nil
+    }
+
+    private func loadStage2OSNetModel() throws {
+        let mlConfig = makeMLModelConfiguration()
+        self.reidModel = try dependencies.loadModel(reidModelURL, mlConfig)
+    }
+
+    private func releaseStage2OSNetModel() {
+        reidModel = nil
+    }
+
+    private func loadStage3DINOv2Model() {
+        guard let dinoModelURL else {
+            self.dinoModel = nil
+            return
+        }
+        let mlConfig = makeMLModelConfiguration()
+        self.dinoModel = try? dependencies.loadModel(dinoModelURL, mlConfig)
+    }
+
+    private func releaseStage3DINOv2Model() {
+        dinoModel = nil
+    }
+
+    private func releaseAllModels() {
+        releaseStage1Models()
+        releaseStage2OSNetModel()
+        releaseStage3DINOv2Model()
+    }
+
+    private func emitSerialStage(_ stage: SerialStage, phase: SerialStagePhase) {
+        dependencies.onSerialStageEvent?(
+            SerialStageSnapshot(stage: stage, phase: phase, loadedModels: loadedModelState)
+        )
     }
 
     private static func loadMLModel(at url: URL, configuration: MLModelConfiguration) throws -> MLModel {
@@ -88,6 +293,18 @@ public final class ShooterGroupingService {
 
     // MARK: - 公开批量分组入口
 
+    private struct GroupingIntermediate {
+        let clipId: String
+        let embedding: [Float]?
+        let needsReview: Bool
+        let shotTimestamp: TimeInterval?
+        let bestOverlap: Double
+        let avatarJPEG: Data?
+        let shooterStandingBoxes: [CGRect]
+        let shooterSkeletonRatios: [Double]
+        let shooterJerseyColors: [JerseyColorSample]
+    }
+
     /// 对同一场次的一批已切好进球片段执行端侧射手识别与 OSNet + 身高/体型融合聚类分组
     public func groupClips(
         _ inputs: [ClipGroupingInput],
@@ -100,6 +317,15 @@ public final class ShooterGroupingService {
         // 两条完全独立的路线：不混合！
         // 1) 若配置了有效 Gemini AI 引擎 -> 找进球人与分组全部由 Gemini AI 完成
         if let geminiConfig = config.geminiConfig, geminiConfig.isValid {
+            if config.lowMemorySerialLoading {
+                defer { releaseAllModels() }
+                if detectorService == nil {
+                    let mlConfig = makeMLModelConfiguration()
+                    if let detMLModel = try? dependencies.loadModel(detectorModelURL, mlConfig) {
+                        detectorService = CoreMLInferenceService(model: detMLModel, config: makeDetectorConfig())
+                    }
+                }
+            }
             return await groupClipsWithPureAI(inputs, config: geminiConfig, onProgress: onProgress)
         }
 
@@ -110,24 +336,25 @@ public final class ShooterGroupingService {
                 return FileManager.default.fileExists(atPath: url.path)
             }
             if !trackable.isEmpty {
+                if config.lowMemorySerialLoading {
+                    defer { releaseAllModels() }
+                    do {
+                        try loadAllModelsEagerly()
+                    } catch {
+                        onProgress?(inputs.count, inputs.count)
+                        return unassignedResult(for: inputs)
+                    }
+                }
                 return await groupClipsWithFullGameTracking(inputs, onProgress: onProgress)
             }
         }
 
-        // 3) 否则 -> 全部由本地内置算法（YOLO + Pose + 抛物线 + 升级版融合 ReID + 身高/体型/球衣颜色）完成
-        struct Intermediate {
-            let clipId: String
-            let embedding: [Float]?
-            let needsReview: Bool
-            let shotTimestamp: TimeInterval?
-            let bestOverlap: Double
-            let avatarJPEG: Data?
-            let shooterStandingBoxes: [CGRect]
-            let shooterSkeletonRatios: [Double]
-            let shooterJerseyColors: [JerseyColorSample]
+        // 3) 本地内置算法：iOS 低内存模式走 4 阶段串行加载/释放；macOS 默认走单循环并行常驻路径
+        if config.lowMemorySerialLoading {
+            return groupClipsSerially(inputs, onProgress: onProgress)
         }
 
-        var intermediates: [Intermediate] = []
+        var intermediates: [GroupingIntermediate] = []
         intermediates.reserveCapacity(inputs.count)
         var allSceneHeightSamples: [PerspectiveHeightSample] = []
 
@@ -136,7 +363,7 @@ public final class ShooterGroupingService {
                 analyzeSingleClip(input)
             }
             intermediates.append(
-                Intermediate(
+                GroupingIntermediate(
                     clipId: input.clipId,
                     embedding: result.embedding,
                     needsReview: result.needsReview,
@@ -152,6 +379,27 @@ public final class ShooterGroupingService {
             onProgress?(index + 1, inputs.count)
         }
 
+        return clusterIntermediates(intermediates, allSceneHeightSamples: allSceneHeightSamples)
+    }
+
+    private func unassignedResult(for inputs: [ClipGroupingInput]) -> ShooterGroupingResult {
+        let items = inputs.map {
+            ShooterGroupingItemResult(
+                clipId: $0.clipId,
+                groupId: nil,
+                needsReview: true,
+                shotTimestamp: nil,
+                bestOverlap: 1.0,
+                avatarJPEGData: nil
+            )
+        }
+        return ShooterGroupingResult(items: items, groupCount: 0)
+    }
+
+    private func clusterIntermediates(
+        _ intermediates: [GroupingIntermediate],
+        allSceneHeightSamples: [PerspectiveHeightSample]
+    ) -> ShooterGroupingResult {
         // 用整场所有站立人物样本拟合固定机位透视身高标尺
         let heightModel = PerspectiveHeightModel.fit(samples: allSceneHeightSamples)
 
@@ -200,6 +448,211 @@ public final class ShooterGroupingService {
         }
 
         return ShooterGroupingResult(items: items, groupCount: groupCount)
+    }
+
+    // MARK: - iOS 低内存 4 阶段串行加载管线
+
+    private struct SerialFrameOSNetVectors {
+        let primary: [Float]?
+        let fallback: [Float]?
+        let partVectors: [[Float]?]
+    }
+
+    private struct SerialClipOSNetVectors {
+        let frames: [SerialFrameOSNetVectors]
+        let osnetOnlyFallback: [Float]?
+    }
+
+    private func groupClipsSerially(
+        _ inputs: [ClipGroupingInput],
+        onProgress: (@Sendable (Int, Int) -> Void)?
+    ) -> ShooterGroupingResult {
+        defer { releaseAllModels() }
+
+        let total = inputs.count
+        var drafts: [Stage1ClipDraft] = []
+        drafts.reserveCapacity(total)
+        var allSceneHeightSamples: [PerspectiveHeightSample] = []
+
+        // 阶段 1：仅加载检测/姿态模型（best + yolo11n-pose，及可选动作分类器），提取射手裁剪图后立即释放
+        let stage1Succeeded: Bool = autoreleasepool {
+            defer {
+                releaseStage1Models()
+                emitSerialStage(.stage1DetectAndPose, phase: .exited)
+            }
+            do {
+                try loadStage1Models()
+            } catch {
+                emitSerialStage(.stage1DetectAndPose, phase: .entered)
+                return false
+            }
+            emitSerialStage(.stage1DetectAndPose, phase: .entered)
+
+            for (index, input) in inputs.enumerated() {
+                let draft = autoreleasepool {
+                    extractStage1Draft(for: input)
+                }
+                allSceneHeightSamples.append(contentsOf: draft.sceneHeightSamples)
+                drafts.append(draft)
+                let stage1Progress = min(max(0, total - 1), Int((Double(index + 1) * 0.70).rounded(.down)))
+                onProgress?(stage1Progress, total)
+            }
+            return true
+        }
+
+        guard stage1Succeeded else {
+            onProgress?(total, total)
+            return unassignedResult(for: inputs)
+        }
+
+        // 阶段 2：仅加载 OSNet 提取 ReID 特征后立即释放
+        var osnetByClip: [SerialClipOSNetVectors] = []
+        osnetByClip.reserveCapacity(drafts.count)
+        autoreleasepool {
+            defer {
+                releaseStage2OSNetModel()
+                emitSerialStage(.stage2OSNet, phase: .exited)
+            }
+            try? loadStage2OSNetModel()
+            emitSerialStage(.stage2OSNet, phase: .entered)
+
+            for draft in drafts {
+                let clipOSNet = autoreleasepool { () -> SerialClipOSNetVectors in
+                    let frameVecs: [SerialFrameOSNetVectors] = draft.preparedFrames.map { frame in
+                        switch frame {
+                        case .single(let primary, let fallback, _):
+                            let pVec = runOSNetEmbedding(croppedImage: primary)
+                            let fVec = fallback.flatMap { runOSNetEmbedding(croppedImage: $0) }
+                            return SerialFrameOSNetVectors(primary: pVec, fallback: fVec, partVectors: [])
+                        case .weightedParts(let parts, let fallback, _):
+                            let pVecs = parts.map { runOSNetEmbedding(croppedImage: $0.image) }
+                            let fVec = runOSNetEmbedding(croppedImage: fallback)
+                            return SerialFrameOSNetVectors(primary: nil, fallback: fVec, partVectors: pVecs)
+                        }
+                    }
+                    let fallbackOnly = draft.osnetOnlyFallbackCrop.flatMap { runOSNetEmbedding(croppedImage: $0) }
+                    return SerialClipOSNetVectors(frames: frameVecs, osnetOnlyFallback: fallbackOnly)
+                }
+                osnetByClip.append(clipOSNet)
+            }
+        }
+        onProgress?(min(max(0, total - 1), Int((Double(total) * 0.85).rounded(.down))), total)
+
+        // 阶段 3：仅加载 DINOv2 提取视觉特征并与 OSNet 融合，完成后立即置空释放 DINOv2 及所有临时裁剪图
+        var intermediates: [GroupingIntermediate] = []
+        intermediates.reserveCapacity(drafts.count)
+        autoreleasepool {
+            defer {
+                releaseStage3DINOv2Model()
+                emitSerialStage(.stage3DINOv2, phase: .exited)
+            }
+            loadStage3DINOv2Model()
+            emitSerialStage(.stage3DINOv2, phase: .entered)
+
+            for idx in drafts.indices {
+                let draft = drafts[idx]
+                let clipOSNet = osnetByClip[idx]
+                let embedding: [Float]? = autoreleasepool {
+                    fuseDraftEmbeddings(
+                        preparedFrames: draft.preparedFrames,
+                        osnetVectors: clipOSNet
+                    )
+                }
+                // 立即释放本片段临时裁剪图，避免占用峰值内存
+                drafts[idx].preparedFrames.removeAll(keepingCapacity: false)
+                drafts[idx].osnetOnlyFallbackCrop = nil
+
+                intermediates.append(
+                    GroupingIntermediate(
+                        clipId: draft.clipId,
+                        embedding: embedding,
+                        needsReview: draft.needsReview || embedding == nil,
+                        shotTimestamp: draft.shotTimestamp,
+                        bestOverlap: draft.bestOverlap,
+                        avatarJPEG: draft.avatarJPEG,
+                        shooterStandingBoxes: draft.shooterStandingBoxes,
+                        shooterSkeletonRatios: draft.shooterSkeletonRatios,
+                        shooterJerseyColors: draft.shooterJerseyColors
+                    )
+                )
+            }
+        }
+        drafts.removeAll(keepingCapacity: false)
+        osnetByClip.removeAll(keepingCapacity: false)
+        onProgress?(min(max(0, total - 1), Int((Double(total) * 0.95).rounded(.down))), total)
+
+        // 阶段 4：纯 CPU 聚类输出最终分组结果（此时全部 MLModel 均已释放）
+        emitSerialStage(.stage4Clustering, phase: .entered)
+        let result = clusterIntermediates(intermediates, allSceneHeightSamples: allSceneHeightSamples)
+        emitSerialStage(.stage4Clustering, phase: .exited)
+        onProgress?(total, total)
+        return result
+    }
+
+    private func fuseDraftEmbeddings(
+        preparedFrames: [PreparedEmbeddingFrame],
+        osnetVectors: SerialClipOSNetVectors
+    ) -> [Float]? {
+        var cropVectors: [[Float]] = []
+        for (idx, frame) in preparedFrames.enumerated() {
+            let osnetFrame = osnetVectors.frames[idx]
+            let fused: [Float]?
+            switch frame {
+            case .single(let primary, let fallback, let osnetWeight):
+                let primaryVisual = extractVisualFoundationEmbedding(croppedImage: primary)
+                if let primaryFeat = EnhancedReIDExtractor.fuse(
+                    osnet: osnetFrame.primary,
+                    visionFP: primaryVisual,
+                    osnetWeight: osnetWeight
+                ) {
+                    fused = primaryFeat
+                } else if let fallback {
+                    let fbVisual = extractVisualFoundationEmbedding(croppedImage: fallback)
+                    fused = EnhancedReIDExtractor.fuse(
+                        osnet: osnetFrame.fallback,
+                        visionFP: fbVisual,
+                        osnetWeight: osnetWeight
+                    )
+                } else {
+                    fused = nil
+                }
+
+            case .weightedParts(let parts, let fallback, let osnetWeight):
+                var weighted: [([Float], Float)] = []
+                weighted.reserveCapacity(parts.count)
+                for (pIdx, part) in parts.enumerated() {
+                    let osnetPart = pIdx < osnetFrame.partVectors.count ? osnetFrame.partVectors[pIdx] : nil
+                    let visPart = extractVisualFoundationEmbedding(croppedImage: part.image)
+                    if let partFeat = EnhancedReIDExtractor.fuse(
+                        osnet: osnetPart,
+                        visionFP: visPart,
+                        osnetWeight: part.osnetWeight
+                    ) {
+                        weighted.append((partFeat, part.weight))
+                    }
+                }
+                if let combined = ShooterClusterer.weightedCombine(weighted) {
+                    fused = combined
+                } else {
+                    let fbVisual = extractVisualFoundationEmbedding(croppedImage: fallback)
+                    fused = EnhancedReIDExtractor.fuse(
+                        osnet: osnetFrame.fallback,
+                        visionFP: fbVisual,
+                        osnetWeight: osnetWeight
+                    )
+                }
+            }
+
+            if let fused {
+                cropVectors.append(fused)
+                if cropVectors.count >= 5 { break }
+            }
+        }
+
+        if cropVectors.isEmpty, let fallbackVec = osnetVectors.osnetOnlyFallback {
+            cropVectors.append(fallbackVec)
+        }
+        return cropVectors.isEmpty ? nil : ShooterClusterer.averageAndNormalize(cropVectors)
     }
 
     // MARK: - 纯 AI 引擎（Gemini 找进球人 + Gemini 头像网格分组，不混用本地找人/OSNet）
@@ -364,10 +817,67 @@ public final class ShooterGroupingService {
     }
 
     private func analyzeSingleClip(_ input: ClipGroupingInput) -> SingleClipOutput {
+        let draft = extractStage1Draft(for: input)
+        let finalEmbedding = extractEmbeddingInline(from: draft)
+        return SingleClipOutput(
+            embedding: finalEmbedding,
+            needsReview: draft.needsReview || finalEmbedding == nil,
+            shotTimestamp: draft.shotTimestamp,
+            bestOverlap: draft.bestOverlap,
+            avatarJPEG: draft.avatarJPEG,
+            shooterStandingBoxes: draft.shooterStandingBoxes,
+            shooterSkeletonRatios: draft.shooterSkeletonRatios,
+            shooterJerseyColors: draft.shooterJerseyColors,
+            sceneHeightSamples: draft.sceneHeightSamples
+        )
+    }
+
+    private func extractEmbeddingInline(from draft: Stage1ClipDraft) -> [Float]? {
+        var cropVectors: [[Float]] = []
+        for frame in draft.preparedFrames {
+            let feat: [Float]?
+            switch frame {
+            case .single(let primary, let fallback, let osnetWeight):
+                if let primaryFeat = runEnhancedReIDEmbedding(croppedImage: primary, osnetWeight: osnetWeight) {
+                    feat = primaryFeat
+                } else if let fallback {
+                    feat = runEnhancedReIDEmbedding(croppedImage: fallback, osnetWeight: osnetWeight)
+                } else {
+                    feat = nil
+                }
+            case .weightedParts(let parts, let fallback, let osnetWeight):
+                var weighted: [([Float], Float)] = []
+                weighted.reserveCapacity(parts.count)
+                for part in parts {
+                    if let partFeat = runEnhancedReIDEmbedding(croppedImage: part.image, osnetWeight: part.osnetWeight) {
+                        weighted.append((partFeat, part.weight))
+                    }
+                }
+                feat = ShooterClusterer.weightedCombine(weighted)
+                    ?? runEnhancedReIDEmbedding(croppedImage: fallback, osnetWeight: osnetWeight)
+            }
+            if let feat {
+                cropVectors.append(feat)
+                if cropVectors.count >= 5 { break }
+            }
+        }
+        if cropVectors.isEmpty,
+           let fallback = draft.osnetOnlyFallbackCrop,
+           let feat = runOSNetEmbedding(croppedImage: fallback) {
+            cropVectors.append(feat)
+        }
+        return cropVectors.isEmpty ? nil : ShooterClusterer.averageAndNormalize(cropVectors)
+    }
+
+    private func extractStage1Draft(for input: ClipGroupingInput) -> Stage1ClipDraft {
+        if let override = dependencies.stage1ExtractorOverride {
+            return override(input, loadedModelState)
+        }
+
         let asset = AVURLAsset(url: input.videoURL)
         guard let videoTrack = asset.tracks(withMediaType: .video).first else {
-            return SingleClipOutput(
-                embedding: nil,
+            return Stage1ClipDraft(
+                clipId: input.clipId,
                 needsReview: true,
                 shotTimestamp: nil,
                 bestOverlap: 1.0,
@@ -375,15 +885,17 @@ public final class ShooterGroupingService {
                 shooterStandingBoxes: [],
                 shooterSkeletonRatios: [],
                 shooterJerseyColors: [],
-                sceneHeightSamples: []
+                sceneHeightSamples: [],
+                preparedFrames: [],
+                osnetOnlyFallbackCrop: nil
             )
         }
 
         // 1. 顺序解码视频并跑 YOLO26s 检测 + SimpleIoUTracker（不缓存像素，内存恒定低占用）
         var records = decodeAndTrack(asset: asset, videoTrack: videoTrack)
         guard !records.isEmpty else {
-            return SingleClipOutput(
-                embedding: nil,
+            return Stage1ClipDraft(
+                clipId: input.clipId,
                 needsReview: true,
                 shotTimestamp: nil,
                 bestOverlap: 1.0,
@@ -391,7 +903,9 @@ public final class ShooterGroupingService {
                 shooterStandingBoxes: [],
                 shooterSkeletonRatios: [],
                 shooterJerseyColors: [],
-                sceneHeightSamples: []
+                sceneHeightSamples: [],
+                preparedFrames: [],
+                osnetOnlyFallbackCrop: nil
             )
         }
 
@@ -632,8 +1146,8 @@ public final class ShooterGroupingService {
         }
 
         guard let selection = ShooterFinder.selectShooter(events: shotEvents, goalTimestamp: tGoal) else {
-            return SingleClipOutput(
-                embedding: nil,
+            return Stage1ClipDraft(
+                clipId: input.clipId,
                 needsReview: true,
                 shotTimestamp: nil,
                 bestOverlap: 1.0,
@@ -641,11 +1155,14 @@ public final class ShooterGroupingService {
                 shooterStandingBoxes: [],
                 shooterSkeletonRatios: [],
                 shooterJerseyColors: [],
-                sceneHeightSamples: sceneHeightSamples
+                sceneHeightSamples: sceneHeightSamples,
+                preparedFrames: [],
+                osnetOnlyFallbackCrop: nil
             )
         }
 
-        return extractShooterOutput(
+        return extractShooterStage1Draft(
+            clipId: input.clipId,
             asset: asset,
             records: records,
             shooterTid: selection.trackId,
@@ -657,7 +1174,8 @@ public final class ShooterGroupingService {
         )
     }
 
-    private func extractShooterOutput(
+    private func extractShooterStage1Draft(
+        clipId: String,
         asset: AVAsset,
         records: [FrameDetectionRecord],
         shooterTid: Int,
@@ -666,7 +1184,7 @@ public final class ShooterGroupingService {
         skeletonRatios initialSkeletonRatios: [Double],
         poseSamples: [TrackedPoseSample],
         sceneHeightSamples: [PerspectiveHeightSample]
-    ) -> SingleClipOutput {
+    ) -> Stage1ClipDraft {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.requestedTimeToleranceBefore = CMTime(seconds: 0.04, preferredTimescale: 600)
@@ -738,8 +1256,9 @@ public final class ShooterGroupingService {
             || (bestOverlap > config.overlapReviewThreshold)
             || (shotMomentOverlap > max(0.22, config.overlapReviewThreshold))
 
-        // 6. 裁剪干净全身图 -> 提取 OSNet 多帧平均特征 + 生成代表头像 JPEG + 补采干净帧骨架体型比
-        var cropVectors: [[Float]] = []
+        // 6. 裁剪干净全身图 -> 准备按策略待提特征的裁片 + 生成代表头像 JPEG + 补采干净帧骨架体型比
+        var preparedFrames: [PreparedEmbeddingFrame] = []
+        var firstFallbackCrop: CGImage?
         var avatarJPEG: Data?
         var shooterStandingBoxes: [CGRect] = []
         var shooterSkeletonRatios = initialSkeletonRatios
@@ -757,6 +1276,7 @@ public final class ShooterGroupingService {
                 .flatMap { abs($0.timestamp - item.timestamp) <= 0.08 ? $0.pose : nil }
 
             if idx == 0 {
+                firstFallbackCrop = croppedImg
                 avatarJPEG = encodeJPEG(cgImage: croppedImg, quality: 0.78)
                 if matchedPose == nil || shooterSkeletonRatios.isEmpty {
                     let cleanPoses = runPoseInference(cgImage: fullImg)
@@ -781,31 +1301,35 @@ public final class ShooterGroupingService {
                 }
             }
             let reidBox = item.box.insetBy(dx: item.box.width * 0.10, dy: item.box.height * 0.03)
-            if let feat = extractStrategyEmbedding(fullImg: fullImg, personBox: item.box, insetBox: reidBox, fallbackCrop: croppedImg) {
-                cropVectors.append(feat)
-                if cropVectors.count >= 5 { break }
+            if let prepared = prepareStrategyFrame(fullImg: fullImg, personBox: item.box, insetBox: reidBox, fallbackCrop: croppedImg) {
+                preparedFrames.append(prepared)
+                if preparedFrames.count >= 5 { break }
             }
         }
-        if cropVectors.isEmpty,
-           let first = picked.first,
-           let fullImg = extractCGImage(generator: generator, at: first.timestamp),
-           let fallback = cropCGImage(fullImg, normalizedTopLeftRect: first.box),
-           let feat = runOSNetEmbedding(croppedImage: fallback) {
-            cropVectors.append(feat)
-        }
 
-        let finalEmbedding = cropVectors.isEmpty ? nil : ShooterClusterer.averageAndNormalize(cropVectors)
-        return SingleClipOutput(
-            embedding: finalEmbedding,
-            needsReview: needsReview || finalEmbedding == nil,
+        return Stage1ClipDraft(
+            clipId: clipId,
+            needsReview: needsReview,
             shotTimestamp: tShot,
             bestOverlap: bestOverlap,
             avatarJPEG: avatarJPEG,
             shooterStandingBoxes: shooterStandingBoxes,
             shooterSkeletonRatios: shooterSkeletonRatios,
             shooterJerseyColors: shooterJerseyColors,
-            sceneHeightSamples: sceneHeightSamples
+            sceneHeightSamples: sceneHeightSamples,
+            preparedFrames: preparedFrames,
+            osnetOnlyFallbackCrop: firstFallbackCrop
         )
+    }
+
+    private func extractVisualFoundationEmbedding(croppedImage: CGImage) -> [Float]? {
+        if let dino = runDINOv2Embedding(croppedImage: croppedImage) {
+            return dino
+        }
+        if let override = dependencies.visionFPExtractorOverride {
+            return override(croppedImage)
+        }
+        return EnhancedReIDExtractor.extractVisionFeaturePrint(from: croppedImage)
     }
 
     /// 提取单帧融合 ReID 特征：
@@ -813,14 +1337,16 @@ public final class ShooterGroupingService {
     /// 若未加载 DINOv2 模型，则自动回退到 OSNet + Apple Vision FeaturePrint v2 融合。
     private func runEnhancedReIDEmbedding(croppedImage: CGImage, osnetWeight: Float = 0.50) -> [Float]? {
         let osnet = runOSNetEmbedding(croppedImage: croppedImage)
-        let visualFoundation = runDINOv2Embedding(croppedImage: croppedImage)
-            ?? EnhancedReIDExtractor.extractVisionFeaturePrint(from: croppedImage)
+        let visualFoundation = extractVisualFoundationEmbedding(croppedImage: croppedImage)
         return EnhancedReIDExtractor.fuse(osnet: osnet, visionFP: visualFoundation, osnetWeight: osnetWeight)
     }
 
     /// 运行内置 DINOv2-Small (ViT-S/14) CoreML 模型提取 768 维 L2 归一化视觉特征
     private func runDINOv2Embedding(croppedImage: CGImage) -> [Float]? {
         guard let dinoModel else { return nil }
+        if let override = dependencies.dinoExtractorOverride {
+            return override(croppedImage, loadedModelState)
+        }
         let ci = CIImage(cgImage: croppedImage)
         guard let pb = renderToPixelBuffer(ciImage: ci, width: 224, height: 224),
               let provider = try? MLDictionaryFeatureProvider(dictionary: ["image": MLFeatureValue(pixelBuffer: pb)]),
@@ -851,30 +1377,29 @@ public final class ShooterGroupingService {
         return ShooterClusterer.l2Normalize(vec)
     }
 
-    /// 按当前选中的本地策略提取单帧射手外观特征：
-    /// - `.standard`：常规 10% 水平内缩裁片 + OSNet & Vision FeaturePrint 融合特征
-    /// - `.maskDebackground`（人体分割）：Vision 原生人体实例 Mask 剥离背景与重叠防守人后再提融合特征
-    /// - `.clipMaskTracking`（掩码追踪）：结合实例 Mask 纯度筛选脏帧 + 纯人体融合特征
-    /// - `.teamUniform`（队服模式）：强化下身鞋袜(55%) + 头部/发型(25%) + 全身轮廓(20%)，并提高 Vision 细粒度权重
-    private func extractStrategyEmbedding(
+    /// 按当前选中的本地策略准备单帧待提特征裁片（纯 CPU / Vision Mask，不触发 OSNet/DINOv2）：
+    /// - `.standard`：常规 10% 水平内缩裁片
+    /// - `.maskDebackground`（人体分割）：Vision 原生人体实例 Mask 剥离背景与重叠防守人
+    /// - `.clipMaskTracking`（掩码追踪）：结合实例 Mask 纯度筛选脏帧 + 纯人体裁片
+    /// - `.teamUniform`（队服模式）：下身鞋袜(55%) + 头部/发型(25%) + 全身轮廓(20%)
+    private func prepareStrategyFrame(
         fullImg: CGImage,
         personBox: CGRect,
         insetBox: CGRect,
         fallbackCrop: CGImage
-    ) -> [Float]? {
+    ) -> PreparedEmbeddingFrame? {
         switch config.localStrategy {
         case .standard, .fullGameTracking:
             let crop = cropCGImage(fullImg, normalizedTopLeftRect: insetBox) ?? fallbackCrop
-            return runEnhancedReIDEmbedding(croppedImage: crop, osnetWeight: 0.60)
+            return .single(primary: crop, fallback: nil, osnetWeight: 0.60)
 
         case .maskDebackground:
             let baseCrop = cropCGImage(fullImg, normalizedTopLeftRect: personBox) ?? fallbackCrop
-            if let masked = PersonMaskHelper.applyCenterPersonMask(to: baseCrop),
-               let feat = runEnhancedReIDEmbedding(croppedImage: masked, osnetWeight: 0.60) {
-                return feat
+            let fallback = cropCGImage(fullImg, normalizedTopLeftRect: insetBox) ?? fallbackCrop
+            if let masked = PersonMaskHelper.applyCenterPersonMask(to: baseCrop) {
+                return .single(primary: masked, fallback: fallback, osnetWeight: 0.60)
             }
-            let crop = cropCGImage(fullImg, normalizedTopLeftRect: insetBox) ?? fallbackCrop
-            return runEnhancedReIDEmbedding(croppedImage: crop, osnetWeight: 0.60)
+            return .single(primary: fallback, fallback: nil, osnetWeight: 0.60)
 
         case .clipMaskTracking:
             let baseCrop = cropCGImage(fullImg, normalizedTopLeftRect: personBox) ?? fallbackCrop
@@ -883,11 +1408,10 @@ public final class ShooterGroupingService {
                (quality.coverage < 0.08 || quality.centerOffset > 0.34) {
                 return nil
             }
-            if let masked = PersonMaskHelper.applyCenterPersonMask(to: baseCrop),
-               let feat = runEnhancedReIDEmbedding(croppedImage: masked, osnetWeight: 0.60) {
-                return feat
+            if let masked = PersonMaskHelper.applyCenterPersonMask(to: baseCrop) {
+                return .single(primary: masked, fallback: fallbackCrop, osnetWeight: 0.60)
             }
-            return runEnhancedReIDEmbedding(croppedImage: fallbackCrop, osnetWeight: 0.60)
+            return .single(primary: fallbackCrop, fallback: nil, osnetWeight: 0.60)
 
         case .teamUniform:
             // 下身（球鞋 + 袜子 + 小腿，占底部 42%）
@@ -904,19 +1428,15 @@ public final class ShooterGroupingService {
                 width: personBox.width * 0.80,
                 height: personBox.height * 0.30
             )
-            var parts: [([Float], Float)] = []
-            if let lowerCrop = cropCGImage(fullImg, normalizedTopLeftRect: lowerRect),
-               let lowerFeat = runEnhancedReIDEmbedding(croppedImage: lowerCrop, osnetWeight: 0.35) {
-                parts.append((lowerFeat, 0.55))
+            var parts: [PreparedCropPart] = []
+            if let lowerCrop = cropCGImage(fullImg, normalizedTopLeftRect: lowerRect) {
+                parts.append(PreparedCropPart(image: lowerCrop, weight: 0.55, osnetWeight: 0.35))
             }
-            if let headCrop = cropCGImage(fullImg, normalizedTopLeftRect: headRect),
-               let headFeat = runEnhancedReIDEmbedding(croppedImage: headCrop, osnetWeight: 0.35) {
-                parts.append((headFeat, 0.25))
+            if let headCrop = cropCGImage(fullImg, normalizedTopLeftRect: headRect) {
+                parts.append(PreparedCropPart(image: headCrop, weight: 0.25, osnetWeight: 0.35))
             }
-            if let fullFeat = runEnhancedReIDEmbedding(croppedImage: fallbackCrop, osnetWeight: 0.35) {
-                parts.append((fullFeat, 0.20))
-            }
-            return ShooterClusterer.weightedCombine(parts) ?? runEnhancedReIDEmbedding(croppedImage: fallbackCrop, osnetWeight: 0.35)
+            parts.append(PreparedCropPart(image: fallbackCrop, weight: 0.20, osnetWeight: 0.35))
+            return .weightedParts(parts: parts, fallback: fallbackCrop, osnetWeight: 0.35)
         }
     }
 
@@ -1044,10 +1564,10 @@ public final class ShooterGroupingService {
                     guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
 
                     // 1. 全场使用专用检测模型（best.mlmodelc）检出高召回 person（及进球窗口内的 ball/rim）
-                    let yoloDets = detectorService.performInference(
+                    let yoloDets = detectorService?.performInference(
                         pixelBuffer: pixelBuffer,
                         orientation: detectorOrientation
-                    )
+                    ) ?? []
                     var bestBall: (conf: Float, box: CGRect)?
                     var rims: [CGRect] = []
                     var rawPersons: [(conf: Float, box: CGRect)] = []
@@ -1826,7 +2346,7 @@ public final class ShooterGroupingService {
             let timestamp = CMTimeGetSeconds(pts)
             guard timestamp.isFinite else { continue }
 
-            let detections = detectorService.performInference(pixelBuffer: pixelBuffer, orientation: orientation)
+            let detections = detectorService?.performInference(pixelBuffer: pixelBuffer, orientation: orientation) ?? []
 
             var bestBall: (conf: Float, box: CGRect)?
             var rims: [CGRect] = []
@@ -1898,6 +2418,7 @@ public final class ShooterGroupingService {
     // MARK: - YOLO11n-Pose CoreML 推理与 [1, 56, 8400] 解析
 
     private func runPoseInference(cgImage: CGImage) -> [PoseDetection] {
+        guard let poseModel else { return [] }
         guard let pb = renderToPixelBuffer(ciImage: CIImage(cgImage: cgImage), width: 640, height: 640) else {
             return []
         }
@@ -2068,6 +2589,10 @@ public final class ShooterGroupingService {
     // MARK: - OSNet CoreML 特征提取（含水平翻转 TTA）
 
     private func runOSNetEmbedding(croppedImage: CGImage) -> [Float]? {
+        guard let reidModel else { return nil }
+        if let override = dependencies.osnetExtractorOverride {
+            return override(croppedImage, loadedModelState)
+        }
         let ciOrig = CIImage(cgImage: croppedImage)
         let ciFlip = ciOrig.oriented(.upMirrored)
 
