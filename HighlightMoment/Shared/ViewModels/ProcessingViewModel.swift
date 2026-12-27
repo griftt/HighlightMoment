@@ -66,7 +66,14 @@ class ProcessingViewModel: ObservableObject {
     @Published var currentStageKey: String = "dashboard_status_init"
     @Published var calibratedRimBox: CGRect?
     @Published var currentVideoPreview: PlatformImage?
-    
+
+    // 实时识别可视化（帧流隔离在 livePreview，避免 10fps 触发根视图重绘）
+    let livePreview = LivePreviewModel()
+    /// 本次任务进球抓拍卡片（最新在前；isLanded 由 HUD 飞入层落位后置位）
+    @Published var capturedGoals: [CapturedGoalItem] = []
+    /// 当前分析场次名（供托盘卡片跳转完整审核台）
+    @Published private(set) var activeSessionName: String?
+
     // 批量队列状态
     @Published var taskQueue: [VideoTaskItem] = []
     @Published var currentTaskIndex: Int = 0
@@ -124,6 +131,9 @@ class ProcessingViewModel: ObservableObject {
         self.goalTimestamps = []
         self.calibratedRimBox = nil
         self.currentVideoPreview = nil
+        self.capturedGoals = []
+        self.activeSessionName = nil
+        self.livePreview.reset()
         self.currentFPS = 0
         self.currentStageKey = "dashboard_status_init"
         self.lastSummary = nil
@@ -161,6 +171,17 @@ class ProcessingViewModel: ObservableObject {
             self.sharedLockedRimBox = manualRimBox
         }
         let startingIndexOffset = (item.sharedSessionName != nil) ? self.cumulativeSameGameGoals : 0
+        let groupBySession = settings.clipGroupBySession
+        let sessionName: String?
+        if let shared = item.sharedSessionName, !shared.isEmpty {
+            sessionName = shared
+        } else {
+            sessionName = groupBySession
+                ? item.url.deletingPathExtension().lastPathComponent
+                : nil
+        }
+        let resolvedSessionName = sessionName
+            ?? (LocalizationManager.shared.isChinese ? "默认场次" : "Default")
 
         DispatchQueue.main.async {
             self.currentTaskIndex = index
@@ -172,6 +193,8 @@ class ProcessingViewModel: ObservableObject {
             let rangeStart = item.startTime ?? 0
             let rangeEnd = item.endTime ?? item.duration
             self.currentItemVideoDuration = max(1, rangeEnd - rangeStart)
+            self.activeSessionName = resolvedSessionName
+            self.livePreview.reset()
         }
         
         // 异步提取预览首帧（已考虑旋转）
@@ -194,13 +217,34 @@ class ProcessingViewModel: ObservableObject {
         let ballTrackerRaw = settings.ballTracker
         let emitAmbiguousGoals = settings.emitAmbiguousGoals
         let netMotionVerification = settings.netMotionVerification
-        let groupBySession = settings.clipGroupBySession
         let includeTimestamp = settings.clipFilenameIncludeTimestamp
         let useAIDecision = IOSV1Policy.resolvedUseAIDecision(settings.isAIDecisionMode)
         let decisionStrategy = useAIDecision ? settings.makeGoalDecisionStrategy() : nil
         let decisionConfig = settings.makeGoalDecisionConfig()
         let frozenConfig = taskConfig
-        
+        let liveVisionEnabled = settings.liveVisionPreview
+        let goalFlyEnabled = settings.goalFlyCapture
+        let visualEffectsEnabled = liveVisionEnabled || goalFlyEnabled
+        // V1 仅本地检测模式接实时可视化；AI 决策模式降级为静态预览 + 托盘卡片。
+        // 本地模式始终挂上预览流与抓拍回调（由 SDK 开关动态控制是否真正生成帧），
+        // 这样两个开关默认关闭时，分析途中在 HUD 顶栏一键开启也能立即生效。
+        let previewStreamEnabled = !useAIDecision
+        let previewPaceRate = Self.resolvedPreviewPaceRate(
+            settingsValue: settings.liveVisionPace,
+            liveVisionEnabled: liveVisionEnabled
+        )
+        let previewConfig: LivePreviewConfig? = previewStreamEnabled
+            ? LivePreviewConfig(
+                // 全速模式由 emitter 限制在 15fps；实时节拍模式允许提升至 24...30fps
+                fps: 30,
+                maxImageWidth: 960,
+                snapshotMaxWidth: 640,
+                includePerson: true
+            )
+            : nil
+        let previewCallbackEnabled = previewStreamEnabled
+        let goalCaptureEnabled = previewStreamEnabled
+
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             do {
@@ -214,16 +258,9 @@ class ProcessingViewModel: ObservableObject {
                     isManualRim: manualRimBox != nil,
                     startingEventIndex: startingIndexOffset,
                     emitAmbiguousGoals: emitAmbiguousGoals,
-                    netMotionVerification: netMotionVerification
+                    netMotionVerification: netMotionVerification,
+                    livePreview: previewConfig
                 )
-                let sessionName: String?
-                if let shared = item.sharedSessionName, !shared.isEmpty {
-                    sessionName = shared
-                } else {
-                    sessionName = groupBySession
-                        ? item.url.deletingPathExtension().lastPathComponent
-                        : nil
-                }
 
                 // 方案 A：新场次分析前（非同一场次后续分片）自动清理该场次旧的 clip_*.mp4 与旧分组，并记录源视频与手动篮筐
                 if !isSameGameContinuation, let sessionName, !sessionName.isEmpty {
@@ -271,8 +308,14 @@ class ProcessingViewModel: ObservableObject {
                     clipConfig: clipConfig
                 )
                 
+                service.setLivePreviewEnabled(visualEffectsEnabled)
+                service.setPreviewPaceRate(previewPaceRate)
                 self.sdkService = service
-                let callbacks = self.createSDKCallbacks(taskIndex: index)
+                let callbacks = self.createSDKCallbacks(
+                    taskIndex: index,
+                    livePreviewEnabled: previewCallbackEnabled,
+                    goalCaptureEnabled: goalCaptureEnabled
+                )
                 service.startAnalysis(videoURL: item.url, callbacks: callbacks)
             } catch {
                 DispatchQueue.main.async {
@@ -298,6 +341,9 @@ class ProcessingViewModel: ObservableObject {
             self.isProcessing = false
             self.isPaused = false
             self.progress = self.wasStoppedByUser ? self.progress : 1.0
+            var items = self.capturedGoals
+            GoalCaptureReducer.markFailedUnresolved(&items)
+            self.capturedGoals = items
             self.lastSummary = AnalysisSummary(
                 videoCount: self.taskQueue.count,
                 totalGoals: self.generatedClips.count,
@@ -332,7 +378,34 @@ class ProcessingViewModel: ObservableObject {
         sdkService?.resume()
         isPaused = false
     }
-    
+
+    /// 将 UI 节奏档位映射为 SDK 节拍倍率：0 / 非正 / 非有限值 = 全速(nil)；
+    /// 识别可视化关闭时始终全速，避免误拖慢普通分析
+    static func resolvedPreviewPaceRate(settingsValue: Double, liveVisionEnabled: Bool) -> Double? {
+        guard liveVisionEnabled, settingsValue.isFinite, settingsValue > 0 else { return nil }
+        return settingsValue
+    }
+
+    /// 顶栏节奏切换：立即可用于当前分析（中途切换无需重启）
+    func setLiveVisionPace(_ pace: Double) {
+        settings.liveVisionPace = pace
+        applyLiveVisionPaceRate()
+    }
+
+    /// 根据当前节奏设置与识别可视化开关重新下发给 SDK
+    func applyLiveVisionPaceRate() {
+        let rate = Self.resolvedPreviewPaceRate(
+            settingsValue: settings.liveVisionPace,
+            liveVisionEnabled: settings.liveVisionPreview
+        )
+        sdkService?.setPreviewPaceRate(rate)
+    }
+
+    /// 根据顶栏/设置页两个视觉开关重新下发给 SDK（分析中途一键生效）
+    func applyVisualEffectsEnabled() {
+        sdkService?.setLivePreviewEnabled(settings.liveVisionPreview || settings.goalFlyCapture)
+    }
+
     // MARK: - 私有方法
     
     private func loadPreviewFrame(for item: VideoTaskItem) {
@@ -369,7 +442,8 @@ class ProcessingViewModel: ObservableObject {
         isManualRim: Bool = false,
         startingEventIndex: Int = 0,
         emitAmbiguousGoals: Bool = false,
-        netMotionVerification: Bool = false
+        netMotionVerification: Bool = false,
+        livePreview: LivePreviewConfig? = nil
     ) -> VideoAnalysisConfig {
         let inferenceConfig = InferenceConfig(
             confidenceThreshold: min(config.confThresBall, config.confThresRim),
@@ -397,7 +471,8 @@ class ProcessingViewModel: ObservableObject {
             initialCalibratedBox: initialCalibratedBox,
             startingEventIndex: startingEventIndex,
             emitAmbiguousGoals: emitAmbiguousGoals,
-            netMotionVerification: netMotionVerification
+            netMotionVerification: netMotionVerification,
+            livePreview: livePreview
         )
     }
     
@@ -449,7 +524,11 @@ class ProcessingViewModel: ObservableObject {
         }
     }
 
-    private func createSDKCallbacks(taskIndex: Int) -> VideoAnalysisCallbacks {
+    private func createSDKCallbacks(
+        taskIndex: Int,
+        livePreviewEnabled: Bool,
+        goalCaptureEnabled: Bool
+    ) -> VideoAnalysisCallbacks {
         let totalCount = max(1, taskQueue.count)
         return VideoAnalysisCallbacks(
             onLog: { [weak self] message in
@@ -505,9 +584,35 @@ class ProcessingViewModel: ObservableObject {
                     self.errorMessage = error.localizedDescription
                     self.isProcessing = false
                     self.logs.append("❌ 错误: \(error.localizedDescription)")
+                    var items = self.capturedGoals
+                    GoalCaptureReducer.markFailedUnresolved(&items)
+                    self.capturedGoals = items
                 }
-            }
+            },
+            onLivePreview: livePreviewEnabled ? { [weak self] frame in
+                self?.livePreview.ingest(frame)
+            } : nil,
+            onGoalCaptured: goalCaptureEnabled ? { [weak self] capture in
+                self?.handleGoalCaptured(capture)
+            } : nil
         )
+    }
+
+    // MARK: - 实时可视化（进球抓拍与托盘卡片归并）
+
+    private func handleGoalCaptured(_ capture: GoalCapturedFrame) {
+        var items = capturedGoals
+        GoalCaptureReducer.upsertCapture(&items, capture: capture)
+        capturedGoals = items
+    }
+
+    /// 飞入动画落位（或 Reduce Motion / 关闭飞入时直接落位）后标记卡片可见
+    func markGoalLanded(_ id: UUID) {
+        guard let idx = capturedGoals.firstIndex(where: { $0.id == id }),
+              !capturedGoals[idx].isLanded else { return }
+        var items = capturedGoals
+        items[idx].isLanded = true
+        capturedGoals = items
     }
     
     private func handleSDKEvent(_ event: AnalysisEvent) {
@@ -526,6 +631,23 @@ class ProcessingViewModel: ObservableObject {
                 self.currentStageKey = "dashboard_status_clip"
                 let label = verdict == .made ? "进球" : "待确认"
                 self.logs.append("🎯 检测到\(label): 时间 \(String(format: "%.1f", timestamp))s, 序号 \(displayIndex)")
+
+                // 归并进球卡片：本地模式命中同 index 的抓拍项；AI 模式无抓拍时用实时帧/静态首帧兜底
+                let fallbackImage: PlatformImage? = {
+                    if let cg = self.livePreview.latest?.image {
+                        return PlatformImage.from(cgImage: cg)
+                    }
+                    return self.currentVideoPreview
+                }()
+                var items = self.capturedGoals
+                GoalCaptureReducer.upsertEvent(
+                    &items,
+                    index: resolvedIndex,
+                    timestamp: timestamp,
+                    verdict: verdict,
+                    fallbackImage: fallbackImage
+                )
+                self.capturedGoals = items
             }
             
         case .calibrating(let current, let target):
@@ -576,6 +698,10 @@ class ProcessingViewModel: ObservableObject {
                     evidence: clipResult.evidence
                 )
                 self.logs.append("🎬 生成剪辑: \(finalURL.lastPathComponent)")
+
+                var items = self.capturedGoals
+                GoalCaptureReducer.attachClip(&items, clip: clipResult)
+                self.capturedGoals = items
             }
         }
 

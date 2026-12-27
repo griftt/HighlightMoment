@@ -8,6 +8,17 @@
 import SwiftUI
 import VideoAnalysisSDK
 
+/// 识别可视化 / 飞入动效的持久化键与默认值。
+/// v2 键默认关闭：即使旧版本在旧键下持久化过 true，也不会覆盖新默认值。
+enum LiveVisionSettings {
+    static let liveVisionPreviewKey = "ui.liveVisionPreview.v2"
+    static let goalFlyCaptureKey = "ui.goalFlyCapture.v2"
+    static let legacyLiveVisionPreviewKey = "ui.liveVisionPreview"
+    static let legacyGoalFlyCaptureKey = "ui.goalFlyCapture"
+    static let liveVisionPreviewDefault = false
+    static let goalFlyCaptureDefault = false
+}
+
 class SettingsService: ObservableObject {
     static let shared = SettingsService()
     
@@ -42,6 +53,12 @@ class SettingsService: ObservableObject {
     @AppStorage("ui.logLineLimit") var logLineLimit: Int = 2
     @AppStorage("ui.autoScrollToLatest") var autoScrollToLatest: Bool = true
     @AppStorage("ui.hasSeenOnboarding") var hasSeenOnboarding: Bool = false
+    /// macOS 分析中实时识别可视化（默认关闭，可在分析顶栏一键开启）
+    @AppStorage(LiveVisionSettings.liveVisionPreviewKey) var liveVisionPreview: Bool = LiveVisionSettings.liveVisionPreviewDefault
+    /// macOS 进球抓拍飞入审核台托盘（默认关闭，可在分析顶栏一键开启）
+    @AppStorage(LiveVisionSettings.goalFlyCaptureKey) var goalFlyCapture: Bool = LiveVisionSettings.goalFlyCaptureDefault
+    /// 识别可视化分析节奏：0.0 = 全速（默认）；1.0 = 1× 实时；2.0 = 2× 实时（关闭识别可视化时始终全速）
+    @AppStorage("ui.liveVisionPace") var liveVisionPace: Double = 0.0
 
     // MARK: - AI 进球决策引擎配置（与原有本地进球算法自由切换）
     /// "local" | "ai_decision"
@@ -237,6 +254,8 @@ class SettingsService: ObservableObject {
         dashboardMaxLogs = 50
         logLineLimit = 2
         autoScrollToLatest = true
+        liveVisionPreview = LiveVisionSettings.liveVisionPreviewDefault
+        goalFlyCapture = LiveVisionSettings.goalFlyCaptureDefault
         shooterEngine = "builtIn"
         geminiEnabled = false
         geminiModel = "gemini-flash-latest"

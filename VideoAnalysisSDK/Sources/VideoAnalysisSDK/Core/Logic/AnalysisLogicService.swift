@@ -96,6 +96,31 @@ public class AnalysisLogicService {
         belowTargetZone
     }
 
+    // MARK: - 实时预览只读状态（不参与判定逻辑）
+
+    /// 阶段 1 入筐触发区（左上原点归一化，只读）
+    public var rimEntryZone: CGRect? {
+        targetZone
+    }
+
+    /// 阶段 2 篮网穿越区（左上原点归一化，只读）
+    public var netExitZone: CGRect? {
+        belowTargetZone
+    }
+
+    /// 当前双阶段状态机所处阶段（只读展示用，不影响判定）
+    public private(set) var trackingStage: GoalTrackingStage = .tracking
+
+    /// 校准样本进度 0...1；已校准返回 nil
+    public var calibrationProgress: Double? {
+        guard !isCalibrated else { return nil }
+        let required = config.cameraMode == .dynamic
+            ? min(config.calibrationFrames, 3)
+            : config.calibrationFrames
+        guard required > 0 else { return nil }
+        return min(1.0, Double(calibrationBuffer.count) / Double(required))
+    }
+
     /// 根据 4 类模型实测统计（438 对验证集样本：`rim_w/hoop_w=1.000`, `rim_h/hoop_h p50=0.360`, `top offset=0.021`）
     /// 从 hoop（铁圈+篮网）框上半部估算纯铁圈框
     public static func estimateRimBox(fromHoop hoopBox: CGRect) -> CGRect {
@@ -219,8 +244,17 @@ public class AnalysisLogicService {
     public func processFrame(objects: [DetectedObject], timestamp: TimeInterval) -> AnalysisEvent? {
         self.currentTimestamp = timestamp
         if !isCalibrated {
-            return processCalibration(objects: objects)
+            trackingStage = .calibrating
+            let event = processCalibration(objects: objects)
+            if isCalibrated {
+                trackingStage = .tracking
+            }
+            return event
         } else {
+            // .confirmed 仅保留到下一次 processFrame 开始，供透明帧读取本轮确认状态
+            if trackingStage == .confirmed {
+                trackingStage = .tracking
+            }
             return processEventDetection(objects: objects, timestamp: timestamp)
         }
     }
@@ -658,6 +692,9 @@ public class AnalysisLogicService {
             return nil
         }
 
+        // 只读阶段标记：默认追踪中 / 等待阶段 2 的待判定进球记为入筐候选
+        trackingStage = pendingGoal == nil ? .tracking : (trackingStage == .netPass ? .netPass : .rimEntry)
+
         let maxPassThroughWindow = min(config.eventWindow, 1.10)
 
         // 超时兜底：即使本帧没有球检测，也要结算已经进入 pending 的进球
@@ -880,6 +917,13 @@ public class AnalysisLogicService {
             pendingGoal = pending
         }
 
+        // 只读阶段更新：等待阶段 2 时按球是否进入篮网区区分「入筐候选 / 穿网确认中」
+        if pendingGoal != nil {
+            trackingStage = inNetZone ? .netPass : .rimEntry
+        } else {
+            trackingStage = .tracking
+        }
+
         // === 阶段 2：在短时间窗内从篮筐口垂直穿出进入篮网下方区 ===
         let sinceEntry = timestamp - lastRimEntryTime
 
@@ -973,6 +1017,7 @@ public class AnalysisLogicService {
                 log("   🎉 ✅ Goal confirmed!")
             }
             resetStageTwoState()
+            trackingStage = .confirmed
             return .eventDetected(timestamp: timestamp, metadata: nil, verdict: .made, evidence: evidence)
         }
 
@@ -1043,6 +1088,7 @@ public class AnalysisLogicService {
         highestRimEntryY = nil
         minRimEntryNormalizedOffset = 1.0
         netPlungeStreak = 0
+        trackingStage = .tracking
     }
     
     // MARK: - 几何与追踪辅助

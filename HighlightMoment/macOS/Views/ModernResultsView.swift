@@ -28,7 +28,14 @@ struct ModernResultsView: View {
     @EnvironmentObject var localization: LocalizationManager
     @ObservedObject private var viewModel = ResultsViewModel.shared
 
+    private struct ClipScrollRequest: Equatable {
+        let id: UUID
+        let token: Int
+    }
+
     @State private var activeClip: HighlightClip? = nil
+    @State private var clipScrollRequest: ClipScrollRequest?
+    @State private var clipScrollToken = 0
     @State private var canRetrimActiveClip: Bool = false
     @State private var isActiveSourceMissing: Bool = false
     @State private var selectedClipIDs: Set<UUID> = []
@@ -342,12 +349,26 @@ struct ModernResultsView: View {
             Text(exportError ?? "")
         }
         .onAppear {
-            viewModel.loadClips()
+            if viewModel.clips.isEmpty {
+                viewModel.loadClips()
+            }
             applyEntrySessionIfNeeded()
             restoreLastClipIfPossible()
             selectInitialClipIfNeeded()
         }
-        .onChange(of: viewModel.clips) { _, _ in
+        .onChange(of: viewModel.clips) { oldClips, newClips in
+            // 仅缩略图/时长补齐时只刷新当前片段，不重跑选中逻辑，避免卡片抖动。
+            if oldClips.count == newClips.count,
+               zip(oldClips, newClips).allSatisfy({
+                   $0.isSameContentIgnoringThumbnailAndDuration(as: $1)
+               }) {
+                if let current = activeClip,
+                   let refreshed = newClips.first(where: { $0.id == current.id }),
+                   refreshed != current {
+                    activeClip = refreshed
+                }
+                return
+            }
             restoreLastClipIfPossible()
             selectInitialClipIfNeeded()
         }
@@ -1822,7 +1843,7 @@ struct ModernResultsView: View {
                                 isCompact: true,
                                 hasAnySelection: !selectedClipIDs.isEmpty,
                                 hidePlayerBadge: viewModel.selectedPlayerGroupId != nil,
-                                onPlay: { selectAndPlay(clip) },
+                                onPlay: { selectAndPlay(clip, scrollToClip: true) },
                                 onToggleSelect: { toggleSelection(clip) },
                                 onDelete: { deleteAndAdvance(clip) }
                             )
@@ -1845,11 +1866,10 @@ struct ModernResultsView: View {
             }
             .frame(height: gridHeight)
             .background(Color.black.opacity(0.12))
-            .onChange(of: activeClip?.id) { _, newID in
-                if let id = newID {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        proxy.scrollTo(id, anchor: .center)
-                    }
+            .onChange(of: clipScrollRequest) { _, request in
+                guard let request else { return }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(request.id, anchor: .center)
                 }
             }
             }
@@ -2064,8 +2084,12 @@ struct ModernResultsView: View {
         selectAndPlay(visibleClips[0], autoPlay: false)
     }
 
-    private func selectAndPlay(_ clip: HighlightClip, autoPlay: Bool = true) {
+    private func selectAndPlay(_ clip: HighlightClip, autoPlay: Bool = true, scrollToClip: Bool = false) {
         activeClip = clip
+        if scrollToClip {
+            clipScrollToken &+= 1
+            clipScrollRequest = ClipScrollRequest(id: clip.id, token: clipScrollToken)
+        }
         retrimLeadSeconds = ((clip.leadTime ?? SettingsService.shared.clipLeadSeconds) * 2).rounded() / 2
         retrimTrailSeconds = ((clip.trailTime ?? SettingsService.shared.clipTrailSeconds) * 2).rounded() / 2
         showRetrimDoneToast = false
@@ -2261,7 +2285,7 @@ struct ModernResultsView: View {
         }
         let nextIdx = idx + offset
         if nextIdx >= 0 && nextIdx < visibleClips.count {
-            selectAndPlay(visibleClips[nextIdx])
+            selectAndPlay(visibleClips[nextIdx], scrollToClip: true)
         }
     }
 
@@ -2359,7 +2383,7 @@ struct ModernResultsView: View {
                 icon: .symbol(clip.selectionStatus == .excluded ? "arrow.uturn.backward.circle" : "eye.slash")
             ) {
                 if activeClip?.id != clip.id {
-                    selectAndPlay(clip)
+                    selectAndPlay(clip, scrollToClip: true)
                 }
                 toggleExclude()
             },
@@ -2729,7 +2753,7 @@ struct ModernResultsView: View {
         ClipManager.shared.removeClip(clip)
         
         if let next = nextClip {
-            selectAndPlay(next, autoPlay: true)
+            selectAndPlay(next, autoPlay: true, scrollToClip: true)
         } else {
             activeClip = nil
         }
@@ -2766,7 +2790,7 @@ struct ModernResultsView: View {
 
         if deletesActiveClip {
             if let next = nextClip {
-                selectAndPlay(next, autoPlay: true)
+                selectAndPlay(next, autoPlay: true, scrollToClip: true)
             } else {
                 activeClip = nil
             }

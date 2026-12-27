@@ -99,6 +99,11 @@ public final class GoalDecisionAnalysisService: VideoAnalysisServiceProtocol {
         stateLock.unlock()
     }
 
+    /// AI 决策模式无实时预览帧流，节拍设置无操作
+    public func setPreviewPaceRate(_ rate: Double?) {}
+
+    public func setLivePreviewEnabled(_ enabled: Bool) {}
+
     // MARK: - Static Candidate Geometry & Clustering Helpers
 
     public static func expandAndClamp(_ rim: CGRect, marginX: CGFloat, marginY: CGFloat) -> CGRect {

@@ -129,6 +129,11 @@ public struct VideoAnalysisConfig {
     /// 待确认（ambiguous）事件升级为确认进球的篮网运动阈值；低于它但高于 `netMotionThreshold` 的仍保留为待确认
     public var netMotionConfirmThreshold: Double
 
+    // MARK: - 实时可视化配置
+
+    /// 实时检测预览配置；nil（默认）完全关闭，不产生预览/抓拍开销
+    public var livePreview: LivePreviewConfig?
+
     // MARK: - 标签配置
 
     /// 目标标签（篮筐、球门等）
@@ -182,7 +187,8 @@ public struct VideoAnalysisConfig {
         emitAmbiguousGoals: Bool = false,
         netMotionVerification: Bool = false,
         netMotionThreshold: Double = 0.012,
-        netMotionConfirmThreshold: Double = 0.02
+        netMotionConfirmThreshold: Double = 0.02,
+        livePreview: LivePreviewConfig? = nil
     ) {
         self.inferenceConfig = inferenceConfig
         self.frameSkip = frameSkip
@@ -216,6 +222,7 @@ public struct VideoAnalysisConfig {
         self.netMotionVerification = netMotionVerification
         self.netMotionThreshold = netMotionThreshold
         self.netMotionConfirmThreshold = netMotionConfirmThreshold
+        self.livePreview = livePreview
     }
     
     // MARK: - 预设配置
