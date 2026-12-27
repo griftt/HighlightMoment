@@ -151,7 +151,10 @@ final class ResultsViewModel: ObservableObject {
             }
             counts[clip.sessionName, default: 0] += 1
         }
-        sessionStats = order.map { SessionStat(name: $0, count: counts[$0] ?? 0) }
+        let nextStats = order.map { SessionStat(name: $0, count: counts[$0] ?? 0) }
+        if sessionStats != nextStats {
+            sessionStats = nextStats
+        }
         rebuildSessionAggregates()
     }
 
@@ -167,12 +170,15 @@ final class ResultsViewModel: ObservableObject {
         if isGroupingPlayers, let session = groupingTargetSession {
             runningProgress[session] = (groupingDoneCount, groupingTotalCount)
         }
-        sessionAggregates = SessionAggregator.aggregate(
+        let nextAggregates = SessionAggregator.aggregate(
             clips: clips,
             metas: metas,
             running: runningProgress,
             queued: Set(queuedGroupingSessions)
         )
+        if sessionAggregates != nextAggregates {
+            sessionAggregates = nextAggregates
+        }
     }
 
     private func rebuildPlayerStats() {
@@ -236,10 +242,13 @@ final class ResultsViewModel: ObservableObject {
         if metaChanged, let session = selectedSession {
             clipManager.saveGroupingMeta(meta, for: session)
         }
-        playerStats = groups.values.sorted {
+        let nextPlayerStats = groups.values.sorted {
             if $0.slot != $1.slot { return ($0.slot ?? 99) < ($1.slot ?? 99) }
             if $0.count != $1.count { return $0.count > $1.count }
             return $0.groupId < $1.groupId
+        }
+        if playerStats != nextPlayerStats {
+            playerStats = nextPlayerStats
         }
     }
 
@@ -251,7 +260,9 @@ final class ResultsViewModel: ObservableObject {
         if showNeedsReviewOnly {
             base = base.filter { $0.playerNeedsReview }
         }
-        filteredClips = base
+        if filteredClips != base {
+            filteredClips = base
+        }
     }
 
     // MARK: - 端侧 AI 识别并按进球人分组（路线 1：V4 基线，全局互斥 + 场次排队）

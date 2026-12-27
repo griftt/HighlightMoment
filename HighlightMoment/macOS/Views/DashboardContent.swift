@@ -27,6 +27,10 @@ struct DashboardContent: View {
     
     @AppStorage("ui.dashboardMaxLogs") var maxLogs: Int = 50
     @AppStorage("ui.logLineLimit") var logLineLimit: Int = 2
+    // 与 SettingsService 共用同一 UserDefaults key，保证 HUD 顶栏与设置页双向实时同步
+    @AppStorage(LiveVisionSettings.liveVisionPreviewKey) private var liveVisionPreviewEnabled: Bool = LiveVisionSettings.liveVisionPreviewDefault
+    @AppStorage(LiveVisionSettings.goalFlyCaptureKey) private var goalFlyEnabled: Bool = LiveVisionSettings.goalFlyCaptureDefault
+    @AppStorage("ui.liveVisionPace") private var liveVisionPace: Double = 0.0
     
     @State private var isHovering = false
     @State private var isDropTargeted = false
@@ -34,7 +38,12 @@ struct DashboardContent: View {
     @State private var isStopHovering = false
     @State private var showDebugLogs = false
     @State private var matrixRipples: [MatrixRipple] = []
-    
+
+    // 实时视觉 / 进球飞入动画（坐标均基于 "hudSpace"）
+    @State private var previewFrameRect: CGRect = .zero
+    @State private var trayPadRect: CGRect = .zero
+    @State private var goalFlashToken: Int = 0
+
     // 导入预处理弹窗状态
     @State private var showImportDialog = false
     @State private var selectedVideoURLs: [URL] = []
@@ -386,29 +395,26 @@ struct DashboardContent: View {
 
             ScrollView {
                 VStack(spacing: 0) {
-                    // 顶部迷你像素球场：双萌宠运球 → 起跳投篮 → 空心入网 → 击掌欢呼
+                    // 顶部迷你像素球场：剧场模式下收窄，让出大画幅视频
                     PixelCourtPets(
                         mode: viewModel.isPaused ? .paused : .analyzing,
                         goalsCount: viewModel.generatedClips.count,
-                        trackWidth: 380
+                        trackWidth: liveVisionPreviewEnabled ? 300 : 380
                     )
-                    .padding(.bottom, -2)
+                    .padding(.bottom, liveVisionPreviewEnabled ? -6 : -2)
                     .zIndex(2)
 
                     // 主哑光炭黑圆角玻璃工作台面板（与首页主面板同源质感）
-                    VStack(spacing: 18) {
+                    VStack(spacing: liveVisionPreviewEnabled ? 10 : 18) {
                         processingTopBar
 
-                        HStack(spacing: 20) {
-                            processingProgressCard
-                            processingVisionMonitor
+                        if liveVisionPreviewEnabled {
+                            theaterProcessingLayout
+                        } else {
+                            classicProcessingLayout
                         }
-                        .fixedSize(horizontal: false, vertical: true)
-
-                        processingStatsAndControls
-                        processingLiveLogsDrawer
                     }
-                    .padding(20)
+                    .padding(liveVisionPreviewEnabled ? 12 : 20)
                     .background(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
                             .fill(theme.palette.panelBg.opacity(0.90))
@@ -430,11 +436,24 @@ struct DashboardContent: View {
                     )
                     .shadow(color: .black.opacity(0.55), radius: 30, y: 14)
                 }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 20)
-                .frame(maxWidth: 1120)
+                .padding(.horizontal, liveVisionPreviewEnabled ? 14 : 28)
+                .padding(.vertical, liveVisionPreviewEnabled ? 10 : 20)
+                .frame(maxWidth: liveVisionPreviewEnabled ? .infinity : 1280)
                 .frame(maxWidth: .infinity)
+                .animation(.easeInOut(duration: 0.22), value: liveVisionPreviewEnabled)
             }
+        }
+        .coordinateSpace(name: "hudSpace")
+        .overlay {
+            GoalFlyOverlay(
+                items: viewModel.capturedGoals,
+                startRect: previewFrameRect,
+                endRect: trayPadRect,
+                enabled: goalFlyEnabled && liveVisionPreviewEnabled,
+                onLanded: { id in
+                    viewModel.markGoalLanded(id)
+                }
+            )
         }
         .contentShape(Rectangle())
         .simultaneousGesture(
@@ -443,6 +462,406 @@ struct DashboardContent: View {
                     triggerMatrixRipple(at: value.location)
                 }
         )
+        .onChange(of: viewModel.capturedGoals.count) { _, _ in
+            goalFlashToken += 1
+        }
+        .onChange(of: liveVisionPreviewEnabled) { _, _ in
+            // 布局切换后重新采样画面/托盘锚点
+            previewFrameRect = .zero
+            trayPadRect = .zero
+        }
+        .onAppear {
+            // 设置页改动后回到分析页时，把最新视觉开关/节奏同步给正在运行的任务
+            viewModel.applyVisualEffectsEnabled()
+            viewModel.applyLiveVisionPaceRate()
+        }
+    }
+
+    // MARK: - 分析中 HUD 布局
+    // 剧场模式（识别可视化开启）：超大视频监看 + 220pt 右侧审核台托盘 + 紧凑控制条；
+    // 经典模式（关闭识别可视化）：原紧凑静态预览 + 进度圆环，无需重启任务即可来回切换。
+
+    private var landedGoals: [CapturedGoalItem] {
+        viewModel.capturedGoals.filter(\.isLanded)
+    }
+
+    private var liveVisionMonitor: some View {
+        LiveVisionMonitor(
+            livePreview: viewModel.livePreview,
+            fallbackPreview: viewModel.currentVideoPreview,
+            fallbackRimBox: viewModel.calibratedRimBox,
+            isPaused: viewModel.isPaused,
+            liveVisionEnabled: liveVisionPreviewEnabled,
+            goalFlashToken: goalFlashToken,
+            onFrameRectChange: { rect in
+                previewFrameRect = rect
+            }
+        )
+    }
+
+    private var theaterProcessingLayout: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(spacing: 10) {
+                liveVisionMonitor
+                theaterControlStrip
+                processingLiveLogsDrawer
+            }
+            .frame(maxWidth: .infinity)
+
+            ReviewTrayRail(
+                items: landedGoals,
+                onOpenReview: { item in
+                    openReview(for: item)
+                },
+                onViewAll: {
+                    openFullReviewStation()
+                },
+                onPadRectChange: { rect in
+                    trayPadRect = rect
+                }
+            )
+            .frame(width: 220)
+        }
+    }
+
+    private var classicProcessingLayout: some View {
+        VStack(spacing: 18) {
+            HStack(spacing: 20) {
+                processingProgressCard
+                staticVisionMonitor
+            }
+            .fixedSize(horizontal: false, vertical: true)
+
+            processingStatsAndControls
+            processingLiveLogsDrawer
+        }
+    }
+
+    private var staticPreviewVideoSize: CGSize {
+        if let preview = viewModel.currentVideoPreview,
+           preview.size.width > 0, preview.size.height > 0 {
+            return preview.size
+        }
+        return CGSize(width: 16, height: 9)
+    }
+
+    private var staticVisionMonitor: some View {
+        let rimLocked = viewModel.calibratedRimBox != nil
+        let borderColors: [Color] = rimLocked
+            ? [Color.neonGreen.opacity(0.55), Color.brandOrange.opacity(0.25)]
+            : [Color.brandOrange.opacity(0.45), Color.white.opacity(0.08)]
+        return ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.black.opacity(0.55))
+
+            GeometryReader { geo in
+                let size = geo.size
+                let fit = AspectFit.rect(videoSize: staticPreviewVideoSize, in: size)
+                ZStack(alignment: .topLeading) {
+                    if let preview = viewModel.currentVideoPreview {
+                        Image(platformImage: preview)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: fit.width, height: fit.height)
+                            .clipped()
+                            .position(x: fit.midX, y: fit.midY)
+
+                        if let rim = viewModel.calibratedRimBox {
+                            let rect = AspectFit.pixelRect(normalized: rim, in: fit)
+                            RoundedRectangle(cornerRadius: 4)
+                                .stroke(Color.neonGreen, lineWidth: 2.5)
+                                .background(Color.neonGreen.opacity(0.16))
+                                .shadow(color: Color.neonGreen.opacity(0.65), radius: 8)
+                                .frame(width: max(18, rect.width), height: max(14, rect.height))
+                                .position(x: rect.midX, y: rect.midY)
+                        }
+                    } else {
+                        VStack(spacing: 10) {
+                            ProgressView()
+                                .tint(.brandOrange)
+                            Text(localization.t("live_vision_loading"))
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        .frame(width: size.width, height: size.height)
+                    }
+                }
+                .frame(width: size.width, height: size.height)
+            }
+        }
+        .aspectRatio(16.0 / 9.0, contentMode: .fit)
+        .frame(maxWidth: 780)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(colors: borderColors, startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1.2
+                )
+        )
+        .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+    }
+
+    // MARK: - 剧场模式紧凑控制条（进度 + 细渐变条 + 统计 + 控制按钮）
+
+    private var theaterControlStrip: some View {
+        ViewThatFits(in: .horizontal) {
+            theaterControlStripRow
+            theaterControlStripStacked
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(Color.black.opacity(0.34))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color.brandOrange.opacity(0.24), Color.white.opacity(0.07)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+        )
+    }
+
+    private var theaterControlStripRow: some View {
+        HStack(spacing: 12) {
+            theaterProgressCluster(barMinWidth: 120, barIdealWidth: 200, barMaxWidth: 280)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.10))
+                .frame(width: 1, height: 28)
+
+            theaterGoalStat
+            theaterFPSStat
+            theaterStageStat
+
+            Spacer(minLength: 4)
+
+            theaterControlButtons
+        }
+    }
+
+    private var theaterControlStripStacked: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                theaterProgressCluster(barMinWidth: 80, barIdealWidth: 140, barMaxWidth: 220)
+                Spacer(minLength: 4)
+                theaterControlButtons
+            }
+            HStack(spacing: 14) {
+                theaterGoalStat
+                Spacer(minLength: 4)
+                theaterFPSStat
+                Spacer(minLength: 4)
+                theaterStageStat
+            }
+        }
+    }
+
+    private func theaterProgressCluster(
+        barMinWidth: CGFloat,
+        barIdealWidth: CGFloat,
+        barMaxWidth: CGFloat
+    ) -> some View {
+        let percent = Int((max(0, min(1, progress)) * 100).rounded())
+        let fraction = CGFloat(max(0.005, min(1, progress)))
+        return HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text("\(percent)")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(.white)
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.18), value: percent)
+                Text("%")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundColor(.brandOrange.opacity(0.95))
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.white.opacity(0.09))
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [.brandOrangeLight, .brandOrange, .brandRed],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(4, geo.size.width * fraction))
+                            .shadow(color: .brandOrange.opacity(0.55), radius: 5)
+                    }
+                }
+                .frame(height: 6)
+                .frame(minWidth: barMinWidth, idealWidth: barIdealWidth, maxWidth: barMaxWidth)
+                .animation(.easeOut(duration: 0.2), value: progress)
+
+                HStack(spacing: 4) {
+                    Image(systemName: "scope")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.32))
+                    Text(localization.t("dashboard_percent"))
+                        .font(.system(size: 8, weight: .semibold))
+                        .tracking(1.0)
+                        .foregroundColor(.white.opacity(0.38))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if viewModel.isPaused {
+                        Text(localization.t("live_vision_paused"))
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func theaterStat(icon: String, color: Color, label: String, value: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(color)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(value)
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Text(label)
+                    .font(.system(size: 8, weight: .semibold))
+                    .tracking(0.6)
+                    .foregroundColor(.white.opacity(0.42))
+                    .lineLimit(1)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var theaterGoalStat: some View {
+        theaterStat(
+            icon: "basketball.fill",
+            color: .brandOrange,
+            label: localization.t("dashboard_stat_goals"),
+            value: "\(viewModel.generatedClips.count)"
+        )
+    }
+
+    private var theaterFPSStat: some View {
+        theaterStat(
+            icon: "bolt.horizontal.fill",
+            color: .neonBlue,
+            label: localization.t("dashboard_stat_fps"),
+            value: "\(Int(viewModel.currentFPS.rounded()))"
+        )
+    }
+
+    private var theaterStageStat: some View {
+        theaterStat(
+            icon: "info.circle",
+            color: stageColor,
+            label: localization.t("dashboard_stat_status"),
+            value: localization.t(viewModel.currentStageKey)
+        )
+    }
+
+    private var theaterControlButtons: some View {
+        HStack(spacing: 8) {
+            Button(action: togglePause) {
+                HStack(spacing: 5) {
+                    Image(systemName: viewModel.isPaused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 10.5, weight: .bold))
+                    Text(viewModel.isPaused ? localization.t("dashboard_resume") : localization.t("dashboard_pause"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(Color.brandOrange.opacity(0.16))
+                .foregroundColor(.brandOrange)
+                .clipShape(Capsule())
+                .overlay(Capsule().strokeBorder(Color.brandOrange.opacity(0.42), lineWidth: 1))
+            }
+            .buttonStyle(.desktopHover)
+            .focusEffectDisabled()
+
+            Button(action: terminateAnalysis) {
+                HStack(spacing: 5) {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 9.5, weight: .bold))
+                    Text(localization.t("dashboard_terminate"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(Color.brandRed.opacity(0.15))
+                .foregroundColor(.brandRed)
+                .clipShape(Capsule())
+                .overlay(Capsule().strokeBorder(Color.brandRed.opacity(0.4), lineWidth: 1))
+            }
+            .buttonStyle(.desktopHover)
+            .focusEffectDisabled()
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func togglePause() {
+        if viewModel.isPaused {
+            viewModel.resume()
+        } else {
+            viewModel.pause()
+        }
+    }
+
+    private func terminateAnalysis() {
+        viewModel.stop()
+        withAnimation { isProcessing = false }
+    }
+
+    private func toggleLiveVision() {
+        let next = !liveVisionPreviewEnabled
+        withAnimation(.easeInOut(duration: 0.22)) {
+            liveVisionPreviewEnabled = next
+            settings.liveVisionPreview = next
+        }
+        // 关闭识别可视化时立即恢复全速；开启时按已选节奏生效
+        viewModel.applyLiveVisionPaceRate()
+        viewModel.applyVisualEffectsEnabled()
+    }
+
+    private func selectLiveVisionPace(_ value: Double) {
+        withAnimation(.easeOut(duration: 0.16)) {
+            liveVisionPace = value
+        }
+        viewModel.setLiveVisionPace(value)
+    }
+
+    private func toggleGoalFly() {
+        let next = !goalFlyEnabled
+        withAnimation(.easeOut(duration: 0.16)) {
+            goalFlyEnabled = next
+            settings.goalFlyCapture = next
+        }
+        viewModel.applyVisualEffectsEnabled()
+    }
+
+    private func openReview(for item: CapturedGoalItem) {
+        openFullReviewStation()
+    }
+
+    private func openFullReviewStation() {
+        if let session = viewModel.activeSessionName, !session.isEmpty {
+            NotificationCenter.default.post(name: .openReviewSession, object: session)
+        }
+        NotificationCenter.default.post(name: .switchAppTab, object: "results")
     }
 
     private var processingTopBar: some View {
@@ -489,6 +908,26 @@ struct DashboardContent: View {
 
             Spacer()
 
+            HStack(spacing: 6) {
+                hudTogglePill(
+                    icon: liveVisionPreviewEnabled ? "eye.fill" : "eye.slash.fill",
+                    title: localization.t("hud_live_toggle_title"),
+                    isOn: liveVisionPreviewEnabled,
+                    activeColor: .neonGreen,
+                    help: localization.t("hud_live_toggle_help"),
+                    action: toggleLiveVision
+                )
+                hudTogglePill(
+                    icon: "sparkles",
+                    title: localization.t("hud_fly_toggle_title"),
+                    isOn: goalFlyEnabled,
+                    activeColor: .brandOrange,
+                    help: localization.t("hud_fly_toggle_help"),
+                    action: toggleGoalFly
+                )
+                paceControl
+            }
+
             HStack(spacing: 5) {
                 Text(trackerBadgeText)
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
@@ -505,6 +944,94 @@ struct DashboardContent: View {
             .clipShape(Capsule())
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
         }
+    }
+
+    private func hudTogglePill(
+        icon: String,
+        title: String,
+        isOn: Bool,
+        activeColor: Color,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 10, weight: .bold))
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                Circle()
+                    .fill(isOn ? activeColor : Color.white.opacity(0.25))
+                    .frame(width: 5, height: 5)
+                    .shadow(color: isOn ? activeColor.opacity(0.85) : .clear, radius: 3)
+            }
+            .foregroundColor(isOn ? .white : .white.opacity(0.55))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(isOn ? activeColor.opacity(0.20) : Color.white.opacity(0.05))
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        isOn ? activeColor.opacity(0.56) : Color.white.opacity(0.12),
+                        lineWidth: 1
+                    )
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text(isOn ? localization.t("hud_toggle_on") : localization.t("hud_toggle_off")))
+        .animation(.easeOut(duration: 0.16), value: isOn)
+    }
+
+    private var paceControl: some View {
+        HStack(spacing: 1) {
+            Image(systemName: "speedometer")
+                .font(.system(size: 9.5, weight: .bold))
+                .foregroundColor(liveVisionPace > 0.001 ? .brandOrange : .white.opacity(0.55))
+                .padding(.leading, 5)
+                .padding(.trailing, 2)
+            ForEach([0.0, 2.0, 1.0], id: \.self) { value in
+                let selected = abs(liveVisionPace - value) < 0.001
+                Button {
+                    selectLiveVisionPace(value)
+                } label: {
+                    Text(paceLabel(for: value))
+                        .font(.system(size: 10, weight: selected ? .bold : .semibold, design: .rounded))
+                        .foregroundColor(selected ? .white : .white.opacity(0.55))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .background(selected ? Color.brandOrange.opacity(0.28) : Color.clear)
+                        .clipShape(Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(paceLabel(for: value)))
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+            }
+        }
+        .padding(.vertical, 1)
+        .padding(.trailing, 2)
+        .background(Color.black.opacity(0.28))
+        .clipShape(Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+        .opacity(liveVisionPreviewEnabled ? 1 : 0.45)
+        .disabled(!liveVisionPreviewEnabled)
+        .help(localization.t("hud_pace_help"))
+        .animation(.easeOut(duration: 0.16), value: liveVisionPace)
+    }
+
+    private func paceLabel(for value: Double) -> String {
+        if abs(value - 1.0) < 0.001 {
+            return localization.t("hud_pace_1x")
+        }
+        if abs(value - 2.0) < 0.001 {
+            return localization.t("hud_pace_2x")
+        }
+        return localization.t("hud_pace_full")
     }
 
     private var processingProgressCard: some View {
@@ -569,78 +1096,6 @@ struct DashboardContent: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
         )
-    }
-
-    private var processingVisionMonitor: some View {
-        let rimLocked = viewModel.calibratedRimBox != nil
-        let borderColors: [Color] = rimLocked
-            ? [Color.neonGreen.opacity(0.55), Color.brandOrange.opacity(0.25)]
-            : [Color.brandOrange.opacity(0.45), Color.white.opacity(0.08)]
-        return VStack(alignment: .leading, spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.black.opacity(0.55))
-
-                if let preview = viewModel.currentVideoPreview {
-                    GeometryReader { geo in
-                        ZStack(alignment: .topLeading) {
-                            Image(nsImage: preview)
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                                .frame(width: geo.size.width, height: geo.size.height)
-                                .clipped()
-
-                            if let rim = viewModel.calibratedRimBox {
-                                RoundedRectangle(cornerRadius: 4)
-                                    .stroke(Color.neonGreen, lineWidth: 2.5)
-                                    .background(Color.neonGreen.opacity(0.16))
-                                    .shadow(color: Color.neonGreen.opacity(0.65), radius: 8)
-                                    .frame(
-                                        width: max(18, rim.width * geo.size.width),
-                                        height: max(14, rim.height * geo.size.height)
-                                    )
-                                    .offset(
-                                        x: rim.origin.x * geo.size.width,
-                                        y: rim.origin.y * geo.size.height
-                                    )
-                            }
-                        }
-                    }
-                } else {
-                    VStack(spacing: 10) {
-                        ProgressView()
-                            .tint(.brandOrange)
-                        Text(localization.isChinese ? "正在加载预览帧…" : "Loading preview…")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-            }
-            .aspectRatio(16/9, contentMode: .fit)
-            .frame(maxWidth: 780)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(colors: borderColors, startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1.2
-                    )
-            )
-            .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
-
-            HStack(spacing: 6) {
-                Image(systemName: "viewfinder")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(.brandOrange.opacity(0.85))
-                Text(localization.isChinese
-                     ? "绿框为 AI 锁定的篮筐区域，后续仅追踪篮球穿框轨迹"
-                     : "Green box is the locked rim; only ball-through-hoop motion is tracked")
-                    .font(.system(size: 11.5))
-                    .foregroundColor(.white.opacity(0.52))
-            }
-            .padding(.leading, 2)
-        }
-        .frame(maxWidth: 780)
     }
 
     private var processingStatsAndControls: some View {
@@ -904,6 +1359,7 @@ struct DashboardContent: View {
 extension Notification.Name {
     static let openImportVideoPanel = Notification.Name("HighlightMoment.openImportVideoPanel")
     static let switchAppTab = Notification.Name("HighlightMoment.switchAppTab")
+    static let openReviewSession = Notification.Name("HighlightMoment.openReviewSession")
 }
 
 // MARK: - 电影感球馆聚光微尘 + 柔光流体背景（30fps 单层 Canvas，窗口失活自动暂停）

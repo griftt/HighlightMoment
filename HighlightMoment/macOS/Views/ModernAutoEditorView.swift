@@ -11,6 +11,13 @@ import AVFoundation
 import AppKit
 #endif
 
+/// 分析状态生命周期容器：根视图不直接订阅 ProcessingViewModel / 灵动岛的进度发布，
+/// 避免分析期间（约 5Hz）反复重算整个窗口树并波及审核台 / LazyVGrid。
+private final class AnalysisObjects: ObservableObject {
+    let viewModel = ProcessingViewModel()
+    let islandPresenter = ProcessingIslandPresenter()
+}
+
 struct ModernAutoEditorView: View {
     @State private var selectedTab: String = "dashboard"
     @State private var isProcessing = false
@@ -24,10 +31,11 @@ struct ModernAutoEditorView: View {
     @State private var logs: [LogEntry] = []
     
     // 将 ViewModel 提升到父视图，确保切换页面时不会被销毁 类似单例Bean模式
-    @StateObject private var viewModel = ProcessingViewModel()
+    @StateObject private var analysis = AnalysisObjects()
+    private var viewModel: ProcessingViewModel { analysis.viewModel }
 
     // App 退到后台时的分析灵动岛
-    @StateObject private var islandPresenter = ProcessingIslandPresenter()
+    private var islandPresenter: ProcessingIslandPresenter { analysis.islandPresenter }
 
     // 聚光灯气泡引导调度器
     @StateObject private var coachMarkManager = CoachMarkManager()
@@ -39,6 +47,7 @@ struct ModernAutoEditorView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var pendingManualRimReanalysis: SessionAnalysisSource?
     @State private var pendingManualRimDuration: TimeInterval = 0
+    @State private var pendingReviewSession: String?
     @ObservedObject private var settings = SettingsService.shared
     @ObservedObject private var theme = ThemeManager.shared
 
@@ -104,6 +113,10 @@ struct ModernAutoEditorView: View {
                             )
                         } else if selectedTab == "results" {
                             LibraryRootView(
+                                initialSession: pendingReviewSession,
+                                onConsumeInitialSession: {
+                                    pendingReviewSession = nil
+                                },
                                 onImmersiveChange: { immersive in
                                     columnVisibility = immersive ? .detailOnly : .all
                                 },
@@ -194,6 +207,15 @@ struct ModernAutoEditorView: View {
         .frame(minWidth: 960, minHeight: 640)
         .onAppear {
             islandPresenter.attach(to: viewModel)
+            if viewModel.isProcessing {
+                if !isProcessing {
+                    withAnimation { isProcessing = true }
+                }
+                if syncTimer == nil {
+                    syncDashboardState(from: viewModel)
+                    scheduleSyncTimer()
+                }
+            }
 
             // 首次启动：开屏淡出后自动弹出拍摄机位指南，点「知道了」后不再提示
             let hasSeenGuide = UserDefaults.standard.bool(forKey: Self.onboardingKey)
@@ -224,6 +246,15 @@ struct ModernAutoEditorView: View {
             if newTab != "dashboard", coachMarkManager.isPresenting {
                 coachMarkManager.dismissWithoutCompleting()
             }
+            if newTab == "dashboard", viewModel.isProcessing {
+                if !isProcessing {
+                    withAnimation { isProcessing = true }
+                }
+                syncDashboardState(from: viewModel)
+                if syncTimer == nil {
+                    scheduleSyncTimer()
+                }
+            }
         }
         .onChange(of: isProcessing) { _, processing in
             if processing, coachMarkManager.isPresenting {
@@ -240,6 +271,11 @@ struct ModernAutoEditorView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openReviewSession)) { note in
+            if let session = note.object as? String, !session.isEmpty {
+                pendingReviewSession = session
+            }
+        }
         .alert("editor_busy_alert_title".localized, isPresented: $showBusyAlert) {
             Button("editor_busy_view_progress".localized) {
                 withAnimation(.easeInOut(duration: 0.2)) {
@@ -249,15 +285,6 @@ struct ModernAutoEditorView: View {
             Button("coach_btn_done".localized, role: .cancel) {}
         } message: {
             Text("editor_busy_alert_message".localized)
-        }
-        .onChange(of: viewModel.isProcessing) { newValue in
-            // 当处理状态变化时，同步到本地状态
-            if !newValue {
-                withAnimation {
-                    isProcessing = false
-                }
-                stopSyncTimer()
-            }
         }
         .onDisappear {
             // 只停日志同步计时器。
@@ -274,46 +301,60 @@ struct ModernAutoEditorView: View {
     private func startSyncTimer() {
         // 清空旧日志
         logs.removeAll()
-        
+
         // 重置开始时间
         startTime = Date()
-        
+
         // 设置处理状态
         withAnimation {
             isProcessing = true
         }
-        
+
         // 停止旧的定时器（如果存在）
         stopSyncTimer()
-        
+
         // 节流为 0.35s 同步一次，避免 10Hz 根视图重绘造成界面掉帧
+        scheduleSyncTimer()
+    }
+
+    private func scheduleSyncTimer() {
+        let vm = viewModel
         syncTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [self] _ in
-            // 同步进度
-            progress = viewModel.progress
-            
-            // 全量同步并应用限制
-            let maxLogs = UIConfig.dashboardMaxLogs
-            let sourceLogs = viewModel.logs
-            let logsToDisplay = Array(sourceLogs.suffix(maxLogs))
-            
-            // 检查内容是否发生变化，避免不必要的刷新
-            let currentMessages = logs.map { $0.message }
-            if currentMessages != logsToDisplay {
-                let startIndex = max(0, sourceLogs.count - logsToDisplay.count)
-                logs = logsToDisplay.enumerated().map { offset, logMessage in
-                    LogEntry(
-                        id: startIndex + offset,
-                        message: logMessage
-                    )
-                }
-            }
-            
+            // 审核台 / 设置页激活时不同步展示用 @State，避免根视图无谓重绘
+            syncDashboardState(from: vm)
+
             // 如果处理完成，停止定时器
-            if !viewModel.isProcessing {
-                withAnimation {
-                    isProcessing = false
+            if !vm.isProcessing {
+                if isProcessing {
+                    withAnimation {
+                        isProcessing = false
+                    }
                 }
                 stopSyncTimer()
+            }
+        }
+    }
+
+    /// 仅比较变化后再写入 @State，避免每 0.35s 无条件刷新根视图
+    private func syncDashboardState(from vm: ProcessingViewModel) {
+        guard selectedTab == "dashboard" else { return }
+
+        let nextProgress = vm.progress
+        if progress != nextProgress {
+            progress = nextProgress
+        }
+
+        let maxLogs = UIConfig.dashboardMaxLogs
+        let sourceLogs = vm.logs
+        let logsToDisplay = Array(sourceLogs.suffix(maxLogs))
+        let currentMessages = logs.map { $0.message }
+        if currentMessages != logsToDisplay {
+            let startIndex = max(0, sourceLogs.count - logsToDisplay.count)
+            logs = logsToDisplay.enumerated().map { offset, logMessage in
+                LogEntry(
+                    id: startIndex + offset,
+                    message: logMessage
+                )
             }
         }
     }

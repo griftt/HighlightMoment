@@ -168,30 +168,37 @@ struct HighlightClip: Identifiable, Equatable {
     }
 
     static func == (lhs: HighlightClip, rhs: HighlightClip) -> Bool {
-        return lhs.videoURL == rhs.videoURL &&
-               lhs.title == rhs.title &&
-               lhs.goalsCount == rhs.goalsCount &&
-               lhs.duration == rhs.duration &&
-               lhs.timestamp == rhs.timestamp &&
-               lhs.sessionName == rhs.sessionName &&
-               lhs.sourceVideoURL == rhs.sourceVideoURL &&
-               lhs.goalTimestamp == rhs.goalTimestamp &&
-               lhs.leadTime == rhs.leadTime &&
-               lhs.trailTime == rhs.trailTime &&
-               lhs.rimBox == rhs.rimBox &&
-               lhs.rotate180 == rhs.rotate180 &&
-               lhs.playerGroupId == rhs.playerGroupId &&
-               lhs.playerGroupName == rhs.playerGroupName &&
-               lhs.playerNeedsReview == rhs.playerNeedsReview &&
-               lhs.playerAvatarPath == rhs.playerAvatarPath &&
-               lhs.clipNumber == rhs.clipNumber &&
-               lhs.verdict == rhs.verdict &&
-               lhs.selectionStatus == rhs.selectionStatus &&
-               lhs.selectionStatusBeforeExclusion == rhs.selectionStatusBeforeExclusion &&
-               lhs.evidence == rhs.evidence &&
-               lhs.playerAssignmentSource == rhs.playerAssignmentSource &&
-               lhs.tags == rhs.tags &&
-               (lhs.thumbnail === rhs.thumbnail)
+        lhs.id == rhs.id &&
+        lhs.duration == rhs.duration &&
+        (lhs.thumbnail === rhs.thumbnail) &&
+        lhs.isSameContentIgnoringThumbnailAndDuration(as: rhs)
+    }
+
+    /// 内容比较（忽略缩略图与时长），用于识别仅媒体元数据变化，避免重触发选中/滚动。
+    func isSameContentIgnoringThumbnailAndDuration(as other: HighlightClip) -> Bool {
+        id == other.id &&
+        videoURL == other.videoURL &&
+        title == other.title &&
+        goalsCount == other.goalsCount &&
+        timestamp == other.timestamp &&
+        sessionName == other.sessionName &&
+        sourceVideoURL == other.sourceVideoURL &&
+        goalTimestamp == other.goalTimestamp &&
+        leadTime == other.leadTime &&
+        trailTime == other.trailTime &&
+        rimBox == other.rimBox &&
+        rotate180 == other.rotate180 &&
+        playerGroupId == other.playerGroupId &&
+        playerGroupName == other.playerGroupName &&
+        playerNeedsReview == other.playerNeedsReview &&
+        playerAvatarPath == other.playerAvatarPath &&
+        clipNumber == other.clipNumber &&
+        verdict == other.verdict &&
+        selectionStatus == other.selectionStatus &&
+        selectionStatusBeforeExclusion == other.selectionStatusBeforeExclusion &&
+        evidence == other.evidence &&
+        playerAssignmentSource == other.playerAssignmentSource &&
+        tags == other.tags
     }
 
     init(
@@ -463,12 +470,17 @@ class ClipManager: ObservableObject {
     
     private let defaultDocumentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
     private let clipsDirectoryName = "HighlightClips"
-    
+    /// 测试注入目录；生产实例为 nil，沿用设置中的输出目录。
+    private let clipsDirectoryOverride: URL?
+
     var defaultClipsDirectory: URL {
         defaultDocumentsPath.appendingPathComponent(clipsDirectoryName)
     }
-    
+
     var clipsDirectory: URL {
+        if let clipsDirectoryOverride {
+            return clipsDirectoryOverride
+        }
         let customPath = SettingsService.shared.customOutputDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
         if !customPath.isEmpty {
             return URL(fileURLWithPath: customPath, isDirectory: true)
@@ -485,12 +497,18 @@ class ClipManager: ObservableObject {
     }
     
     private init() {
+        clipsDirectoryOverride = nil
         #if os(macOS)
         if !SettingsService.shared.customOutputDirectory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             SecurityScopedBookmarkStore.shared.restoreBookmark(forKey: SecurityScopedBookmarkStore.outputDirectoryKey)
         }
         #endif
         reloadClips()
+    }
+
+    /// 单测用：指向临时目录且不自动扫描，避免读写真实集锦目录。
+    init(clipsDirectory: URL) {
+        clipsDirectoryOverride = clipsDirectory.standardizedFileURL
     }
 
     // MARK: - 目录与元数据管理
@@ -590,6 +608,121 @@ class ClipManager: ObservableObject {
         loadExistingClips()
     }
 
+    // MARK: - 片段列表合并 / 稳定 ID（可单测纯逻辑）
+
+    static func normalizedClipURL(_ url: URL) -> URL {
+        url.standardizedFileURL
+    }
+
+    /// 优先复用内存中已有片段的 id，其次磁盘缓存，最后才生成新 id。
+    static func resolvedClipIDs(
+        videoURLs: [URL],
+        inMemoryIDs: [URL: UUID],
+        cachedIDs: [URL: UUID],
+        makeID: () -> UUID = UUID.init
+    ) -> (ids: [URL: UUID], newlyGenerated: [URL: UUID]) {
+        var normalizedInMemory: [URL: UUID] = [:]
+        for (url, id) in inMemoryIDs {
+            normalizedInMemory[normalizedClipURL(url)] = id
+        }
+        var normalizedCached: [URL: UUID] = [:]
+        for (url, id) in cachedIDs {
+            normalizedCached[normalizedClipURL(url)] = id
+        }
+        var ids: [URL: UUID] = [:]
+        var newlyGenerated: [URL: UUID] = [:]
+        for url in videoURLs {
+            let key = normalizedClipURL(url)
+            if let id = normalizedInMemory[key] {
+                ids[key] = id
+            } else if let id = normalizedCached[key] {
+                ids[key] = id
+            } else {
+                let id = makeID()
+                ids[key] = id
+                newlyGenerated[key] = id
+            }
+        }
+        return (ids, newlyGenerated)
+    }
+
+    /// 合并扫描结果与当前内存片段：
+    /// - 同 URL 优先保留内存片段（id / 缩略图 / 时长等更新不被覆盖）；
+    /// - 扫描开始后新增的内存片段（不在 baseline 中）保留下来；
+    /// - 扫描前就存在但磁盘已删的片段仍按磁盘结果移除。
+    static func mergeLoadedClips(
+        scanned: [HighlightClip],
+        current: [HighlightClip],
+        baselineURLs: Set<URL>
+    ) -> [HighlightClip] {
+        var currentByURL: [URL: HighlightClip] = [:]
+        for clip in current {
+            let key = normalizedClipURL(clip.videoURL)
+            if currentByURL[key] == nil { currentByURL[key] = clip }
+        }
+        var normalizedBaseline = Set<URL>()
+        for url in baselineURLs {
+            normalizedBaseline.insert(normalizedClipURL(url))
+        }
+
+        var merged: [HighlightClip] = []
+        var seen = Set<URL>()
+        for clip in scanned {
+            let key = normalizedClipURL(clip.videoURL)
+            guard seen.insert(key).inserted else { continue }
+            merged.append(currentByURL[key] ?? clip)
+        }
+        for clip in current {
+            let key = normalizedClipURL(clip.videoURL)
+            guard !seen.contains(key), !normalizedBaseline.contains(key) else { continue }
+            merged.append(clip)
+            seen.insert(key)
+        }
+        return merged.sorted { $0.timestamp > $1.timestamp }
+    }
+
+    /// 在局部数组上完成「去重 + 头部插入 + 缩略图 + 场次重编号」，供 addClip 一次发布。
+    static func preparingInsertedClips(
+        inserting newClip: HighlightClip,
+        into existingClips: [HighlightClip],
+        cachedThumbnail: PlatformImage?
+    ) -> (clips: [HighlightClip], numbers: [UUID: Int]) {
+        var prepared = newClip
+        if prepared.thumbnail == nil, let cachedThumbnail {
+            prepared = prepared.withThumbnail(cachedThumbnail)
+        }
+        var updated = existingClips.filter {
+            normalizedClipURL($0.videoURL) != normalizedClipURL(newClip.videoURL)
+        }
+        updated.insert(prepared, at: 0)
+        return renumberedClips(updated, inSession: newClip.sessionName)
+    }
+
+    static func renumberedClips(
+        _ clips: [HighlightClip],
+        inSession session: String
+    ) -> (clips: [HighlightClip], numbers: [UUID: Int]) {
+        let sessionClips = clips.filter { $0.sessionName == session }
+        var seenSources = Set<String>()
+        let sourceVideoOrder = sessionClips
+            .sorted { $0.timestamp < $1.timestamp }
+            .compactMap { $0.sourceVideoURL?.path }
+            .filter { seenSources.insert($0).inserted }
+        let numbers = ClipNumbering.numbers(for: sessionClips, sourceVideoOrder: sourceVideoOrder)
+        var updated = clips
+        for idx in updated.indices where updated[idx].sessionName == session {
+            guard let number = numbers[updated[idx].id] else { continue }
+            if updated[idx].clipNumber != number {
+                updated[idx] = updated[idx].withClipNumber(number)
+            }
+        }
+        return (updated, numbers)
+    }
+
+    func cachedClipID(for videoURL: URL) -> UUID? {
+        clipIDCache[Self.normalizedClipURL(videoURL)]
+    }
+
     @MainActor
     func addClip(
         videoURL: URL,
@@ -613,7 +746,9 @@ class ClipManager: ObservableObject {
         }?.sessionName
         let sessionName = renamedSession ?? folderName
         let initialStatus: ClipSelectionStatus = verdict == .ambiguous ? .pending : .keep
+        let clipID = UUID()
         let newClip = HighlightClip(
+            id: clipID,
             title: title.isEmpty ? extractTitle(from: fileName) : title,
             videoURL: videoURL,
             thumbnail: thumbnailCache[videoURL],
@@ -631,10 +766,16 @@ class ClipManager: ObservableObject {
             selectionStatus: initialStatus,
             evidence: evidence
         )
+        clipIDCache[Self.normalizedClipURL(videoURL)] = clipID
 
-        clips.removeAll { $0.videoURL == videoURL }
-        clips.insert(newClip, at: 0)
+        let prepared = Self.preparingInsertedClips(
+            inserting: newClip,
+            into: clips,
+            cachedThumbnail: thumbnailCache[videoURL]
+        )
+        let updatedClips = prepared.clips
 
+        var metadataUpdates: [URL: ClipMetadataEntry] = [:]
         if sourceVideoURL != nil || goalTimestamp != nil || rimBox != nil {
             var entry = getMetadataEntry(for: videoURL) ?? ClipMetadataEntry()
             entry.sourceVideoPath = sourceVideoURL?.path
@@ -653,17 +794,32 @@ class ClipManager: ObservableObject {
             entry.evidence = evidence
             entry.duration = duration
             entry.sessionNameOverride = renamedSession
-            saveMetadataEntry(entry, for: videoURL)
+            metadataUpdates[videoURL] = entry
         }
+        for clip in updatedClips where clip.sessionName == sessionName {
+            guard let number = prepared.numbers[clip.id] else { continue }
+            let currentEntry = metadataUpdates[clip.videoURL]
+                ?? getMetadataEntry(for: clip.videoURL)
+                ?? ClipMetadataEntry()
+            guard currentEntry.clipNumber != number else { continue }
+            var entry = currentEntry
+            entry.clipNumber = number
+            metadataUpdates[clip.videoURL] = entry
+        }
+        saveMetadataEntries(metadataUpdates.map { (url: $0.key, entry: $0.value) })
 
-        renumberSession(sessionName)
+        // 一次发布最终数组，避免 remove/insert/renumber/thumbnail 多次触发 UI 刷新
+        if clips != updatedClips {
+            clips = updatedClips
+        }
         updateThumbnail(for: videoURL)
         Task { @MainActor in
             let realDuration = await self.getVideoDuration(from: videoURL)
             // 探测失败（0/非有限值）不写缓存和元数据，留给 requestDuration 稍后重试。
             guard realDuration.isFinite, realDuration > 0 else { return }
             self.durationCache[videoURL] = realDuration
-            if let idx = self.clips.firstIndex(where: { $0.videoURL == videoURL }) {
+            if let idx = self.clips.firstIndex(where: { $0.videoURL == videoURL }),
+               self.clips[idx].duration != realDuration {
                 self.clips[idx] = self.clips[idx].withDuration(realDuration)
             }
             var entry = self.getMetadataEntry(for: videoURL) ?? ClipMetadataEntry()
@@ -1464,7 +1620,8 @@ class ClipManager: ObservableObject {
             guard real.isFinite, real > 0 else { return }
 
             self.durationCache[videoURL] = real
-            if let idx = self.clips.firstIndex(where: { $0.videoURL == videoURL }) {
+            if let idx = self.clips.firstIndex(where: { $0.videoURL == videoURL }),
+               self.clips[idx].duration != real {
                 self.clips[idx] = self.clips[idx].withDuration(real)
             }
             var entry = self.getMetadataEntry(for: videoURL) ?? ClipMetadataEntry()
@@ -1556,7 +1713,10 @@ class ClipManager: ObservableObject {
         pendingFlushWorkItem?.cancel()
         pendingFlushWorkItem = nil
         thumbnailCache.removeAll()
-        clips = clips.map { $0.thumbnail == nil ? $0 : $0.withThumbnail(nil) }
+        let cleared = clips.map { $0.thumbnail == nil ? $0 : $0.withThumbnail(nil) }
+        if cleared != clips {
+            clips = cleared
+        }
     }
 
     /// 清理内存缩略图缓存与磁盘缓存目录（供设置页「清理缓存」调用）。
@@ -1644,7 +1804,7 @@ class ClipManager: ObservableObject {
                 var changed = false
                 for idx in updatedClips.indices {
                     let url = updatedClips[idx].videoURL
-                    if let thumb = updates[url] {
+                    if let thumb = updates[url], updatedClips[idx].thumbnail !== thumb {
                         updatedClips[idx] = updatedClips[idx].withThumbnail(thumb)
                         changed = true
                     }
@@ -1664,6 +1824,20 @@ class ClipManager: ObservableObject {
         guard !isReloading else { return }
         isReloading = true
         let rootDir = clipsDirectory
+        // 在主线程同步抓取基线，确保扫描期间新增的片段不会被覆盖/丢弃。
+        let cachedThumbs = thumbnailCache.snapshot()
+        let cachedDurs = durationCache
+        var normalizedCachedIDs: [URL: UUID] = [:]
+        for (url, id) in clipIDCache {
+            normalizedCachedIDs[Self.normalizedClipURL(url)] = id
+        }
+        let currentSnapshot = clips
+        let baselineURLs = Set(currentSnapshot.map { Self.normalizedClipURL($0.videoURL) })
+        var inMemoryIDs: [URL: UUID] = [:]
+        for clip in currentSnapshot {
+            let key = Self.normalizedClipURL(clip.videoURL)
+            if inMemoryIDs[key] == nil { inMemoryIDs[key] = clip.id }
+        }
 
         Task.detached(priority: .utility) { [weak self] in
             guard let self = self else { return }
@@ -1692,22 +1866,15 @@ class ClipManager: ObservableObject {
                 return date1 > date2
             }
 
-            let (cachedThumbs, cachedDurs, cachedIDs) = await MainActor.run {
-                (self.thumbnailCache.snapshot(), self.durationCache, self.clipIDCache)
-            }
-
+            let resolvedIDs = Self.resolvedClipIDs(
+                videoURLs: videoFiles,
+                inMemoryIDs: inMemoryIDs,
+                cachedIDs: normalizedCachedIDs
+            )
             var loadedClips: [HighlightClip] = []
-            var newIDs: [URL: UUID] = [:]
 
             for videoURL in videoFiles {
-                let clipID: UUID
-                if let existingID = cachedIDs[videoURL] {
-                    clipID = existingID
-                } else {
-                    let generated = UUID()
-                    clipID = generated
-                    newIDs[videoURL] = generated
-                }
+                let clipID = resolvedIDs.ids[Self.normalizedClipURL(videoURL)] ?? UUID()
 
                 let fileName = videoURL.deletingPathExtension().lastPathComponent
                 let goalsCount = self.extractGoalsCount(from: fileName)
@@ -1751,21 +1918,31 @@ class ClipManager: ObservableObject {
 
             loadedClips.sort { $0.timestamp > $1.timestamp }
 
-            await MainActor.run {
-                for (k, v) in newIDs { self.clipIDCache[k] = v }
-                if self.clips != loadedClips {
-                    self.clips = loadedClips
+            let liveURLs = await MainActor.run { () -> [URL] in
+                for (url, id) in resolvedIDs.ids {
+                    self.clipIDCache[url] = id
+                }
+                let merged = Self.mergeLoadedClips(
+                    scanned: loadedClips,
+                    current: self.clips,
+                    baselineURLs: baselineURLs
+                )
+                for clip in merged {
+                    self.clipIDCache[Self.normalizedClipURL(clip.videoURL)] = clip.id
+                }
+                if self.clips != merged {
+                    self.clips = merged
                 }
                 self.migrateMetadataIfNeeded()
                 // 仅对尚未缓存缩略图的片段低并发补齐，最多预取 ClipLoadingPolicy.thumbnailLimit 张
-                for clip in loadedClips.prefix(ClipLoadingPolicy.prefetchThumbnailCount(for: loadedClips.count))
+                for clip in merged.prefix(ClipLoadingPolicy.prefetchThumbnailCount(for: merged.count))
                 where clip.thumbnail == nil {
                     self.updateThumbnail(for: clip.videoURL)
                 }
+                return merged.map(\.videoURL)
             }
 
             // 首屏发布后再在后台清理孤儿缩略图，不阻塞加载。
-            let liveURLs = loadedClips.map(\.videoURL)
             Task.detached(priority: .background) { [weak self] in
                 self?.pruneThumbnailCache(in: rootDir, liveVideoURLs: liveURLs)
             }
@@ -1776,33 +1953,25 @@ class ClipManager: ObservableObject {
 
     @MainActor
     private func renumberSession(_ session: String) {
-        let sessionClips = clips.filter { $0.sessionName == session }
-        var seenSources = Set<String>()
-        let sourceVideoOrder = sessionClips
-            .sorted { $0.timestamp < $1.timestamp }
-            .compactMap { $0.sourceVideoURL?.path }
-            .filter { seenSources.insert($0).inserted }
-        let numbers = ClipNumbering.numbers(
-            for: sessionClips,
-            sourceVideoOrder: sourceVideoOrder
-        )
+        let result = Self.renumberedClips(clips, inSession: session)
         var updates: [(url: URL, entry: ClipMetadataEntry)] = []
-        for idx in clips.indices where clips[idx].sessionName == session {
-            guard let number = numbers[clips[idx].id] else { continue }
-            let clip = clips[idx]
-            guard clip.clipNumber != number else { continue }
-            clips[idx] = clip.withClipNumber(number)
+        for (idx, clip) in result.clips.enumerated() where clip.sessionName == session {
+            guard let number = result.numbers[clip.id] else { continue }
+            guard clips[idx].clipNumber != number else { continue }
             var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
             entry.clipNumber = number
             updates.append((clip.videoURL, entry))
         }
         saveMetadataEntries(updates)
+        if clips != result.clips {
+            clips = result.clips
+        }
     }
 
     @MainActor
     private func migrateMetadataIfNeeded() {
         let grouped = Dictionary(grouping: clips, by: \.sessionName)
-        var changed = false
+        var updatedClips = clips
         var updates: [(url: URL, entry: ClipMetadataEntry)] = []
         for (_, sessionClips) in grouped {
             guard sessionClips.contains(where: { $0.clipNumber == nil }) else { continue }
@@ -1819,18 +1988,17 @@ class ClipManager: ObservableObject {
             )
             for clip in sessionClips {
                 guard let number = numbers[clip.id] else { continue }
-                if let idx = clips.firstIndex(where: { $0.id == clip.id }) {
-                    clips[idx] = clips[idx].withClipNumber(number)
+                if let idx = updatedClips.firstIndex(where: { $0.id == clip.id }) {
+                    updatedClips[idx] = updatedClips[idx].withClipNumber(number)
                 }
                 var entry = getMetadataEntry(for: clip.videoURL) ?? ClipMetadataEntry()
                 entry.clipNumber = number
                 updates.append((clip.videoURL, entry))
-                changed = true
             }
         }
         saveMetadataEntries(updates)
-        if changed {
-            objectWillChange.send()
+        if updatedClips != clips {
+            clips = updatedClips
         }
     }
 

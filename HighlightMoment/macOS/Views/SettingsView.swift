@@ -12,6 +12,9 @@ struct SettingsView: View {
     @ObservedObject var settings = SettingsService.shared
     @ObservedObject private var theme = ThemeManager.shared
     @EnvironmentObject var localization: LocalizationManager
+    // 与 HUD 顶栏开关共用同一 UserDefaults key，保持双向实时同步
+    @AppStorage(LiveVisionSettings.liveVisionPreviewKey) private var liveVisionPreviewEnabled: Bool = LiveVisionSettings.liveVisionPreviewDefault
+    @AppStorage(LiveVisionSettings.goalFlyCaptureKey) private var goalFlyEnabled: Bool = LiveVisionSettings.goalFlyCaptureDefault
     @State private var showAdvancedOptions = false
     @State private var revealGeminiKey = false
     @State private var revealDecisionKey = false
@@ -105,7 +108,48 @@ struct SettingsView: View {
                         }
                     }
                 }
-                
+
+                // 1.5 工作台视觉（实时识别可视化 + 进球飞入托盘，与分析 HUD 顶栏开关实时同步）
+                settingsCard(
+                    icon: "sparkles",
+                    iconColor: .neonGreen,
+                    title: localization.t("settings_section_vision_title")
+                ) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        toggleRow(
+                            icon: "eye.fill",
+                            iconColor: .neonGreen,
+                            title: localization.t("settings_live_vision_title"),
+                            subtitle: localization.t("settings_live_vision_desc"),
+                            isOn: Binding(
+                                get: { liveVisionPreviewEnabled },
+                                set: { newValue in
+                                    liveVisionPreviewEnabled = newValue
+                                    settings.liveVisionPreview = newValue
+                                }
+                            ),
+                            tint: .neonGreen
+                        )
+
+                        Divider().background(Color.white.opacity(0.08))
+
+                        toggleRow(
+                            icon: "sparkles",
+                            iconColor: .brandOrange,
+                            title: localization.t("settings_goal_fly_title"),
+                            subtitle: localization.t("settings_goal_fly_desc"),
+                            isOn: Binding(
+                                get: { goalFlyEnabled },
+                                set: { newValue in
+                                    goalFlyEnabled = newValue
+                                    settings.goalFlyCapture = newValue
+                                }
+                            ),
+                            tint: .brandOrange
+                        )
+                    }
+                }
+
                 // 2. 检测与剪辑（核心常用配置）
                 settingsCard(
                     icon: "scissors",

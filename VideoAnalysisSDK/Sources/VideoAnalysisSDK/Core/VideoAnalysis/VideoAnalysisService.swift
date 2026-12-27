@@ -8,6 +8,48 @@ import Foundation
 import AVFoundation
 import CoreVideo
 
+/// 实时预览节拍器：按视频 PTS 对齐墙钟，支持首次调用、倍率切换与时间戳回退自动重锚定。
+struct PreviewPaceClock {
+    private(set) var anchorPTS: TimeInterval?
+    private(set) var anchorWall: CFTimeInterval = 0
+    private(set) var anchoredRate: Double?
+
+    /// 归一化倍率：nil / 非正 / 非有限值均视为全速（返回 nil）
+    static func normalizedRate(_ rate: Double?) -> Double? {
+        guard let rate, rate.isFinite, rate > 0 else { return nil }
+        return rate
+    }
+
+    mutating func reset() {
+        anchorPTS = nil
+        anchorWall = 0
+        anchoredRate = nil
+    }
+
+    /// 返回当前帧处理前需要等待的墙钟秒数；nil 表示无需节流（全速）。
+    mutating func waitSeconds(
+        timestamp: TimeInterval,
+        wallNow: CFTimeInterval,
+        rate: Double?
+    ) -> TimeInterval? {
+        guard let rate = Self.normalizedRate(rate) else {
+            reset()
+            return nil
+        }
+        let needsAnchor = anchorPTS == nil
+            || anchoredRate != rate
+            || timestamp < (anchorPTS ?? timestamp)
+        if needsAnchor {
+            anchorPTS = timestamp
+            anchorWall = wallNow
+            anchoredRate = rate
+            return nil
+        }
+        let targetWall = anchorWall + (timestamp - (anchorPTS ?? timestamp)) / rate
+        return max(0, targetWall - wallNow)
+    }
+}
+
 /// 视频分析服务实现
 public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     
@@ -23,6 +65,10 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     private var _isPaused = false
     private let runningLock = NSLock()
     private let pauseLock = NSLock()
+    private let previewPaceLock = NSLock()
+    private var _previewPaceRate: Double?
+    private let previewEnableLock = NSLock()
+    private var _livePreviewEnabled = true
     
     private var eventCount = 0
     private var detectedEvents: [AnalysisEvent] = []
@@ -35,6 +81,32 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     private var netMotionSamples: [NetMotionSample] = []
     private var pendingMotionEvents: [(event: AnalysisEvent, timestamp: TimeInterval)] = []
     private var lastBallBoxes: [CGRect] = []
+    /// 实时预览发射器（仅 `config.livePreview != nil` 且存在可视化回调时创建）
+    private var previewEmitter: LivePreviewEmitter?
+
+    /// 实时可视化是否真正生效（配置开启 + 至少一个可视化回调）
+    private var livePreviewActive: Bool {
+        guard config.livePreview != nil else { return false }
+        return callbacks?.onLivePreview != nil || callbacks?.onGoalCaptured != nil
+    }
+
+    /// 可视化开启时额外纳入的标签（仅用于推理后过滤，不改变 logicService 的判定标签集合）
+    private var previewExpandedLabels: Set<String> {
+        guard livePreviewActive, let preview = config.livePreview else { return [] }
+        var labels = config.targetLabels
+            .union(config.hoopFallbackLabels)
+            .union(config.objectLabels)
+        if preview.includePerson {
+            labels.formUnion(preview.personLabels)
+        }
+        return labels
+    }
+
+    /// 应用标签过滤：仅在实时可视化生效时扩充可视化类别；关闭时与原有逻辑完全一致
+    private func applyLabelFilter(_ base: Set<String>) {
+        let extra = previewExpandedLabels
+        inferenceService.updateLabelFilter(extra.isEmpty ? base : base.union(extra))
+    }
     /// 最近几秒的篮球检测位置，供升级前的球位置检查使用。
     private var ballSightings: [BallSighting] = []
 
@@ -122,12 +194,12 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             let dynamicLabels = config.targetLabels
                 .union(config.hoopFallbackLabels)
                 .union(config.objectLabels)
-            inferenceService.updateLabelFilter(dynamicLabels)
+            applyLabelFilter(dynamicLabels)
             inferenceService.updateRegionOfInterest(nil)
         } else if let preset = config.initialCalibratedBox, preset.width > 0.005, preset.height > 0.005 {
-            inferenceService.updateLabelFilter(config.objectLabels)
+            applyLabelFilter(config.objectLabels)
         } else {
-            inferenceService.updateLabelFilter(config.targetLabels.union(config.hoopFallbackLabels))
+            applyLabelFilter(config.targetLabels.union(config.hoopFallbackLabels))
             inferenceService.updateRegionOfInterest(nil)
         }
 
@@ -153,7 +225,68 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         setPausedState(false)
         notifyLog(VideoAnalysisLocalization.string("video_analysis.log.resumed", default: "▶️ Analysis resumed"))
     }
-    
+
+    /// 设置实时预览节拍倍率（nil = 全速不节流；1.0 = 1× 实时；2.0 = 2× 实时）
+    /// 仅当配置开启 `livePreview` 时生效；线程安全，可分析中途随时切换
+    public func setPreviewPaceRate(_ rate: Double?) {
+        let normalized = PreviewPaceClock.normalizedRate(rate)
+        previewPaceLock.lock()
+        _previewPaceRate = normalized
+        previewPaceLock.unlock()
+    }
+
+    private func currentPreviewPaceRate() -> Double? {
+        previewPaceLock.lock()
+        defer { previewPaceLock.unlock() }
+        return _previewPaceRate
+    }
+
+    /// 动态开关实时预览画面 / 进球抓拍生成；线程安全，可分析中途随时切换
+    public func setLivePreviewEnabled(_ enabled: Bool) {
+        previewEnableLock.lock()
+        _livePreviewEnabled = enabled
+        previewEnableLock.unlock()
+    }
+
+    private func currentLivePreviewEnabled() -> Bool {
+        previewEnableLock.lock()
+        defer { previewEnableLock.unlock() }
+        return _livePreviewEnabled
+    }
+
+    /// 以 15ms 短切片等待到目标墙钟时刻，期间持续检查运行/暂停状态与倍率变化
+    private func waitForPreviewPace(timestamp: TimeInterval, paceClock: inout PreviewPaceClock) {
+        while isRunning && !isPaused {
+            let now = CFAbsoluteTimeGetCurrent()
+            guard let wait = paceClock.waitSeconds(
+                timestamp: timestamp,
+                wallNow: now,
+                rate: currentPreviewPaceRate()
+            ) else {
+                return
+            }
+            if wait <= 0.0005 {
+                return
+            }
+            Thread.sleep(forTimeInterval: min(0.015, wait))
+        }
+        paceClock.reset()
+        if isPaused {
+            while isPaused && isRunning {
+                Thread.sleep(forTimeInterval: 0.02)
+            }
+            paceClock.reset()
+            if isRunning {
+                // 恢复后以当前待处理帧重新锚定，不补跑暂停期间的视频时间
+                _ = paceClock.waitSeconds(
+                    timestamp: timestamp,
+                    wallNow: CFAbsoluteTimeGetCurrent(),
+                    rate: currentPreviewPaceRate()
+                )
+            }
+        }
+    }
+
     // MARK: - 私有方法
     
     private func runAnalysisLoop(videoURL: URL) {
@@ -246,6 +379,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         let totalDuration = max(0.001, endTime - startTime)
         var shouldComplete = false
         var lastRimCheckTime: TimeInterval = startTime
+        var paceClock = PreviewPaceClock()
 
         netMotionSampler.reset()
         netMotionSamples.removeAll()
@@ -253,10 +387,26 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         lastBallBoxes.removeAll()
         ballSightings.removeAll()
 
+        // 实时预览发射器：仅当配置开启且存在可视化回调时创建；关闭时完全为 nil
+        if livePreviewActive, let previewConfig = config.livePreview {
+            previewEmitter = LivePreviewEmitter(
+                config: config,
+                previewConfig: previewConfig,
+                emitsPreviewFrames: callbacks?.onLivePreview != nil,
+                emitsGoalCaptures: callbacks?.onGoalCaptured != nil
+            )
+        } else {
+            previewEmitter = nil
+        }
+
         while isRunning && !shouldComplete {
             autoreleasepool {
-                while isPaused && isRunning {
-                    Thread.sleep(forTimeInterval: 0.1)
+                if isPaused {
+                    paceClock.reset()
+                    while isPaused && isRunning {
+                        Thread.sleep(forTimeInterval: 0.1)
+                    }
+                    paceClock.reset()
                 }
 
                 guard isRunning else {
@@ -271,6 +421,17 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 }
 
                 let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+
+                // 实时预览节拍：仅 config.livePreview != nil 且 paceRate != nil 时节流；
+                // 全速（nil）时零等待，保持原有分析吞吐
+                if config.livePreview != nil {
+                    waitForPreviewPace(timestamp: timestamp, paceClock: &paceClock)
+                    guard isRunning else {
+                        shouldComplete = true
+                        return
+                    }
+                }
+
                 recordNetMotion(pixelBuffer: pixelBuffer, timestamp: timestamp, swapsAxes: swapsAxes)
 
                 // 基于 PTS 时间戳的自适应采样：兼容 24/30/60/120fps，避免 60fps 素材白耗双倍推理算力
@@ -294,7 +455,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
 
                 if dueForPeriodicCheck {
                     inferenceService.updateRegionOfInterest(nil)
-                    inferenceService.updateLabelFilter(
+                    applyLabelFilter(
                         config.targetLabels
                             .union(config.hoopFallbackLabels)
                             .union(config.objectLabels)
@@ -317,7 +478,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 }
 
                 if dueForPeriodicCheck {
-                    inferenceService.updateLabelFilter(config.objectLabels)
+                    applyLabelFilter(config.objectLabels)
                     lastRimCheckTime = timestamp
                     let prevRim = logicService.lockedRimBox
                     logicService.checkPeriodicRimRecalibration(objects: objects, timestamp: timestamp)
@@ -341,6 +502,33 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 if config.cameraMode == .dynamic, logicService.didSnapDynamicRim, let snappedBox = logicService.lockedRimBox {
                     notifyEvent(.calibrated(box: snappedBox))
                 }
+
+                // 实时预览：墙钟节流生成缩略帧与检测框；仅读取状态，不改变任何判定
+                var iterationFrame: LivePreviewFrame?
+                if currentLivePreviewEnabled(), let emitter = previewEmitter {
+                    // 节拍模式下允许预览提升到 24...30fps；全速模式保持原 15fps 上限
+                    emitter.setPacingActive(currentPreviewPaceRate() != nil)
+                    let wallNow = CFAbsoluteTimeGetCurrent()
+                    if emitter.consumePreviewSlot(now: wallNow),
+                       let frame = emitter.makePreviewFrame(
+                           pixelBuffer: pixelBuffer,
+                           orientation: orientation,
+                           objects: objects,
+                           logicService: logicService,
+                           timestamp: timestamp
+                       ) {
+                        iterationFrame = frame
+                        notifyLivePreview(frame)
+                    }
+                    emitter.recordSnapshotIfNeeded(
+                        pixelBuffer: pixelBuffer,
+                        orientation: orientation,
+                        objects: objects,
+                        logicService: logicService,
+                        timestamp: timestamp
+                    )
+                }
+
                 if let event {
                     if case .calibrated(let box) = event,
                        config.cameraMode == .fixed,
@@ -349,7 +537,14 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                         inferenceService.updateRegionOfInterest(roi)
                         notifyLog(VideoAnalysisLocalization.format("video_analysis.log.roi_enabled", default: "🔍 Enabled high-resolution locked-rim ROI (%.2f×%.2f)", Double(roi.width), Double(roi.height)))
                     }
-                    handleOrDeferEvent(event, videoURL: videoURL)
+                    handleOrDeferEvent(
+                        event,
+                        videoURL: videoURL,
+                        pixelBuffer: pixelBuffer,
+                        orientation: orientation,
+                        fallbackFrame: iterationFrame,
+                        objects: objects
+                    )
                 }
                 pumpMotionVerification(at: timestamp, videoURL: videoURL)
 
@@ -369,6 +564,7 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
             handleOrDeferEvent(event, videoURL: videoURL)
         }
         flushMotionVerification(videoURL: videoURL)
+        previewEmitter = nil
 
         reader.cancelReading()
         inferenceService.updateRegionOfInterest(nil)
@@ -428,10 +624,24 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         }
     }
 
-    private func handleOrDeferEvent(_ event: AnalysisEvent, videoURL: URL) {
+    private func handleOrDeferEvent(
+        _ event: AnalysisEvent,
+        videoURL: URL,
+        pixelBuffer: CVPixelBuffer? = nil,
+        orientation: CGImagePropertyOrientation = .up,
+        fallbackFrame: LivePreviewFrame? = nil,
+        objects: [DetectedObject] = []
+    ) {
         guard config.netMotionVerification,
               case .eventDetected(let timestamp, _, _, _) = event else {
-            handleEvent(event, videoURL: videoURL)
+            handleEvent(
+                event,
+                videoURL: videoURL,
+                pixelBuffer: pixelBuffer,
+                orientation: orientation,
+                fallbackFrame: fallbackFrame,
+                objects: objects
+            )
             return
         }
         pendingMotionEvents.append((event, timestamp))
@@ -576,7 +786,14 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
         )
     }
 
-    private func handleEvent(_ event: AnalysisEvent, videoURL: URL) {
+    private func handleEvent(
+        _ event: AnalysisEvent,
+        videoURL: URL,
+        pixelBuffer: CVPixelBuffer? = nil,
+        orientation: CGImagePropertyOrientation = .up,
+        fallbackFrame: LivePreviewFrame? = nil,
+        objects: [DetectedObject] = []
+    ) {
         switch event {
         case .calibrating(let current, let target):
             notifyEvent(event)
@@ -596,14 +813,14 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 let dynamicLabels = config.targetLabels
                     .union(config.hoopFallbackLabels)
                     .union(config.objectLabels)
-                inferenceService.updateLabelFilter(dynamicLabels)
+                applyLabelFilter(dynamicLabels)
                 notifyLog(VideoAnalysisLocalization.string("video_analysis.log.calibration_complete_dynamic", default: "\n✅ Initial rim lock complete (dynamic mode)"))
                 notifyLog(VideoAnalysisLocalization.format("video_analysis.log.initial_position", default: "   • Initial position: x=%.3f, y=%.3f", Double(box.origin.x), Double(box.origin.y)))
                 notifyLog(VideoAnalysisLocalization.format("video_analysis.log.initial_size", default: "   • Initial size: w=%.3f, h=%.3f", Double(box.size.width), Double(box.size.height)))
                 notifyLog(VideoAnalysisLocalization.string("video_analysis.log.dynamic_tracking_note", default: "   • Continuing per-frame rim tracking (hoop-first / rim fallback)\n"))
             } else {
                 // 固定机位：篮筐位置已锁定，后续仅检测篮球，不再检测篮筐
-                inferenceService.updateLabelFilter(config.objectLabels)
+                applyLabelFilter(config.objectLabels)
                 notifyLog(VideoAnalysisLocalization.string("video_analysis.log.calibration_complete_fixed", default: "\n✅ Calibration complete"))
                 notifyLog(VideoAnalysisLocalization.format("video_analysis.log.target_position", default: "   • Target position: x=%.3f, y=%.3f", Double(box.origin.x), Double(box.origin.y)))
                 notifyLog(VideoAnalysisLocalization.format("video_analysis.log.target_size", default: "   • Target size: w=%.3f, h=%.3f", Double(box.size.width), Double(box.size.height)))
@@ -626,6 +843,19 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
                 evidence: evidence
             )
             detectedEvents.append(enrichedEvent)
+            if currentLivePreviewEnabled(),
+               let capture = previewEmitter?.captureGoal(
+                index: globalIndex,
+                timestamp: timestamp,
+                verdict: verdict,
+                pixelBuffer: pixelBuffer,
+                orientation: orientation,
+                fallbackFrame: fallbackFrame,
+                objects: objects,
+                logicService: logicService
+            ) {
+                notifyGoalCaptured(capture)
+            }
             notifyEvent(enrichedEvent)
             let minutes = Int(timestamp) / 60
             let seconds = Int(timestamp) % 60
@@ -829,6 +1059,18 @@ public final class VideoAnalysisService: VideoAnalysisServiceProtocol {
     private func notifyClipCreated(_ result: ClipResult) {
         DispatchQueue.main.async { [weak self] in
             self?.callbacks?.onClipCreated?(result)
+        }
+    }
+
+    private func notifyLivePreview(_ frame: LivePreviewFrame) {
+        DispatchQueue.main.async { [weak self] in
+            self?.callbacks?.onLivePreview?(frame)
+        }
+    }
+
+    private func notifyGoalCaptured(_ capture: GoalCapturedFrame) {
+        DispatchQueue.main.async { [weak self] in
+            self?.callbacks?.onGoalCaptured?(capture)
         }
     }
     

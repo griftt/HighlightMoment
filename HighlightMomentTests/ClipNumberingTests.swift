@@ -28,6 +28,7 @@ struct ClipNumberingTests {
     }
 
     private func clip(
+        id: UUID = UUID(),
         name: String = "a",
         clipNumber: Int? = 3,
         verdict: GoalVerdict = .ambiguous,
@@ -37,6 +38,7 @@ struct ClipNumberingTests {
         playerAssignmentSource: PlayerAssignmentSource = .manual
     ) -> HighlightClip {
         HighlightClip(
+            id: id,
             title: name,
             videoURL: URL(fileURLWithPath: "/tmp/\(name).mp4"),
             thumbnail: nil,
@@ -103,22 +105,32 @@ struct ClipNumberingTests {
         #expect(renamed.playerAssignmentSource == original.playerAssignmentSource)
     }
 
-    @Test("相等性对六个新字段逐一敏感")
+    @Test("相等性包含片段 id，并对六个新字段逐一敏感")
     func equalityIsSensitiveToEachNewField() {
         let base = clip()
-        // 仅 id 不同、其余比较字段一致时仍视为相等
-        #expect(base == clip())
+        // 仅 id 不同、其余字段一致时不再视为相等（避免扫描重载后 LazyVGrid 身份漂移）
+        #expect(base != clip())
+        #expect(base == clip(id: base.id))
 
         let variants = [
-            clip(clipNumber: 4),
-            clip(verdict: .made),
-            clip(selectionStatus: .pending),
-            clip(selectionStatusBeforeExclusion: .excluded),
-            clip(evidence: nil),
-            clip(playerAssignmentSource: .auto)
+            clip(id: base.id, clipNumber: 4),
+            clip(id: base.id, verdict: .made),
+            clip(id: base.id, selectionStatus: .pending),
+            clip(id: base.id, selectionStatusBeforeExclusion: .excluded),
+            clip(id: base.id, evidence: nil),
+            clip(id: base.id, playerAssignmentSource: .auto)
         ]
         for variant in variants {
             #expect(base != variant)
         }
+    }
+
+    @Test("仅缩略图/时长变化时内容等价比较仍为同一片段")
+    func mediaOnlyChangeKeepsContentEquivalent() {
+        let base = clip()
+        let durationChanged = base.withDuration(9)
+        #expect(base != durationChanged)
+        #expect(base.isSameContentIgnoringThumbnailAndDuration(as: durationChanged))
+        #expect(!base.isSameContentIgnoringThumbnailAndDuration(as: clip()))
     }
 }

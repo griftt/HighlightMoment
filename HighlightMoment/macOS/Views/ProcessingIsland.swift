@@ -213,9 +213,15 @@ final class ProcessingIslandPresenter: ObservableObject {
     // MARK: 状态推导
 
     private func handleUpdate(isProcessing: Bool, isPaused: Bool, progress: Double, goalCount: Int) {
-        self.progress = progress
-        self.goalCount = goalCount
-        self.isPaused = isPaused
+        if self.progress != progress {
+            self.progress = progress
+        }
+        if self.goalCount != goalCount {
+            self.goalCount = goalCount
+        }
+        if self.isPaused != isPaused {
+            self.isPaused = isPaused
+        }
 
         if wasProcessing && !isProcessing {
             recordOutcome()
@@ -264,8 +270,14 @@ final class ProcessingIslandPresenter: ObservableObject {
         }
         if let screen = preferredScreen ?? NSApp.mainWindow?.screen ?? NSScreen.main {
             let inset = menuBarInset(for: screen)
-            menuBarInset = inset > 0 ? inset : ProcessingIslandPanel.menuBarFallbackHeight
-            notchWidth = notchWidth(for: screen)
+            let resolvedInset = inset > 0 ? inset : ProcessingIslandPanel.menuBarFallbackHeight
+            if menuBarInset != resolvedInset {
+                menuBarInset = resolvedInset
+            }
+            let resolvedNotchWidth = notchWidth(for: screen)
+            if notchWidth != resolvedNotchWidth {
+                notchWidth = resolvedNotchWidth
+            }
         }
 
         let next = IslandState.phase(
@@ -304,7 +316,9 @@ final class ProcessingIslandPresenter: ObservableObject {
 
     private func apply(_ next: IslandPhase) {
         let previous = phase
-        phase = next
+        if previous != next {
+            phase = next
+        }
 
         switch next {
         case .hidden:
