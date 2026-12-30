@@ -81,7 +81,14 @@ mod onnx_backend {
     use std::path::Path;
     use std::sync::OnceLock;
 
-    use ort::ep::{self, ExecutionProvider as _};
+    use ort::ep;
+    #[cfg(any(
+        feature = "ep-coreml",
+        feature = "ep-directml",
+        feature = "ep-nnapi",
+        feature = "ep-xnnpack"
+    ))]
+    use ort::ep::ExecutionProvider as _;
     use ort::session::builder::GraphOptimizationLevel;
     use ort::session::Session;
     use ort::value::TensorRef;

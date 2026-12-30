@@ -72,6 +72,10 @@ jobs:
           cargo build --manifest-path cross/Cargo.toml -p cliphoop-cli
           "$BIN" doctor --json
           TMP_DIR="$(mktemp -d)"
+          JSON_TMP_DIR="$TMP_DIR"
+          if [[ "${RUNNER_OS:-}" == "Windows" ]] && command -v cygpath >/dev/null 2>&1; then
+            JSON_TMP_DIR="$(cygpath -m "$TMP_DIR")"
+          fi
           ffmpeg -hide_banner -y -v error -f lavfi -i testsrc=duration=6:size=640x360:rate=30 \
             -f lavfi -i sine=frequency=440:duration=6 \
             -c:v libx264 -pix_fmt yuv420p -c:a aac "$TMP_DIR/synth.mp4"
@@ -79,8 +83,8 @@ jobs:
           test -s "$TMP_DIR/cut.mp4"
           cat > "$TMP_DIR/merge_spec.json" <<EOF
           [
-            {"sourcePath": "$TMP_DIR/synth.mp4", "startSec": 0.5, "endSec": 3.0, "rimAnchorX": 0.5, "rimAnchorY": 0.32, "rotate180": false},
-            {"sourcePath": "$TMP_DIR/synth.mp4", "startSec": 2.0, "endSec": 5.0, "rimAnchorX": 0.5, "rimAnchorY": 0.32, "rotate180": false}
+            {"sourcePath": "$JSON_TMP_DIR/synth.mp4", "startSec": 0.5, "endSec": 3.0, "rimAnchorX": 0.5, "rimAnchorY": 0.32, "rotate180": false},
+            {"sourcePath": "$JSON_TMP_DIR/synth.mp4", "startSec": 2.0, "endSec": 5.0, "rimAnchorX": 0.5, "rimAnchorY": 0.32, "rotate180": false}
           ]
           EOF
           "$BIN" merge --spec "$TMP_DIR/merge_spec.json" --aspect vertical-9x16 --output "$TMP_DIR/merged_9x16.mp4"
@@ -120,6 +124,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf ffmpeg
 
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+
       - name: Cache Cargo (src-tauri)
         uses: Swatinem/rust-cache@v2
         with:
@@ -152,10 +160,16 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK & NDK 28
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android NDK 28
-        run: sdkmanager "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
       - name: Setup pnpm & Node.js
         uses: pnpm/action-setup@v4
@@ -178,9 +192,6 @@ jobs:
 
       - name: Build Android Debug APK (aarch64)
         working-directory: cross/apps/cliphoop-app
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
-          NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
         run: |
           pnpm install --frozen-lockfile || pnpm install
           pnpm build
@@ -190,5 +201,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cliphoop-android-debug-apk
-          path: cross/apps/cliphoop-app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
+          path: cross/apps/cliphoop-app/src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
           if-no-files-found: warn
