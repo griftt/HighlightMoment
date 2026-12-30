@@ -39,6 +39,7 @@ import { CameraGuideModal } from '../shared/CameraGuideModal';
 import {
   BilliardBallBadge,
   CourtBlueprintWatermark,
+  HoopBrandMark,
 } from '../shared/HoopBrandMark';
 import { LiveDetectionStage } from '../shared/LiveDetectionStage';
 import { VideoCanvasPlayer } from '../VideoCanvasPlayer';
@@ -335,21 +336,7 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({
               gap: 9,
             }}
           >
-            <span
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 999,
-                display: 'grid',
-                placeItems: 'center',
-                background: 'color-mix(in srgb, var(--mac-accent) 18%, transparent)',
-                color: 'var(--mac-accent)',
-                boxShadow: '0 0 10px color-mix(in srgb, var(--mac-accent) 42%, transparent)',
-                fontSize: 16,
-              }}
-            >
-              🏀
-            </span>
+            <HoopBrandMark size={32} />
             <span
               style={{
                 fontSize: 20,
@@ -510,10 +497,18 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({
             TAB 1: AI STUDIO / AI 工作台 (DashboardContent.swift)
             ==================================================== */}
         {sidebarTab === 'dashboard' && (
-          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: showImportWizard ? 'hidden' : 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
             {showImportWizard ? (
               /* macOS ImportWizardView Shell */
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+              <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <div
                   style={{
                     padding: '16px 26px',
@@ -542,10 +537,11 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({
                   </button>
                 </div>
 
-                <div style={{ padding: 24, flex: 1, overflowY: 'auto' }}>
+                <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                   <ImportWizard
                     store={store}
                     variant="desktop"
+                    onStartAnalysis={() => setShowImportWizard(false)}
                     onFinishToReview={() => {
                       setShowImportWizard(false);
                       setSidebarTab('results');
@@ -2247,11 +2243,12 @@ export const DesktopApp: React.FC<DesktopAppProps> = ({
                 </span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-                {(['strict', 'balanced', 'loose'] as const).map((dm) => (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                {(['balanced', 'strict'] as const).map((dm) => (
                   <button
                     key={dm}
                     type="button"
+                    data-testid={`mac-detection-mode-${dm}`}
                     className="glass-card"
                     style={{
                       padding: 12,

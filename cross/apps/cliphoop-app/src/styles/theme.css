@@ -556,6 +556,72 @@ button:disabled {
 /* =========================================================
    iOS V3 NATIVE SYSTEM FOR ANDROID (< 900px) (IOSGlassTheme.swift)
    ========================================================= */
+.ios-viewport-stage {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  background:
+    radial-gradient(620px 340px at 50% 8%, rgba(255, 107, 26, 0.09), transparent 64%),
+    #050404;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.ios-phone-frame {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  height: 100%;
+  min-height: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--ios-obsidian);
+  /* Create containing block so fixed/absolute sheets stay strictly inside the phone preview frame */
+  transform: translateZ(0);
+}
+
+@media (min-width: 520px) {
+  .ios-phone-frame {
+    border-inline: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+  }
+}
+
+.ios-settings-section-title {
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--ios-text-3);
+  padding: 0 6px;
+}
+
+.ios-segmented {
+  display: grid;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 3px;
+}
+
+.ios-segmented-btn {
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ios-text-2);
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.ios-segmented-btn.active {
+  background: rgba(255, 107, 26, 0.24);
+  color: #FFFFFF;
+  box-shadow: inset 0 0 0 1px rgba(255, 148, 82, 0.45);
+}
+
 .ios-shell {
   position: relative;
   display: flex;

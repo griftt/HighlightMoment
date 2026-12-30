@@ -21,7 +21,7 @@ export const CameraGuideModal: React.FC<CameraGuideModalProps> = ({
       <div
         className="ios-shell"
         data-testid="ios-camera-guide-sheet"
-        style={{ position: 'fixed', inset: 0, zIndex: 55 }}
+        style={{ position: 'absolute', inset: 0, zIndex: 55 }}
       >
         <div
           className="ios-ambient-glow"

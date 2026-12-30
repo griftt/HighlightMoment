@@ -159,18 +159,23 @@ describe('Responsive Dual-End UI Flows', () => {
     expect(screen.getByTestId('mac-camera-guide-modal')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Got It/i }));
 
-    // Open 4-Step Import Wizard via dropzone and verify Step 1 (Same Game merge) + Step 2 (180° flip) + Step 3 (Manual rim)
+    // Open 4-Step Import Wizard via dropzone and verify macOS 1:1 Step Bar, Thumbnail + DualThumbSlider, Step 2 (180° flip + Camera + Manual Rim toggle), and Output Summary
     fireEvent.click(screen.getByTestId('mac-import-dropzone'));
     expect(
       await screen.findByText(/Merge as Same Game Session/i)
     ).toBeInTheDocument();
+    expect(screen.getByTestId('mac-wizard-stepbar')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId('wizard-source-row-0')).toBeInTheDocument();
+      expect(screen.getByTestId('wizard-source-thumb-0')).toBeInTheDocument();
     });
+    expect(screen.getAllByTestId('dual-thumb-range-slider').length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByTestId('wizard-next-btn'));
     expect(screen.getByTestId('wizard-rotate-180-btn')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('wizard-next-btn'));
     expect(screen.getByTestId('wizard-manual-rim-toggle')).toBeInTheDocument();
+    // Next goes directly to Output confirmation when manualRimEnabled is off
+    fireEvent.click(screen.getByTestId('wizard-next-btn'));
+    expect(screen.getByTestId('mac-wizard-output-step')).toBeInTheDocument();
 
     // Navigate to Library Level 1 -> Level 2 immersive Review Workbench (auto-collapses sidebar)
     fireEvent.click(screen.getByTestId('mac-nav-results'));
@@ -189,7 +194,7 @@ describe('Responsive Dual-End UI Flows', () => {
     expect(screen.getByText('By Player')).toBeInTheDocument();
     expect(screen.getByText(/9:16 Vertical Center Crop/i)).toBeInTheDocument();
 
-    // Return to Library, verify sidebar restores, and inspect Settings 4 macOS dark themes
+    // Return to Library, verify sidebar restores, and inspect Settings 4 macOS dark themes + strictly 2 detection modes
     fireEvent.click(screen.getByTestId('mac-back-to-library-btn'));
     expect(await screen.findByTestId('mac-sidebar')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('mac-nav-settings'));
@@ -198,9 +203,13 @@ describe('Responsive Dual-End UI Flows', () => {
     expect(screen.getByTestId('mac-theme-obsidianCyan')).toBeInTheDocument();
     expect(screen.getByTestId('mac-theme-royalGold')).toBeInTheDocument();
     expect(screen.getByTestId('mac-theme-proMono')).toBeInTheDocument();
+    expect(screen.getByTestId('mac-detection-mode-balanced')).toBeInTheDocument();
+    expect(screen.getByTestId('mac-detection-mode-strict')).toBeInTheDocument();
+    expect(screen.queryByTestId('mac-detection-mode-loose')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^High Recall$/)).not.toBeInTheDocument();
   });
 
-  it('renders Android Mobile matching native iOS V3 3-tab dock, Home single CTA, Me stats, and TikTok vertical swipe review with auto-next on Drop (剔除)', async () => {
+  it('renders Android Mobile matching native iOS V3 phone frame, 3-tab dock, full IOSSettingsView (2-tier mode), and TikTok vertical swipe review with auto-next on Drop (剔除)', async () => {
     const client = createMockIpcAdapter({ tickIntervalMs: 10 });
     render(
       <App
@@ -211,6 +220,7 @@ describe('Responsive Dual-End UI Flows', () => {
       />
     );
 
+    expect(await screen.findByTestId('ios-phone-frame')).toBeInTheDocument();
     expect(await screen.findByTestId('mobile-shell')).toBeInTheDocument();
     expect(screen.getByTestId('ios-floating-tab-dock')).toBeInTheDocument();
     expect(screen.getByTestId('mobile-single-import-cta')).toHaveTextContent(
@@ -222,9 +232,18 @@ describe('Responsive Dual-End UI Flows', () => {
     expect(screen.getByTestId('ios-camera-guide-sheet')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /知道了|Got It/i }));
 
-    // Check Me tab flagship stats hero and return to Home
+    // Check Me tab flagship stats hero + full IOSSettingsView (strictly 2 detection modes: 均衡 / 严格)
     fireEvent.click(screen.getByRole('button', { name: '我的' }));
     expect(await screen.findByTestId('ios-me-stats-hero')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('设置'));
+    expect(await screen.findByTestId('ios-settings-view')).toBeInTheDocument();
+    expect(screen.getByTestId('ios-detection-mode-balanced')).toHaveTextContent('均衡');
+    expect(screen.getByTestId('ios-detection-mode-strict')).toHaveTextContent('严格');
+    expect(screen.queryByText(/宽松/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('ios-settings-camera-fixed')).toBeInTheDocument();
+    expect(screen.getByTestId('ios-clear-cache-btn')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('ios-settings-done-btn'));
+
     fireEvent.click(screen.getByRole('button', { name: '首页' }));
 
     // Tap latest game hero card to enter TikTok/Douyin-style vertical swipe review
@@ -248,5 +267,37 @@ describe('Responsive Dual-End UI Flows', () => {
         'Goal #02'
       );
     });
+  });
+
+  it('renders 0-session real empty state cleanly inside phone frame with first-run hero, guide tile, and Import CTA', async () => {
+    const baseClient = createMockIpcAdapter({ tickIntervalMs: 10 });
+    const emptyClient = {
+      ...baseClient,
+      listSessions: async () => [],
+    };
+    render(
+      <App
+        client={emptyClient}
+        initialLocale="zh-CN"
+        initialViewportOverride="mobile"
+        skipMobileSplash
+      />
+    );
+
+    expect(await screen.findByTestId('ios-phone-frame')).toBeInTheDocument();
+    expect(await screen.findByTestId('ios-first-run-hero')).toHaveTextContent(
+      '打完球，集锦自动就位'
+    );
+    expect(screen.getByTestId('ios-empty-guide-tile')).toBeInTheDocument();
+    expect(screen.getByTestId('mobile-single-import-cta')).toHaveTextContent(
+      '导入比赛'
+    );
+    expect(screen.getByTestId('cliphoop-brand-icon')).toBeInTheDocument();
+
+    // Highlights tab in 0-session state renders empty library card cleanly
+    fireEvent.click(screen.getByRole('button', { name: '高光' }));
+    expect(await screen.findByTestId('ios-games-empty-card')).toHaveTextContent(
+      '暂无精彩集锦'
+    );
   });
 });

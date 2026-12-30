@@ -164,7 +164,8 @@ export function useClipHoopStore(client: IpcClient) {
       setSessions(list);
       if (persistedSettings) {
         setSettingsState({
-          detectionMode: persistedSettings.detectionMode,
+          detectionMode:
+            persistedSettings.detectionMode === 'strict' ? 'strict' : 'balanced',
           cameraMode: persistedSettings.cameraMode,
           leadSec: persistedSettings.leadSec,
           trailSec: persistedSettings.trailSec,
@@ -211,13 +212,27 @@ export function useClipHoopStore(client: IpcClient) {
   const pickSources = useCallback(async () => {
     const picked = await client.pickVideoFiles();
     if (picked.length === 0) return [];
+    const normalized = picked.map((src) => {
+      const safeDuration =
+        Number.isFinite(src.durationSec) && src.durationSec > 0
+          ? src.durationSec
+          : 60;
+      return {
+        ...src,
+        durationSec: safeDuration,
+        rangeStartSec: 0,
+        rangeEndSec: safeDuration,
+      };
+    });
     setImportDraft((prev) => ({
       ...prev,
-      sources: [...prev.sources, ...picked],
+      sources: [...prev.sources, ...normalized],
       mergeAsSameGame:
-        prev.sources.length + picked.length > 1 ? true : prev.mergeAsSameGame,
+        prev.sources.length + normalized.length > 1
+          ? true
+          : prev.mergeAsSameGame,
     }));
-    return picked;
+    return normalized;
   }, [client]);
 
   const removeSource = useCallback((sourceId: string) => {

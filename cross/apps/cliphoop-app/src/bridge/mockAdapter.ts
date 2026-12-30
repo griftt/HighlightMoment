@@ -297,11 +297,16 @@ function createSeedSessions(): SessionDetail[] {
 
 export interface MockAdapterOptions {
   tickIntervalMs?: number;
+  emptySessions?: boolean;
 }
 
 export function createMockIpcAdapter(options: MockAdapterOptions = {}): IpcClient {
   const tickIntervalMs = options.tickIntervalMs ?? 380;
-  const sessions = createSeedSessions();
+  const startEmpty =
+    options.emptySessions ??
+    (typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('empty') === '1');
+  const sessions = startEmpty ? [] : createSeedSessions();
   const analysisListeners = new Set<(event: AnalysisProgressEvent) => void>();
   const exportListeners = new Set<(event: ExportProgressEvent) => void>();
 

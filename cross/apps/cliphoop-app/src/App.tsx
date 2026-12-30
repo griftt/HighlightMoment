@@ -44,11 +44,15 @@ const ClipHoopRoot: React.FC<{
           onChangeViewportOverride={setOverride}
         />
       ) : (
-        <MobileApp
-          store={store}
-          skipSplash={skipMobileSplash}
-          onSwitchToDesktop={() => setOverride('desktop')}
-        />
+        <div className="ios-viewport-stage" data-testid="ios-viewport-stage">
+          <div className="ios-phone-frame" data-testid="ios-phone-frame">
+            <MobileApp
+              store={store}
+              skipSplash={skipMobileSplash}
+              onSwitchToDesktop={() => setOverride('desktop')}
+            />
+          </div>
+        </div>
       )}
 
       {store.toast && (

@@ -1,5 +1,5 @@
 export type CameraMode = 'fixed' | 'dynamic';
-export type DetectionMode = 'strict' | 'balanced' | 'loose';
+export type DetectionMode = 'strict' | 'balanced';
 export type ClipVerdict = 'pending' | 'keep' | 'excluded';
 export type ExportMode = 'single' | 'merged' | 'perPlayer';
 export type AspectRatio = 'original' | 'vertical9x16';

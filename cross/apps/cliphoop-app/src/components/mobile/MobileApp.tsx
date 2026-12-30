@@ -6,10 +6,12 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Cpu,
   Download,
   Film,
   Globe,
   Grid2x2,
+  HardDrive,
   Home,
   List,
   Monitor,
@@ -87,6 +89,17 @@ export const MobileApp: React.FC<MobileAppProps> = ({
   const [showCameraGuide, setShowCameraGuide] = useState(false);
   const [showSettingsSheet, setShowSettingsSheet] = useState(false);
   const [showGroupingSheet, setShowGroupingSheet] = useState(false);
+  const [iosThemeId, setIosThemeId] = useState<
+    'courtOrange' | 'obsidianCyan' | 'royalGold' | 'proMono'
+  >('courtOrange');
+  const [importCacheMb, setImportCacheMb] = useState<number>(12.4);
+  const [confirmClearCache, setConfirmClearCache] = useState(false);
+  const [cacheFeedback, setCacheFeedback] = useState<string | null>(null);
+  const isAnalyzing = Boolean(
+    store.analysisProgress &&
+      store.analysisProgress.stage !== 'done' &&
+      store.analysisProgress.stage !== 'stopped'
+  );
 
   // Import Pre-flight State (StudioImportSheetView)
   const [presetExpanded, setPresetExpanded] = useState(false);
@@ -602,6 +615,33 @@ export const MobileApp: React.FC<MobileAppProps> = ({
                         {cm === 'fixed'
                           ? t('settings.camera_mode_fixed')
                           : t('settings.camera_mode_dynamic')}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                    {(['balanced', 'strict'] as const).map((dm) => (
+                      <button
+                        key={dm}
+                        type="button"
+                        style={{
+                          padding: 8,
+                          borderRadius: 10,
+                          fontSize: 12,
+                          fontWeight: 600,
+                          background:
+                            store.settings.detectionMode === dm
+                              ? 'var(--ios-glass-hi-fill)'
+                              : 'rgba(255,255,255,0.05)',
+                          border:
+                            store.settings.detectionMode === dm
+                              ? '1px solid var(--ios-glass-hi-border)'
+                              : '1px solid var(--ios-hairline)',
+                        }}
+                        onClick={() =>
+                          store.setSettings((prev) => ({ ...prev, detectionMode: dm }))
+                        }
+                      >
+                        {t(`settings.mode_${dm}`)}
                       </button>
                     ))}
                   </div>
@@ -1860,7 +1900,7 @@ export const MobileApp: React.FC<MobileAppProps> = ({
               </div>
             </div>
 
-            {/* Featured Latest Game Hero Card (16:10.2, r=20) */}
+            {/* Featured Latest Game Hero Card OR 1:1 HomeTabView.swift First-Run Empty Hero (16:10.2, maxHeight 240) */}
             {latestSession ? (
               <button
                 type="button"
@@ -1870,6 +1910,8 @@ export const MobileApp: React.FC<MobileAppProps> = ({
                   position: 'relative',
                   width: '100%',
                   aspectRatio: '16 / 10.2',
+                  maxHeight: 240,
+                  minHeight: 196,
                   borderRadius: 20,
                   overflow: 'hidden',
                   border: '1px solid rgba(255,255,255,0.16)',
@@ -1884,7 +1926,7 @@ export const MobileApp: React.FC<MobileAppProps> = ({
               >
                 <div style={{ display: 'grid', gap: 3, zIndex: 1 }}>
                   <span style={{ fontSize: 10.5, fontWeight: 750, letterSpacing: '1px', color: '#FF8C42' }}>
-                    {isCN ? '最新场次' : 'LATEST GAME'}
+                    {isCN ? '最近一场' : 'LATEST GAME'}
                   </span>
                   <div style={{ fontSize: 20, fontWeight: 750, color: '#F8F6F4' }}>
                     {latestSession.name}
@@ -1912,53 +1954,160 @@ export const MobileApp: React.FC<MobileAppProps> = ({
               </button>
             ) : (
               <div
-                className="ios-glass-card"
+                data-testid="ios-first-run-hero"
                 style={{
+                  position: 'relative',
+                  width: '100%',
                   aspectRatio: '16 / 10.2',
-                  display: 'grid',
-                  placeItems: 'center',
-                  padding: 18,
-                  textAlign: 'center',
+                  maxHeight: 240,
+                  minHeight: 196,
+                  borderRadius: 20,
+                  overflow: 'hidden',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  background: '#120E0C',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'flex-end',
+                  textAlign: 'left',
                 }}
               >
-                <HoopBrandMark size={62} />
-                <strong style={{ fontSize: 19 }}>
-                  {isCN ? '每一记进球，随手可发' : 'Every Make, Ready to Share'}
-                </strong>
+                {/* Warm Orange Top-Right Radial Glow (1:1 HomeTabView.swift firstRunHeroCard) */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background:
+                      'radial-gradient(210px 180px at 78% 22%, rgba(255,107,26,0.34), transparent 72%)',
+                    pointerEvents: 'none',
+                  }}
+                />
+                {/* Centered Brand Mark offset upward -24px */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'grid',
+                    placeItems: 'center',
+                    transform: 'translateY(-24px)',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <HoopBrandMark size={62} />
+                </div>
+                {/* Bottom Obsidian Scrim */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background:
+                      'linear-gradient(180deg, transparent 36%, rgba(8,7,7,0.92) 100%)',
+                    pointerEvents: 'none',
+                  }}
+                />
+                {/* Bottom-Left Headline & Subheadline */}
+                <div style={{ position: 'relative', zIndex: 1, padding: 16, display: 'grid', gap: 5 }}>
+                  <div style={{ fontSize: 20, fontWeight: 750, color: '#F8F6F4', lineHeight: 1.2 }}>
+                    {isCN ? '打完球，集锦自动就位' : 'Every Make, Ready to Share'}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      color: 'var(--ios-text-2)',
+                      lineHeight: 1.45,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {isCN
+                      ? '导入球场录像，自动抓出每一球，按球员一键生成个人集锦。'
+                      : 'Import game footage to automatically clip every bucket and build reels by player.'}
+                  </div>
+                </div>
               </div>
             )}
 
-            {/* 2-Column Shortcut Tiles (All Games + Shooting Guide) */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {/* Shortcut Tiles (1:1 HomeTabView.swift: 2-col HStack when games exist, full-width Shooting Guide w/ chevron when 0 games) */}
+            {store.sessions.length > 0 ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <button
+                  type="button"
+                  className="ios-glass-card"
+                  style={{
+                    padding: 13,
+                    borderRadius: 16,
+                    textAlign: 'left',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    minHeight: 60,
+                  }}
+                  onClick={() => setTab('games')}
+                >
+                  <Film size={17} color="rgba(255,255,255,0.88)" style={{ flexShrink: 0 }} />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 650 }}>
+                      {isCN ? '全部场次' : 'All Games'}
+                    </div>
+                    <div className="mono" style={{ fontSize: 11.5, color: 'var(--ios-text-2)', marginTop: 2 }}>
+                      {isCN ? `${store.sessions.length} 场` : `${store.sessions.length} Games`}
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className="ios-glass-card"
+                  style={{
+                    padding: 13,
+                    borderRadius: 16,
+                    textAlign: 'left',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    minHeight: 60,
+                  }}
+                  onClick={() => setShowCameraGuide(true)}
+                >
+                  <Camera size={17} color="#FF8C42" style={{ flexShrink: 0 }} />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 650 }}>
+                      {isCN ? '拍摄指南' : 'Shooting Guide'}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--ios-text-2)', marginTop: 2 }}>
+                      {isCN ? '机位与 1080p/4K' : '1080p/4K & Angles'}
+                    </div>
+                  </div>
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
                 className="ios-glass-card"
-                style={{ padding: 13, textAlign: 'left', display: 'grid', gap: 6 }}
-                onClick={() => setTab('games')}
-              >
-                <Film size={17} color="rgba(255,255,255,0.88)" />
-                <div style={{ fontSize: 13.5, fontWeight: 650 }}>
-                  {isCN ? '全部场次' : 'All Games'}
-                </div>
-                <div className="mono" style={{ fontSize: 11.5, color: 'var(--ios-text-2)' }}>
-                  {isCN ? `${store.sessions.length} 场` : `${store.sessions.length} Games`}
-                </div>
-              </button>
-              <button
-                type="button"
-                className="ios-glass-card"
-                style={{ padding: 13, textAlign: 'left', display: 'grid', gap: 6 }}
+                data-testid="ios-empty-guide-tile"
+                style={{
+                  padding: 13,
+                  borderRadius: 16,
+                  textAlign: 'left',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  minHeight: 60,
+                }}
                 onClick={() => setShowCameraGuide(true)}
               >
-                <Camera size={17} color="#FF8C42" />
-                <div style={{ fontSize: 13.5, fontWeight: 650 }}>
-                  {isCN ? '拍摄指南' : 'Shooting Guide'}
+                <Camera size={18} color="#FF8C42" style={{ flexShrink: 0 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 650 }}>
+                    {isCN ? '拍摄指南' : 'Shooting Guide'}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ios-text-2)', marginTop: 2 }}>
+                    {isCN ? '机位与 1080p/4K' : '1080p/4K & Angles'}
+                  </div>
                 </div>
-                <div style={{ fontSize: 11.5, color: 'var(--ios-text-2)' }}>
-                  {isCN ? '1080p/4K 与机位' : '1080p/4K & Angles'}
-                </div>
+                <ChevronRight size={14} color="var(--ios-text-3)" />
               </button>
-            </div>
+            )}
 
             {/* Sole Import Entry Pure White Primary Pill */}
             <button
@@ -2031,7 +2180,58 @@ export const MobileApp: React.FC<MobileAppProps> = ({
               )}
             </div>
 
-            {/* Cinematic 16:9 Game Cards */}
+            {/* Cinematic 16:9 Game Cards / Empty Library & Search States (1:1 HighlightsGamesTabView.swift) */}
+            {store.sessions.length === 0 ? (
+              <div
+                className="ios-glass-card"
+                data-testid="ios-games-empty-card"
+                style={{
+                  padding: 24,
+                  borderRadius: 20,
+                  display: 'grid',
+                  justifyItems: 'center',
+                  textAlign: 'center',
+                  gap: 12,
+                }}
+              >
+                <HoopBrandMark size={48} />
+                <strong style={{ fontSize: 16 }}>
+                  {isCN ? '暂无精彩集锦' : 'No Highlights Yet'}
+                </strong>
+                <div style={{ fontSize: 13, color: 'var(--ios-text-2)', lineHeight: 1.5 }}>
+                  {isCN
+                    ? '前往「首页」导入你的第一场篮球录像。'
+                    : 'Import your first basketball game from Home to get started.'}
+                </div>
+                <button
+                  type="button"
+                  className="ios-btn-secondary"
+                  style={{ minHeight: 38, paddingInline: 18, fontSize: 13 }}
+                  onClick={() => setTab('home')}
+                >
+                  {t('mobile.tab_home')}
+                </button>
+              </div>
+            ) : filteredSessions.length === 0 ? (
+              <div
+                className="ios-glass-card"
+                style={{
+                  padding: 24,
+                  borderRadius: 18,
+                  display: 'grid',
+                  justifyItems: 'center',
+                  textAlign: 'center',
+                  gap: 10,
+                }}
+              >
+                <Search size={24} color="var(--ios-text-3)" />
+                <div style={{ fontSize: 13, color: 'var(--ios-text-2)' }}>
+                  {isCN
+                    ? `未找到包含「${searchQuery.trim()}」的比赛`
+                    : `No games matching "${searchQuery.trim()}"`}
+                </div>
+              </div>
+            ) : (
             <div style={{ display: 'grid', gap: 14 }}>
               {filteredSessions.map((sess) => (
                 <button
@@ -2105,6 +2305,7 @@ export const MobileApp: React.FC<MobileAppProps> = ({
                 </button>
               ))}
             </div>
+            )}
           </div>
         )}
 
@@ -2270,9 +2471,16 @@ export const MobileApp: React.FC<MobileAppProps> = ({
                 {
                   icon: <Trash2 size={16} color="rgba(255,255,255,0.84)" />,
                   label: isCN ? '清理缓存' : 'Clear Cache',
-                  value: '0 KB',
-                  onClick: () =>
-                    store.pushToast(isCN ? '已清理本地临时缓存' : 'Freed 0 KB cache'),
+                  value: importCacheMb > 0 ? `${importCacheMb.toFixed(1)} MB` : '0 B',
+                  onClick: () => {
+                    const freed = importCacheMb;
+                    setImportCacheMb(0);
+                    store.pushToast(
+                      isCN
+                        ? `已释放 ${freed > 0 ? `${freed.toFixed(1)} MB` : '0 B'} 临时缓存`
+                        : `Freed ${freed > 0 ? `${freed.toFixed(1)} MB` : '0 B'} cache`
+                    );
+                  },
                 },
               ].map((row, idx) => (
                 <button
@@ -2341,70 +2549,532 @@ export const MobileApp: React.FC<MobileAppProps> = ({
         <CameraGuideModal variant="ios" onClose={() => setShowCameraGuide(false)} />
       )}
 
-      {/* iOS Settings Modal Sheet */}
+      {/* 1:1 Replica of iOS IOSSettingsView.swift (Full-height Secondary Page inside Phone Frame) */}
       {showSettingsSheet && (
-        <div className="modal-backdrop" onClick={() => setShowSettingsSheet(false)}>
-          <div
-            className="ios-glass-card"
-            onClick={(e) => e.stopPropagation()}
+        <div
+          className="ios-shell"
+          data-testid="ios-settings-view"
+          style={{ position: 'absolute', inset: 0, zIndex: 45 }}
+        >
+          <div className="ios-ambient-glow" style={ambientGlowStyle(0.75)} />
+
+          {/* Standard iOS Top Navigation Bar with 36px Back Circle + Centered Title + Done */}
+          <header
             style={{
-              width: 'min(420px, 92vw)',
-              padding: 18,
-              background: '#131110',
-              display: 'grid',
-              gap: 14,
+              position: 'relative',
+              zIndex: 2,
+              padding: 'calc(12px + env(safe-area-inset-top)) 16px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              borderBottom: '1px solid var(--ios-hairline)',
+              background: 'rgba(8,7,7,0.72)',
+              backdropFilter: 'blur(20px)',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: 16 }}>{t('nav.settings')}</strong>
-              <button
-                type="button"
-                style={{ color: '#FF8C42', fontWeight: 700, fontSize: 13 }}
-                onClick={() => setShowSettingsSheet(false)}
-              >
-                {t('common.done')}
-              </button>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-              {(['strict', 'balanced', 'loose'] as const).map((dm) => (
-                <button
-                  key={dm}
-                  type="button"
-                  style={{
-                    padding: 9,
-                    borderRadius: 10,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    background:
-                      store.settings.detectionMode === dm
-                        ? 'var(--ios-glass-hi-fill)'
-                        : 'rgba(255,255,255,0.05)',
-                    border:
-                      store.settings.detectionMode === dm
-                        ? '1px solid var(--ios-glass-hi-border)'
-                        : '1px solid var(--ios-hairline)',
-                  }}
-                  onClick={() =>
-                    store.setSettings((p) => ({ ...p, detectionMode: dm }))
-                  }
-                >
-                  {t(`settings.mode_${dm}`)}
-                </button>
-              ))}
-            </div>
             <button
               type="button"
-              className="ios-btn-secondary"
-              style={{ minHeight: 40, fontSize: 13 }}
-              onClick={toggleLocale}
+              className="ios-circle-btn"
+              aria-label={t('mobile.back')}
+              onClick={() => {
+                setConfirmClearCache(false);
+                setShowSettingsSheet(false);
+              }}
             >
-              <Globe size={14} />
-              {locale === 'en' ? 'English → 简体中文' : '简体中文 → English'}
+              <ChevronLeft size={17} />
             </button>
-            <div style={{ fontSize: 11.5, color: 'var(--ios-text-3)', lineHeight: 1.5 }}>
-              {isCN
-                ? '所有进球识别、球员分组与高光导出均 100% 本地离线运行，视频绝不上传云端。'
-                : 'All goal detection, player grouping, and video exports run 100% offline on your device.'}
+            <strong style={{ fontSize: 16.5, fontWeight: 700, color: '#F8F6F4' }}>
+              {t('nav.settings')}
+            </strong>
+            <button
+              type="button"
+              data-testid="ios-settings-done-btn"
+              style={{
+                color: '#FF8C42',
+                fontWeight: 700,
+                fontSize: 14,
+                padding: '6px 8px',
+              }}
+              onClick={() => {
+                setConfirmClearCache(false);
+                setShowSettingsSheet(false);
+              }}
+            >
+              {t('common.done')}
+            </button>
+          </header>
+
+          {/* Inset-Grouped Scrollable Settings Sections */}
+          <div
+            className="ios-scroll"
+            style={{
+              padding: '16px 16px 40px',
+              display: 'grid',
+              gap: 18,
+              alignContent: 'start',
+            }}
+          >
+            {/* SECTION 1: Appearance & Language */}
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div className="ios-settings-section-title">
+                {isCN ? '外观与语言' : 'Appearance & Language'}
+              </div>
+              <div className="ios-glass-card" style={{ padding: 14, display: 'grid', gap: 14 }}>
+                {/* Language Segmented Control */}
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 14, fontWeight: 600 }}>
+                      {isCN ? '界面语言' : 'Language'}
+                    </span>
+                    <span style={{ fontSize: 12, color: 'var(--ios-text-2)' }}>
+                      {locale === 'zh-CN' ? '简体中文' : 'English'}
+                    </span>
+                  </div>
+                  <div className="ios-segmented" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                    <button
+                      type="button"
+                      className={`ios-segmented-btn ${locale === 'zh-CN' ? 'active' : ''}`}
+                      onClick={() => {
+                        if (locale !== 'zh-CN') toggleLocale();
+                      }}
+                    >
+                      简体中文
+                    </button>
+                    <button
+                      type="button"
+                      className={`ios-segmented-btn ${locale === 'en' ? 'active' : ''}`}
+                      onClick={() => {
+                        if (locale !== 'en') toggleLocale();
+                      }}
+                    >
+                      English
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ height: 1, background: 'var(--ios-hairline)' }} />
+
+                {/* 4 Color Theme Swatches (matches IOSSettingsView themeDotButton) */}
+                <div style={{ display: 'grid', gap: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 14, fontWeight: 600 }}>
+                      {isCN ? '主题配色' : 'Color Theme'}
+                    </span>
+                    <span style={{ fontSize: 12, color: 'var(--ios-text-2)' }}>
+                      {iosThemeId === 'courtOrange'
+                        ? isCN
+                          ? '球馆炽橙'
+                          : 'Court Orange'
+                        : iosThemeId === 'obsidianCyan'
+                          ? isCN
+                            ? '夜场电青'
+                            : 'Electric Cyan'
+                          : iosThemeId === 'royalGold'
+                            ? isCN
+                              ? '紫金王朝'
+                              : 'Royal Gold'
+                            : isCN
+                              ? '静谧黑棚'
+                              : 'Pro Mono'}
+                    </span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                    {(
+                      [
+                        { id: 'courtOrange', color: '#FF6B1A', zh: '球馆炽橙', en: 'Court' },
+                        { id: 'obsidianCyan', color: '#00D9FF', zh: '夜场电青', en: 'Cyan' },
+                        { id: 'royalGold', color: '#F5B82E', zh: '紫金王朝', en: 'Gold' },
+                        { id: 'proMono', color: '#B0B8C8', zh: '静谧黑棚', en: 'Mono' },
+                      ] as const
+                    ).map((item) => {
+                      const active = iosThemeId === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setIosThemeId(item.id)}
+                          style={{
+                            display: 'grid',
+                            justifyItems: 'center',
+                            gap: 5,
+                            padding: '4px 0',
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 34,
+                              height: 34,
+                              borderRadius: 999,
+                              display: 'grid',
+                              placeItems: 'center',
+                              border: active
+                                ? `2px solid ${item.color}`
+                                : '1px solid transparent',
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: 999,
+                                background: item.color,
+                                display: 'grid',
+                                placeItems: 'center',
+                              }}
+                            >
+                              {active && <Check size={12} color="#080707" strokeWidth={3} />}
+                            </span>
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: active ? 650 : 450,
+                              color: active ? '#F8F6F4' : 'var(--ios-text-2)',
+                            }}
+                          >
+                            {isCN ? item.zh : item.en}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* SECTION 2: Detection & Clipping (1:1 IOSSettingsView.swift, strictly 2 modes: Balanced / Strict) */}
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div className="ios-settings-section-title">
+                {isCN ? '检测与剪辑' : 'Detection & Clipping'}
+              </div>
+              <div className="ios-glass-card" style={{ padding: 14, display: 'grid', gap: 14 }}>
+                {/* Default Camera Mode */}
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <span style={{ fontSize: 14, fontWeight: 600 }}>
+                    {isCN ? '默认机位模式' : 'Default Camera Mode'}
+                  </span>
+                  <div className="ios-segmented" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                    {(['fixed', 'dynamic'] as const).map((cm) => (
+                      <button
+                        key={cm}
+                        type="button"
+                        data-testid={`ios-settings-camera-${cm}`}
+                        className={`ios-segmented-btn ${store.settings.cameraMode === cm ? 'active' : ''}`}
+                        onClick={() =>
+                          store.setSettings((prev) => ({ ...prev, cameraMode: cm }))
+                        }
+                      >
+                        {cm === 'fixed'
+                          ? t('settings.camera_mode_fixed')
+                          : t('settings.camera_mode_dynamic')}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ios-text-2)', lineHeight: 1.45 }}>
+                    {store.settings.cameraMode === 'dynamic'
+                      ? isCN
+                        ? '逐帧追踪篮筐，适合手持追拍、摇镜及角度变化场景。'
+                        : 'Tracks the rim every frame to handle panning, handheld footage, and angle changes.'
+                      : isCN
+                        ? '开局校准后锁定篮筐位置，适合三脚架或围网固定机位。'
+                        : 'Locks onto the rim after initial calibration. Best for tripods and fence mounts.'}
+                  </div>
+                </div>
+
+                <div style={{ height: 1, background: 'var(--ios-hairline)' }} />
+
+                {/* Detection Sensitivity — STRICTLY 2 Tiers: Balanced & Strict */}
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <span style={{ fontSize: 14, fontWeight: 600 }}>
+                    {isCN ? '检测灵敏度' : 'Detection Sensitivity'}
+                  </span>
+                  <div className="ios-segmented" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                    {(['balanced', 'strict'] as const).map((dm) => (
+                      <button
+                        key={dm}
+                        type="button"
+                        data-testid={`ios-detection-mode-${dm}`}
+                        className={`ios-segmented-btn ${store.settings.detectionMode === dm ? 'active' : ''}`}
+                        onClick={() =>
+                          store.setSettings((prev) => ({ ...prev, detectionMode: dm }))
+                        }
+                      >
+                        {t(`settings.mode_${dm}`)}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--ios-text-2)', lineHeight: 1.45 }}>
+                    {t(`settings.mode_${store.settings.detectionMode}_desc`)}
+                  </div>
+                </div>
+
+                <div style={{ height: 1, background: 'var(--ios-hairline)' }} />
+
+                {/* Lead Time Slider (0.0s - 10.0s, step 0.5s) */}
+                <label style={{ display: 'grid', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 13.5, fontWeight: 600 }}>
+                      {isCN ? '前置保留（进球前）' : 'Lead Time (Before Goal)'}
+                    </span>
+                    <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: '#FF8C42' }}>
+                      {isCN
+                        ? `${store.settings.leadSec.toFixed(1)} 秒`
+                        : `${store.settings.leadSec.toFixed(1)}s`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    value={store.settings.leadSec}
+                    onChange={(e) =>
+                      store.setSettings((prev) => ({
+                        ...prev,
+                        leadSec: Number(e.target.value),
+                      }))
+                    }
+                    style={{ accentColor: '#FF6B1A', width: '100%' }}
+                  />
+                </label>
+
+                {/* Trail Time Slider (0.0s - 10.0s, step 0.5s) */}
+                <label style={{ display: 'grid', gap: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: 13.5, fontWeight: 600 }}>
+                      {isCN ? '后置保留（进球后）' : 'Trail Time (After Goal)'}
+                    </span>
+                    <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: '#FF8C42' }}>
+                      {isCN
+                        ? `${store.settings.trailSec.toFixed(1)} 秒`
+                        : `${store.settings.trailSec.toFixed(1)}s`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    value={store.settings.trailSec}
+                    onChange={(e) =>
+                      store.setSettings((prev) => ({
+                        ...prev,
+                        trailSec: Number(e.target.value),
+                      }))
+                    }
+                    style={{ accentColor: '#FF6B1A', width: '100%' }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* SECTION 3: Storage & Bundled Offline Models */}
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div className="ios-settings-section-title">
+                {isCN ? '存储空间与本地模型' : 'Storage & On-Device Models'}
+              </div>
+              <div className="ios-glass-card" style={{ overflow: 'hidden' }}>
+                <div
+                  style={{
+                    padding: '13px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <Cpu size={15} color="#30D159" />
+                    <div>
+                      <div style={{ fontSize: 13.5, fontWeight: 600 }}>
+                        {isCN ? '本地内置 AI 模型' : 'Bundled Offline Models'}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--ios-text-3)', marginTop: 2 }}>
+                        YOLO26 · OC-SORT · OSNet
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className="mono"
+                    style={{
+                      padding: '3px 8px',
+                      borderRadius: 999,
+                      fontSize: 11,
+                      fontWeight: 650,
+                      color: '#6EE7B7',
+                      background: 'rgba(48,209,89,0.16)',
+                    }}
+                  >
+                    {isCN ? '已内置 · ~48 MB' : 'Ready · ~48 MB'}
+                  </span>
+                </div>
+
+                <div style={{ height: 1, background: 'var(--ios-hairline)', marginLeft: 40 }} />
+
+                <div
+                  style={{
+                    padding: '13px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <HardDrive size={15} color="rgba(255,255,255,0.78)" />
+                    <span style={{ fontSize: 13.5, fontWeight: 550 }}>
+                      {isCN ? '导入原视频缓存' : 'Imported Video Cache'}
+                    </span>
+                  </div>
+                  <span className="mono" style={{ fontSize: 13, color: 'var(--ios-text-2)' }}>
+                    {importCacheMb > 0 ? `${importCacheMb.toFixed(1)} MB` : '0 B'}
+                  </span>
+                </div>
+
+                <div style={{ height: 1, background: 'var(--ios-hairline)', marginLeft: 40 }} />
+
+                {confirmClearCache ? (
+                  <div style={{ padding: 12, display: 'grid', gap: 8, background: 'rgba(255,59,48,0.08)' }}>
+                    <div style={{ fontSize: 12, color: 'var(--ios-text-2)', lineHeight: 1.45 }}>
+                      {isCN
+                        ? '将清理临时导入的原始比赛视频以释放空间，已生成的进球集锦片段会保留。'
+                        : 'Removes temporary imported source videos while keeping your exported highlight clips intact.'}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <button
+                        type="button"
+                        className="ios-btn-secondary"
+                        style={{ minHeight: 36, fontSize: 12.5 }}
+                        onClick={() => setConfirmClearCache(false)}
+                      >
+                        {t('common.cancel')}
+                      </button>
+                      <button
+                        type="button"
+                        className="ios-btn-destructive"
+                        data-testid="ios-confirm-clear-cache-btn"
+                        style={{ minHeight: 36, fontSize: 12.5 }}
+                        onClick={() => {
+                          const freed = importCacheMb;
+                          setImportCacheMb(0);
+                          setConfirmClearCache(false);
+                          setCacheFeedback(
+                            isCN
+                              ? `已释放 ${freed.toFixed(1)} MB`
+                              : `Freed ${freed.toFixed(1)} MB`
+                          );
+                        }}
+                      >
+                        {isCN ? '确认清理' : 'Clear'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="ios-clear-cache-btn"
+                    disabled={isAnalyzing || importCacheMb === 0}
+                    onClick={() => setConfirmClearCache(true)}
+                    style={{
+                      width: '100%',
+                      padding: '13px 14px',
+                      textAlign: 'left',
+                      fontSize: 13.5,
+                      fontWeight: 600,
+                      color:
+                        isAnalyzing || importCacheMb === 0
+                          ? 'var(--ios-text-3)'
+                          : 'var(--ios-red)',
+                      opacity: isAnalyzing || importCacheMb === 0 ? 0.55 : 1,
+                    }}
+                  >
+                    {isCN ? '清理导入缓存' : 'Clear Import Cache'}
+                  </button>
+                )}
+              </div>
+              {cacheFeedback && (
+                <div style={{ fontSize: 11.5, color: '#6EE7B7', paddingInline: 6 }}>
+                  {cacheFeedback}
+                </div>
+              )}
+            </div>
+
+            {/* SECTION 4: Shooting Guide Entry */}
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div className="ios-settings-section-title">
+                {isCN ? '拍摄辅助' : 'Shooting Assistance'}
+              </div>
+              <button
+                type="button"
+                className="ios-glass-card"
+                data-testid="ios-settings-guide-btn"
+                onClick={() => setShowCameraGuide(true)}
+                style={{
+                  width: '100%',
+                  padding: '13px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <Camera size={16} color="#FF8C42" />
+                <span style={{ flex: 1, textAlign: 'left', fontSize: 14, fontWeight: 550 }}>
+                  {isCN ? '拍摄与画质指南' : 'Camera & Quality Guide'}
+                </span>
+                <span style={{ fontSize: 12.5, color: 'var(--ios-text-2)' }}>1080p / 4K</span>
+                <ChevronRight size={14} color="var(--ios-text-3)" />
+              </button>
+            </div>
+
+            {/* SECTION 5: About & Privacy (Zero BYOK / Zero Paywall) */}
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div className="ios-settings-section-title">
+                {isCN ? '关于' : 'About'}
+              </div>
+              <div className="ios-glass-card" style={{ overflow: 'hidden' }}>
+                <div
+                  style={{
+                    padding: '13px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <span style={{ fontSize: 14, fontWeight: 600 }}>ClipHoop</span>
+                  <span style={{ fontSize: 12.5, fontWeight: 650, color: '#FF8C42' }}>
+                    {isCN ? '100% 本地运行 · V1 免费公测' : '100% On-Device · V1 Free'}
+                  </span>
+                </div>
+                <div style={{ height: 1, background: 'var(--ios-hairline)', marginLeft: 14 }} />
+                <div
+                  style={{
+                    padding: '13px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <span style={{ fontSize: 14, fontWeight: 550 }}>
+                    {isCN ? '版本' : 'Version'}
+                  </span>
+                  <span className="mono" style={{ fontSize: 13, color: 'var(--ios-text-2)' }}>
+                    v{store.runtimeInfo?.appVersion ?? '0.1.0'}
+                  </span>
+                </div>
+              </div>
+              <div
+                style={{
+                  fontSize: 11.5,
+                  color: 'var(--ios-text-3)',
+                  lineHeight: 1.55,
+                  paddingInline: 6,
+                }}
+              >
+                {isCN
+                  ? '进球检测、球员分组与集锦导出均在您的设备本地离线完成，不会上传任何视频或画面数据。'
+                  : 'All goal detection, player grouping, and video exports run 100% offline on your device. No videos or frames are uploaded.'}
+              </div>
             </div>
           </div>
         </div>
