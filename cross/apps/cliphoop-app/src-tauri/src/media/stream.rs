@@ -28,11 +28,10 @@ impl ActiveStream {
     fn kill_child(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
         self.paused.store(false, Ordering::SeqCst);
-        if let Ok(mut guard) = self.child.lock() {
-            if let Some(mut child) = guard.take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
+        let child = self.child.lock().ok().and_then(|mut guard| guard.take());
+        if let Some(mut child) = child {
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }
@@ -389,12 +388,26 @@ where
         }
     }
 
-    if let Ok(mut slot) = child_slot.lock() {
-        if let Some(mut c) = slot.take() {
-            if cancelled.load(Ordering::SeqCst) {
-                let _ = c.kill();
-            }
+    drop(stdout);
+    let remaining_child = child_slot.lock().ok().and_then(|mut slot| slot.take());
+    if let Some(mut c) = remaining_child {
+        if cancelled.load(Ordering::SeqCst) {
+            let _ = c.kill();
             let _ = c.wait();
+        } else {
+            loop {
+                match c.try_wait() {
+                    Ok(Some(_)) | Err(_) => break,
+                    Ok(None) => {
+                        if cancelled.load(Ordering::SeqCst) {
+                            let _ = c.kill();
+                            let _ = c.wait();
+                            break;
+                        }
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                }
+            }
         }
     }
 
