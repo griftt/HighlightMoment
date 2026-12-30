@@ -25,6 +25,7 @@ env:
 jobs:
   release-windows-nsis:
     name: Windows x64 NSIS Installer & Updater JSON
+    if: ${{ github.event_name != 'push' || !startsWith(github.ref_name, 'cliphoop-') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -130,6 +131,7 @@ jobs:
 
   release-android-arm64:
     name: Android arm64-v8a Release APK
+    if: ${{ github.event_name != 'push' || !startsWith(github.ref_name, 'cliphoop-') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -321,4 +323,46 @@ jobs:
           name: cliphoop-cli-windows-x64
           path: |
             dist/cliphoop-windows-x64.zip
+            dist/cliphoop-windows-x64.zip.sha256
+
+  release-cli-publish:
+    name: Publish cliphoop CLI GitHub Release
+    needs: [release-cli-macos-arm64, release-cli-windows-x64]
+    if: ${{ startsWith(github.ref_name, 'cliphoop-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download macOS arm64 CLI artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cliphoop-cli-macos-arm64
+          path: dist
+
+      - name: Download Windows x64 CLI artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: cliphoop-cli-windows-x64
+          path: dist
+
+      - name: Create or update GitHub Release with CLI assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          REPO="${GITHUB_REPOSITORY}"
+          VERSION="${TAG#cliphoop-}"
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$REPO" \
+              --title "ClipHoop CLI ${VERSION}" \
+              --notes "ClipHoop CLI single-file release ${TAG}.
+
+          Assets:
+          - \`cliphoop-macos-arm64.tar.gz\` and \`.sha256\`
+          - \`cliphoop-windows-x64.zip\` and \`.sha256\`"
+          fi
+          gh release upload "$TAG" --repo "$REPO" --clobber \
+            dist/cliphoop-macos-arm64.tar.gz \
+            dist/cliphoop-macos-arm64.tar.gz.sha256 \
+            dist/cliphoop-windows-x64.zip \
             dist/cliphoop-windows-x64.zip.sha256
