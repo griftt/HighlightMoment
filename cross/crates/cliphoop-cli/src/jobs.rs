@@ -898,7 +898,7 @@ pub fn cancel_job(job_dir: &Path) -> Result<JobState, String> {
     Ok(state)
 }
 
-/// Launches a detached background copy of `cliphoop analyze` forwarding all flags except `--background`/`--job`.
+/// Launches a detached background copy of `cliphoop analyze` forwarding all flags except `--background`.
 pub fn spawn_background_analyze(
     out_dir: &Path,
     video: &Path,
@@ -910,7 +910,7 @@ pub fn spawn_background_analyze(
     let exe = std::env::current_exe()
         .map_err(|e| format!("failed to locate current cliphoop executable: {e}"))?;
 
-    // Forward original subcommand args (skip argv[0]), stripping --background/--job and ensuring --out-dir is explicit.
+    // Forward original subcommand args (skip argv[0]), stripping --background and ensuring --out-dir is explicit.
     let mut forwarded: Vec<String> = Vec::new();
     let mut skip_next = false;
     let mut has_out_dir = false;
@@ -919,14 +919,10 @@ pub fn spawn_background_analyze(
             skip_next = false;
             continue;
         }
-        if arg == "--background" || arg == "--job" {
+        if arg == "--background" {
             continue;
         }
-        if arg == "--out-dir"
-            || arg == "--out"
-            || arg.starts_with("--out-dir=")
-            || arg.starts_with("--out=")
-        {
+        if arg == "--out-dir" || arg.starts_with("--out-dir=") {
             has_out_dir = true;
         }
         forwarded.push(arg.clone());

@@ -197,7 +197,7 @@ struct AnalyzeArgs {
     #[arg(long)]
     model: Option<PathBuf>,
     /// Camera mode
-    #[arg(long, alias = "camera-mode", value_enum, default_value_t = CliCameraMode::Fixed)]
+    #[arg(long, value_enum, default_value_t = CliCameraMode::Fixed)]
     mode: CliCameraMode,
     /// Detection sensitivity preset
     #[arg(long, value_enum, default_value_t = CliSensitivity::HighRecall)]
@@ -241,9 +241,6 @@ struct AnalyzeArgs {
     /// Enable optional cloud AI decision review on on-device suspected goal candidates
     #[arg(long)]
     ai_decision: bool,
-    /// Compatibility alias to enable cloud AI decision review with a specific model (e.g. gemini-decision-2)
-    #[arg(long)]
-    decision_model: Option<String>,
     /// Cloud decision provider (gemini for Decision 2 video clips, openai for multi-frame VLM)
     #[arg(long, value_enum, default_value_t = CliAiProvider::Gemini)]
     ai_provider: CliAiProvider,
@@ -299,10 +296,10 @@ struct AnalyzeArgs {
     #[arg(long)]
     ai_no_fallback: bool,
     /// Output directory for state.json, analyze.log, progress.html, and result.json
-    #[arg(long = "out-dir", alias = "out")]
+    #[arg(long = "out-dir")]
     out_dir: Option<PathBuf>,
     /// Run analysis in a detached background process (writes state.json and progress.html in --out-dir)
-    #[arg(long, alias = "job")]
+    #[arg(long)]
     background: bool,
     /// Internal flag set when spawned by --background
     #[arg(long, hide = true)]
@@ -310,7 +307,7 @@ struct AnalyzeArgs {
     /// Optional output JSON file path (prints to stdout when omitted)
     #[arg(long, short = 'o')]
     output: Option<PathBuf>,
-    /// Compact JSON output (accepted for Skill v1 compatibility; analyze emits JSON by default)
+    /// Compact JSON output (analyze emits JSON by default)
     #[arg(long)]
     json: bool,
     /// Pretty-print JSON output
@@ -327,7 +324,7 @@ struct FrameArgs {
     #[arg(long = "video", value_name = "VIDEO")]
     video_flag: Option<PathBuf>,
     /// Output directory for frame.jpg, frame-grid.jpg, frame-marked.jpg, and frame-multi-grid.jpg
-    #[arg(long = "out-dir", alias = "out")]
+    #[arg(long = "out-dir")]
     out_dir: Option<PathBuf>,
     /// Primary frame timestamp in seconds (defaults to min(1.0, duration/2))
     #[arg(long)]
@@ -370,7 +367,7 @@ struct EstimateArgs {
     #[arg(long = "video", value_name = "VIDEO")]
     video_flag: Option<PathBuf>,
     /// Camera mode (fixed or dynamic)
-    #[arg(long, alias = "camera-mode", value_enum, default_value_t = CliCameraMode::Fixed)]
+    #[arg(long, value_enum, default_value_t = CliCameraMode::Fixed)]
     mode: CliCameraMode,
     /// Optional analysis start time in seconds
     #[arg(long)]
@@ -387,17 +384,14 @@ struct EstimateArgs {
     /// Estimate with cloud AI decision review enabled
     #[arg(long)]
     ai_decision: bool,
-    /// Compatibility alias to estimate with AI decision model (e.g. gemini-decision-2)
-    #[arg(long)]
-    decision_model: Option<String>,
     /// Cloud AI provider when --ai-decision is enabled
     #[arg(long, value_enum, default_value_t = CliAiProvider::Gemini)]
     ai_provider: CliAiProvider,
     /// Cloud AI concurrency (default 4)
-    #[arg(long, alias = "decision-concurrency", default_value_t = DEFAULT_CONCURRENCY)]
+    #[arg(long, default_value_t = DEFAULT_CONCURRENCY)]
     ai_concurrency: usize,
     /// Parallel clip cut workers (default 4)
-    #[arg(long, alias = "decision-clip-workers", default_value_t = 4)]
+    #[arg(long, default_value_t = 4)]
     clip_workers: usize,
     /// Output JSON
     #[arg(long)]
@@ -888,8 +882,8 @@ fn default_out_dir_for_video(video: &Path, suffix: &str) -> PathBuf {
 
 fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
     let manual_rim_mark = args.rim_box.as_deref().map(parse_rim_box).transpose()?;
-    let ai_enabled = args.ai_decision || args.decision_model.is_some();
-    let effective_ai_model = args.ai_model.clone().or_else(|| args.decision_model.clone());
+    let ai_enabled = args.ai_decision;
+    let effective_ai_model = args.ai_model.clone();
     let camera_mode: CameraMode = args.mode.into();
     let mode_label = match camera_mode {
         CameraMode::Fixed => "fixed",
@@ -930,7 +924,7 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
         None
     };
 
-    // Detached background launcher (--background / --job)
+    // Detached background launcher (--background)
     if args.background && !args.background_worker {
         let job_dir = args
             .out_dir
@@ -1624,7 +1618,7 @@ fn handle_estimate(args: EstimateArgs) -> Result<(), String> {
             start: args.start,
             end: args.end,
             requested_ep: args.ep.into(),
-            ai_decision: args.ai_decision || args.decision_model.is_some(),
+            ai_decision: args.ai_decision,
             ai_provider: args.ai_provider.into(),
             ai_concurrency: args.ai_concurrency,
             clip_workers: args.clip_workers,

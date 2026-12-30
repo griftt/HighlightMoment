@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build the SkillPay v2 upload package for highlightmoment-cli (Rust single-file ClipHoop CLI).
+"""Build the SkillPay upload package for cliphoop-cli (standalone single-file Rust CLI).
 
 Packages `cross/skill/` plus `cross/models/manifest.json` (as `models/manifest.json`)
-into `dist/highlightmoment-cli-skillpay-v2.zip` while enforcing SkillPay constraints:
+into `dist/cliphoop-cli-skillpay.zip` while enforcing SkillPay constraints:
   - Total zip size strictly under 3 MB
   - Zero .onnx weights, virtualenvs, or large binaries
-  - Complete YAML frontmatter with `name: highlightmoment-cli` (in-place v2 upgrade)
+  - Complete YAML frontmatter with `name: cliphoop-cli`
 """
 
 from __future__ import annotations
@@ -20,11 +20,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SKILL_DIR = REPO_ROOT / "cross" / "skill"
 DEFAULT_MANIFEST = REPO_ROOT / "cross" / "models" / "manifest.json"
-DEFAULT_OUTPUT = REPO_ROOT / "dist" / "highlightmoment-cli-skillpay-v2.zip"
+DEFAULT_OUTPUT = REPO_ROOT / "dist" / "cliphoop-cli-skillpay.zip"
 
 MAX_ZIP_BYTES = 3 * 1024 * 1024
 MAX_SINGLE_FILE_BYTES = 512 * 1024
-EXPECTED_SKILL_NAME = "highlightmoment-cli"
+EXPECTED_SKILL_NAME = "cliphoop-cli"
 
 EXCLUDED_DIRS = {
     ".venv",
@@ -59,6 +59,7 @@ REQUIRED_ARCHIVE_ENTRIES = (
     "INSTALL.md",
     "models/manifest.json",
     "references/manual-rim-box.md",
+    "references/schemas.md",
     "scripts/install_cliphoop.sh",
     "scripts/install_cliphoop.ps1",
 )
@@ -85,7 +86,7 @@ def _validate_frontmatter(skill_md: Path, expected_name: str | None = EXPECTED_S
 
     if expected_name is not None and name != expected_name:
         raise ValueError(
-            f"SKILL.md frontmatter name must be '{expected_name}' for in-place SkillPay upgrade, got '{name}'"
+            f"SKILL.md frontmatter name must be '{expected_name}', got '{name}'"
         )
     return name, description
 
@@ -201,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
         "--output",
         type=Path,
         default=DEFAULT_OUTPUT,
-        help="output zip path (default: dist/highlightmoment-cli-skillpay-v2.zip)",
+        help="output zip path (default: dist/cliphoop-cli-skillpay.zip)",
     )
     parser.add_argument(
         "--skill-dir",
