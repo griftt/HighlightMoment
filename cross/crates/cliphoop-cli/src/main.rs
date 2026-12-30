@@ -6,19 +6,24 @@ mod frame;
 mod jobs;
 mod models;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use cliphoop_core::goal_decision::{
-    GoalCandidate, GoalDecisionConfig, GoalDecisionProvider, DEFAULT_CLIP_HEIGHT,
-    DEFAULT_CONCURRENCY, DEFAULT_CONFIRM_THRESHOLD, DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_CANDIDATES,
-    DEFAULT_POST_SECONDS, DEFAULT_PRE_SECONDS, DEFAULT_REVIEW_THRESHOLD, DEFAULT_TIMEOUT_SECS,
+    mark_scan_candidate, scan_dynamic_candidates, scan_fixed_candidates, scan_rim_window,
+    select_stable_rim_box, GoalCandidate, GoalDecisionConfig, GoalDecisionProvider,
+    RimDetectConfig, ScanConfig, DEFAULT_BALL_CONFIDENCE_THRESHOLD, DEFAULT_CLIP_HEIGHT,
+    DEFAULT_CONCURRENCY, DEFAULT_CONFIRM_THRESHOLD, DEFAULT_CROP_MARGIN_X, DEFAULT_CROP_MARGIN_Y,
+    DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_CANDIDATES, DEFAULT_POST_SECONDS, DEFAULT_PRE_SECONDS,
+    DEFAULT_REVIEW_THRESHOLD, DEFAULT_SAMPLE_FPS, DEFAULT_TIMEOUT_SECS, DEFAULT_TRIGGER_MARGIN_X,
+    DEFAULT_TRIGGER_MARGIN_Y,
 };
 use cliphoop_core::{
     probe_execution_providers, AnalysisEvent, CameraMode, ClipGroupingInput, ClusterInput,
     DetectionSensitivity, EpInfo, ExecutionProviderKind, FrameSource, GoalAnalysisPipeline,
     GoalEvidence, GoalVerdict, InferenceConfig, LocalShooterStrategy, OnnxDetectorOptions,
-    OnnxGoalDetector, PipelineOptions, Point, Rect, RimMarkBox, SerialShooterGroupingPipeline,
+    ObjectDetector, OnnxGoalDetector, PipelineOptions, Point, Rect, RimMarkBox, SerialShooterGroupingPipeline,
     ShooterClusterer, ShooterGroupingConfig, ShooterModelPaths, VideoAnalysisConfig, CORE_VERSION,
 };
 use serde::{Deserialize, Serialize};
@@ -26,7 +31,7 @@ use serde_json::{json, Value};
 
 use crate::decision::{
     event_ai_info_from_outcome, local_status_str, resolve_api_key, run_cloud_decision_review,
-    should_emit_reviewed_event, EventAiDecisionInfo,
+    should_emit_reviewed_event, EventAiDecisionInfo, ScanReport,
 };
 use crate::ffmpeg::{FfmpegClipDecoder, FfmpegDecodeOptions, HwAccelMode};
 
@@ -188,6 +193,23 @@ impl CliAiResolution {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum CliAiMode {
+    /// Local detection first, then cloud review of local candidates
+    Review,
+    /// Wide-recall 8 fps ball scan + auto rim locate, then cloud adjudicates all candidates
+    Scan,
+}
+
+impl CliAiMode {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Review => "review",
+            Self::Scan => "scan",
+        }
+    }
+}
+
 #[derive(Debug, Args)]
 struct AnalyzeArgs {
     /// Path to input video file
@@ -241,6 +263,33 @@ struct AnalyzeArgs {
     /// Enable optional cloud AI decision review on on-device suspected goal candidates
     #[arg(long)]
     ai_decision: bool,
+    /// Cloud AI mode when --ai-decision is enabled: review (local-first + cloud review) or scan (wide-recall ball scan -> cloud adjudication)
+    #[arg(long, value_enum, default_value_t = CliAiMode::Review)]
+    ai_mode: CliAiMode,
+    /// Scan mode: sampled ball-scan frame rate (default 8.0)
+    #[arg(long, default_value_t = DEFAULT_SAMPLE_FPS)]
+    ai_scan_fps: f64,
+    /// Scan mode: trigger zone horizontal margin around the rim box in rim widths (default 2.5)
+    #[arg(long, default_value_t = DEFAULT_TRIGGER_MARGIN_X)]
+    ai_scan_trigger_margin_x: f64,
+    /// Scan mode: trigger zone vertical margin around the rim box in rim heights (default 3.0)
+    #[arg(long, default_value_t = DEFAULT_TRIGGER_MARGIN_Y)]
+    ai_scan_trigger_margin_y: f64,
+    /// Scan mode: fixed-camera crop horizontal margin around the rim box in rim widths (default 4.0)
+    #[arg(long, default_value_t = DEFAULT_CROP_MARGIN_X)]
+    ai_scan_crop_margin_x: f64,
+    /// Scan mode: fixed-camera crop vertical margin around the rim box in rim heights (default 5.0)
+    #[arg(long, default_value_t = DEFAULT_CROP_MARGIN_Y)]
+    ai_scan_crop_margin_y: f64,
+    /// Scan mode: cluster ball hits separated by at most this many seconds (default 2.5)
+    #[arg(long, default_value_t = cliphoop_core::goal_decision::DEFAULT_CLUSTER_GAP)]
+    ai_scan_cluster_gap: f64,
+    /// Scan mode: max span of one clustered candidate in seconds (default 3.5)
+    #[arg(long, default_value_t = cliphoop_core::goal_decision::DEFAULT_MAX_CLUSTER_SPAN)]
+    ai_scan_max_cluster_span: f64,
+    /// Scan mode: min basketball detection confidence to trigger a hit (default 0.15)
+    #[arg(long, default_value_t = DEFAULT_BALL_CONFIDENCE_THRESHOLD)]
+    ai_scan_ball_conf: f64,
     /// Cloud decision provider (gemini for Decision 2 video clips, openai for multi-frame VLM)
     #[arg(long, value_enum, default_value_t = CliAiProvider::Gemini)]
     ai_provider: CliAiProvider,
@@ -384,6 +433,12 @@ struct EstimateArgs {
     /// Estimate with cloud AI decision review enabled
     #[arg(long)]
     ai_decision: bool,
+    /// Cloud AI mode when --ai-decision is enabled: review (local-first) or scan (wide-recall ball scan)
+    #[arg(long, value_enum, default_value_t = CliAiMode::Review)]
+    ai_mode: CliAiMode,
+    /// Scan mode: sampled ball-scan frame rate (default 8.0)
+    #[arg(long, default_value_t = DEFAULT_SAMPLE_FPS)]
+    ai_scan_fps: f64,
     /// Cloud AI provider when --ai-decision is enabled
     #[arg(long, value_enum, default_value_t = CliAiProvider::Gemini)]
     ai_provider: CliAiProvider,
@@ -880,9 +935,45 @@ fn default_out_dir_for_video(video: &Path, suffix: &str) -> PathBuf {
     parent.join(format!("{stem}_{suffix}"))
 }
 
+fn validate_scan_request(args: &AnalyzeArgs) -> Result<(), String> {
+    if args.ai_mode == CliAiMode::Scan && !args.ai_decision {
+        return Err("--ai-mode scan requires --ai-decision".to_string());
+    }
+    if !args.ai_decision || args.ai_mode != CliAiMode::Scan {
+        return Ok(());
+    }
+    let positive = [
+        ("--ai-scan-fps", args.ai_scan_fps),
+        ("--ai-scan-trigger-margin-x", args.ai_scan_trigger_margin_x),
+        ("--ai-scan-trigger-margin-y", args.ai_scan_trigger_margin_y),
+        ("--ai-scan-crop-margin-x", args.ai_scan_crop_margin_x),
+        ("--ai-scan-crop-margin-y", args.ai_scan_crop_margin_y),
+        ("--ai-scan-cluster-gap", args.ai_scan_cluster_gap),
+        ("--ai-scan-max-cluster-span", args.ai_scan_max_cluster_span),
+    ];
+    for (flag, value) in positive {
+        if !value.is_finite() || value <= 0.0 {
+            return Err(format!("{flag} must be a positive number, got {value}"));
+        }
+    }
+    if !args.ai_scan_ball_conf.is_finite() || args.ai_scan_ball_conf <= 0.0 || args.ai_scan_ball_conf > 1.0 {
+        return Err(format!(
+            "--ai-scan-ball-conf must be in (0, 1], got {}",
+            args.ai_scan_ball_conf
+        ));
+    }
+    Ok(())
+}
+
 fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
+    validate_scan_request(&args)?;
     let manual_rim_mark = args.rim_box.as_deref().map(parse_rim_box).transpose()?;
     let ai_enabled = args.ai_decision;
+    let ai_mode_label = if ai_enabled {
+        args.ai_mode.as_str()
+    } else {
+        "local"
+    };
     let effective_ai_model = args.ai_model.clone();
     let camera_mode: CameraMode = args.mode.into();
     let mode_label = match camera_mode {
@@ -908,7 +999,8 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
             max_candidates: args.ai_max_candidates,
             timeout_secs: args.ai_timeout,
             max_attempts: args.ai_max_attempts,
-            fallback_on_error: !args.ai_no_fallback,
+            // Wide-recall scan has no on-device verdict to fall back to; failures stay errors.
+            fallback_on_error: args.ai_mode != CliAiMode::Scan && !args.ai_no_fallback,
             cache_dir: args.ai_cache_dir.clone(),
             ..GoalDecisionConfig::default()
         };
@@ -936,6 +1028,7 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
             &args.video,
             mode_label,
             ai_enabled,
+            ai_mode_label,
             &raw_args,
         )?;
         let val = serde_json::to_value(&state).map_err(|e| e.to_string())?;
@@ -943,11 +1036,12 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
     }
 
     let mut reporter = if let Some(ref out_dir) = args.out_dir {
-        Some(jobs::JobProgressReporter::init(
+        Some(jobs::JobProgressReporter::init_with_ai_mode(
             out_dir,
             &args.video,
             mode_label,
             ai_enabled,
+            ai_mode_label,
             Some(std::process::id()),
         )?)
     } else {
@@ -1045,6 +1139,23 @@ fn run_analyze_inner(
         hwaccel: args.hwaccel.into(),
         threads: args.ffmpeg_threads.max(1),
     };
+    if args.ai_mode == CliAiMode::Scan {
+        let Some((decision_cfg, api_key)) = decision_setup else {
+            return Err("--ai-mode scan requires --ai-decision".to_string());
+        };
+        return run_analyze_scan_mode(
+            args,
+            manual_rim_mark,
+            &cfg,
+            &model_path,
+            ep_kind,
+            detector,
+            decode_opts,
+            decision_cfg,
+            api_key,
+            reporter,
+        );
+    }
     let source_probe = if decision_setup.is_some() {
         Some(ffmpeg::probe_video(&args.video).map_err(|e| e.to_string())?)
     } else {
@@ -1212,6 +1323,7 @@ fn run_analyze_inner(
             candidates,
             decision_cfg,
             api_key,
+            |_, _, _| {},
         )?;
         warnings.extend(batch.warnings);
 
@@ -1356,6 +1468,7 @@ fn run_analyze_inner(
             "ffmpegThreads": decode_opts.threads,
         },
         "config": {
+            "aiMode": if args.ai_decision { args.ai_mode.as_str() } else { "local" },
             "cameraMode": camera_mode,
             "sensitivity": sensitivity_mode,
             "frameSkip": args.frame_skip,
@@ -1386,6 +1499,449 @@ fn run_analyze_inner(
             );
         }
     }
+
+    Ok(payload)
+}
+
+fn lowercase_label_set(labels: &BTreeSet<String>) -> BTreeSet<String> {
+    labels.iter().map(|s| s.to_lowercase()).collect()
+}
+
+/// Runs the wide-recall ball scan -> cloud adjudication mode (the legacy `--decision-model`
+/// pipeline): auto rim locate (fixed) or dynamic tracking, 8 fps basketball scan, hit clustering,
+/// then cloud adjudication of every candidate with no on-device verdict fallback.
+#[allow(clippy::too_many_arguments)]
+fn run_analyze_scan_mode(
+    args: &AnalyzeArgs,
+    manual_rim_mark: Option<RimMarkBox>,
+    cfg: &VideoAnalysisConfig,
+    model_path: &Path,
+    ep_kind: ExecutionProviderKind,
+    mut detector: OnnxGoalDetector,
+    decode_opts: FfmpegDecodeOptions,
+    decision_cfg: GoalDecisionConfig,
+    api_key: String,
+    mut reporter: Option<&mut jobs::JobProgressReporter>,
+) -> Result<Value, String> {
+    let started = std::time::Instant::now();
+    let probed = ffmpeg::probe_video(&args.video).map_err(|e| e.to_string())?;
+    if !probed.duration.is_finite() || probed.duration <= 0.0 {
+        return Err(format!(
+            "cannot determine a positive video duration for {}",
+            args.video.display()
+        ));
+    }
+    let range_start = args.start.unwrap_or(0.0);
+    if !range_start.is_finite() || range_start < 0.0 || range_start >= probed.duration {
+        return Err(format!(
+            "invalid --start {range_start}s for video duration {:.3}s",
+            probed.duration
+        ));
+    }
+    let range_end = args.end.unwrap_or(probed.duration).min(probed.duration);
+    if !range_end.is_finite() || range_end <= range_start {
+        return Err(format!(
+            "invalid time range: start={range_start:.3}s end={range_end:.3}s"
+        ));
+    }
+
+    let active_ep = detector.active_ep();
+    let camera_mode: CameraMode = args.mode.into();
+    let sensitivity_mode: DetectionSensitivity = args.sensitivity.into();
+    let scan_cfg = ScanConfig {
+        sample_fps: args.ai_scan_fps,
+        trigger_margin_x: args.ai_scan_trigger_margin_x,
+        trigger_margin_y: args.ai_scan_trigger_margin_y,
+        crop_margin_x: args.ai_scan_crop_margin_x,
+        crop_margin_y: args.ai_scan_crop_margin_y,
+        cluster_gap: args.ai_scan_cluster_gap,
+        max_cluster_span: args.ai_scan_max_cluster_span,
+        ball_confidence_threshold: args.ai_scan_ball_conf,
+    };
+    let rim_cfg = RimDetectConfig::default();
+    let target_labels = lowercase_label_set(&cfg.target_labels);
+    let hoop_labels = lowercase_label_set(&cfg.hoop_fallback_labels);
+    let ball_labels = lowercase_label_set(&cfg.object_labels);
+
+    let manual_rim = manual_rim_mark.map(|m| m.rect);
+    let mut rim_windows = 0usize;
+    let mut rim_samples = 0usize;
+    let mut rim_detections = 0usize;
+    let mut calibration_hwaccel: Option<&'static str> = None;
+    let fixed_rim_box = if let Some(rim) = manual_rim {
+        Some(rim)
+    } else if camera_mode == CameraMode::Fixed {
+        if let Some(ref mut rep) = reporter {
+            rep.set_stage(
+                "calibrating",
+                0.03,
+                format!(
+                    "正在自动定位篮筐（{}fps 采样，每窗 {:.0}s，最多 {} 窗）",
+                    rim_cfg.sample_fps, rim_cfg.window_seconds, rim_cfg.max_windows
+                ),
+            );
+        }
+        let mut cursor = range_start;
+        let mut found = None;
+        while cursor < range_end - 1e-3 && rim_windows < rim_cfg.max_windows {
+            let window_end = (cursor + rim_cfg.window_seconds).min(range_end);
+            rim_windows += 1;
+            let mut win_src = ffmpeg::FfmpegFrameSource::open_sampled(
+                &args.video,
+                Some(cursor),
+                Some(window_end),
+                args.rotate180,
+                decode_opts,
+                Some(720),
+                Some(rim_cfg.sample_fps),
+            )
+            .map_err(|e| e.to_string())?;
+            if let Some(hw) = win_src.active_hwaccel() {
+                calibration_hwaccel = Some(hw);
+            }
+            let win = scan_rim_window(
+                &mut win_src,
+                &mut detector,
+                &rim_cfg,
+                &target_labels,
+                &hoop_labels,
+            )
+            .map_err(|e| e.to_string())?;
+            rim_samples += win.samples;
+            rim_detections += win.boxes.len();
+            if let Some(rim) = select_stable_rim_box(&win.boxes, rim_cfg.min_detections) {
+                if let Some(ref mut rep) = reporter {
+                    rep.append_log(
+                        "calibrating",
+                        &format!(
+                            "auto rim located x={:.3} y={:.3} w={:.3} h={:.3} (windows={}, samples={}, detections={})",
+                            rim.x, rim.y, rim.width, rim.height, rim_windows, rim_samples, rim_detections
+                        ),
+                    );
+                }
+                found = Some(rim);
+                break;
+            }
+            cursor = window_end;
+        }
+        if found.is_none() {
+            if let Some(ref mut rep) = reporter {
+                rep.append_log(
+                    "calibrating",
+                    &format!(
+                        "auto rim failed (windows={}, samples={}, detections={})",
+                        rim_windows, rim_samples, rim_detections
+                    ),
+                );
+            }
+            return Err(format!(
+                "cannot locate the rim automatically after {} calibration window(s) ({} samples, {} detections); pass --rim-box x,y,w,h, check --rotate180, or try --mode dynamic",
+                rim_windows, rim_samples, rim_detections
+            ));
+        }
+        found
+    } else {
+        None
+    };
+
+    if let Some(ref mut rep) = reporter {
+        let strategy_text = match camera_mode {
+            CameraMode::Fixed => "固定机位：篮筐邻域裁剪宽召回扫球",
+            CameraMode::Dynamic => "动态机位：全帧宽召回扫球并逐帧追踪篮筐",
+        };
+        rep.set_stage(
+            "scanning",
+            0.05,
+            format!(
+                "{}（{}fps，触发区 {}×{}，聚类间隔 {:.1}s）",
+                strategy_text,
+                scan_cfg.sample_fps,
+                scan_cfg.trigger_margin_x,
+                scan_cfg.trigger_margin_y,
+                scan_cfg.cluster_gap
+            ),
+        );
+    }
+
+    let mut scan_src = ffmpeg::FfmpegFrameSource::open_sampled(
+        &args.video,
+        Some(range_start),
+        Some(range_end),
+        args.rotate180,
+        decode_opts,
+        Some(720),
+        Some(scan_cfg.sample_fps),
+    )
+    .map_err(|e| e.to_string())?;
+    let active_hwaccel = scan_src
+        .active_hwaccel()
+        .or(calibration_hwaccel)
+        .unwrap_or("cpu");
+
+    let scan_started = std::time::Instant::now();
+    let outcome = match camera_mode {
+        CameraMode::Fixed => {
+            let rim = fixed_rim_box.expect("fixed mode rim is resolved above");
+            scan_fixed_candidates(
+                &mut scan_src,
+                &mut detector,
+                rim,
+                &scan_cfg,
+                &ball_labels,
+                |ts, frames, hits| {
+                    if let Some(rep) = reporter.as_deref_mut() {
+                        rep.update_scan_progress(frames, hits, ts, range_start, range_end);
+                    }
+                },
+            )
+            .map_err(|e| e.to_string())?
+        }
+        CameraMode::Dynamic => scan_dynamic_candidates(
+            &mut scan_src,
+            &mut detector,
+            manual_rim,
+            &scan_cfg,
+            cfg,
+            |ts, frames, hits| {
+                if let Some(rep) = reporter.as_deref_mut() {
+                    rep.update_scan_progress(frames, hits, ts, range_start, range_end);
+                }
+            },
+        )
+        .map_err(|e| e.to_string())?,
+    };
+    let scan_wall = scan_started.elapsed().as_secs_f64();
+    drop(scan_src);
+
+    let effective_rim = match camera_mode {
+        CameraMode::Fixed => fixed_rim_box,
+        CameraMode::Dynamic => outcome.rim_box,
+    };
+    if camera_mode == CameraMode::Dynamic && effective_rim.is_none() {
+        return Err(format!(
+            "cannot locate the rim during dynamic wide-recall scan ({} frames scanned); pass --rim-box x,y,w,h or check --rotate180",
+            outcome.frames
+        ));
+    }
+
+    let mut candidates = outcome.candidates;
+    for cand in &mut candidates {
+        mark_scan_candidate(cand);
+    }
+    let total_candidates = candidates.len();
+    let candidates_truncated = total_candidates > decision_cfg.max_candidates;
+    let mut warnings: Vec<String> = Vec::new();
+    if candidates_truncated {
+        warnings.push(format!(
+            "candidate cap reached ({} > {}); extra candidates skipped from cloud adjudication",
+            total_candidates, decision_cfg.max_candidates
+        ));
+        candidates.truncate(decision_cfg.max_candidates);
+    }
+    let candidates_forwarded = candidates.len();
+    let rim_box_source = if manual_rim.is_some() {
+        "manual"
+    } else if camera_mode == CameraMode::Dynamic {
+        "dynamic"
+    } else {
+        "auto"
+    };
+    let scan_report = ScanReport {
+        strategy: match camera_mode {
+            CameraMode::Fixed => "fixed_wide_recall",
+            CameraMode::Dynamic => "dynamic_wide_recall",
+        },
+        rim_box_source,
+        sample_fps: scan_cfg.sample_fps,
+        trigger_margin_x: scan_cfg.trigger_margin_x,
+        trigger_margin_y: scan_cfg.trigger_margin_y,
+        crop_margin_x: scan_cfg.crop_margin_x,
+        crop_margin_y: scan_cfg.crop_margin_y,
+        cluster_gap: scan_cfg.cluster_gap,
+        max_cluster_span: scan_cfg.max_cluster_span,
+        ball_confidence_threshold: scan_cfg.ball_confidence_threshold,
+        rim_calibration_windows: rim_windows,
+        rim_calibration_samples: rim_samples,
+        rim_calibration_detections: rim_detections,
+        scan_frames: outcome.frames,
+        scan_hits: outcome.hits,
+        total_candidates,
+        candidates_forwarded,
+        candidates_truncated,
+        trigger_zone: outcome.trigger_zone,
+        crop_box: outcome.crop_box,
+    };
+
+    if let Some(ref mut rep) = reporter {
+        let prep_progress = if candidates.is_empty() { 0.92 } else { 0.68 };
+        rep.set_stage(
+            "reviewing",
+            prep_progress,
+            format!(
+                "宽召回扫球完成：扫描 {} 帧，触发 {} 次，聚类 {} 个候选（送审 {} 个）",
+                outcome.frames, outcome.hits, total_candidates, candidates_forwarded
+            ),
+        );
+    }
+
+    let provider = decision_cfg.provider;
+    let (batch, mut report, model_name) = run_cloud_decision_review(
+        &args.video,
+        &probed,
+        (probed.width, probed.height),
+        probed.fps,
+        effective_rim,
+        camera_mode == CameraMode::Dynamic,
+        args.rotate180,
+        decode_opts.hwaccel,
+        decode_opts.threads,
+        candidates,
+        decision_cfg,
+        api_key,
+        |stage, progress, activity| {
+            if let Some(rep) = reporter.as_deref_mut() {
+                rep.set_stage(stage, progress, activity);
+            }
+        },
+    )?;
+    if let Some(ref fatal) = batch.fatal_error {
+        return Err(format!(
+            "cloud decision API aborted: {fatal}; check the provider API key/quota or --ai-base-url, then rerun (completed candidates reuse --ai-cache-dir when configured)"
+        ));
+    }
+    warnings.extend(batch.warnings);
+    report.mode = "scan";
+    report.candidate_source = "ball_scan";
+    report.scan = Some(scan_report);
+
+    let mut parity_events = Vec::new();
+    let mut made_count = 0usize;
+    let mut ambiguous_count = 0usize;
+    let lead_time = 4.0;
+    let trail_time = 2.0;
+    for item in &batch.items {
+        if !should_emit_reviewed_event(item, args.emit_ambiguous) {
+            continue;
+        }
+        match item.final_verdict {
+            GoalVerdict::Made => made_count += 1,
+            GoalVerdict::Ambiguous => ambiguous_count += 1,
+            GoalVerdict::Missed => continue,
+        }
+        let status = local_status_str(item.final_verdict);
+        parity_events.push(ParityEvent {
+            index: parity_events.len() + 1,
+            timestamp: item.candidate.timestamp,
+            start: (item.candidate.timestamp - lead_time).max(0.0),
+            end: item.candidate.timestamp + trail_time,
+            status,
+            verdict: item.final_verdict,
+            evidence: item.candidate.local_evidence.clone(),
+            local_status: None,
+            local_verdict: None,
+            ai_decision: Some(event_ai_info_from_outcome(provider, &model_name, item)),
+        });
+    }
+
+    if let Some(ref mut rep) = reporter {
+        let final_items: Vec<jobs::ProgressEventItem> = parity_events
+            .iter()
+            .map(|e| jobs::ProgressEventItem {
+                index: e.index,
+                timestamp: e.timestamp,
+                status: e.status.to_string(),
+                verdict: Some(format!("{:?}", e.verdict).to_lowercase()),
+                probability: e.ai_decision.as_ref().and_then(|a| a.probability),
+                outcome: e
+                    .ai_decision
+                    .as_ref()
+                    .and_then(|a| a.outcome)
+                    .map(|o| format!("{o:?}")),
+                clip: None,
+            })
+            .collect();
+        let ai_counters = Some(jobs::ProgressAiCounters {
+            total: report.candidate_count,
+            confirmed: report.confirmed_count,
+            review: report.review_count,
+            rejected: report.rejected_count,
+            fallback: report.fallback_count,
+            errors: report.error_count,
+        });
+        rep.replace_final_events(final_items, made_count, ambiguous_count, ai_counters);
+        rep.set_stage("finalizing", 0.98, "正在保存分析结果");
+    }
+
+    let total_wall = started.elapsed().as_secs_f64();
+    let infer_fps = if scan_wall > 0.0 {
+        outcome.frames as f64 / scan_wall
+    } else {
+        0.0
+    };
+    let mut summary_obj = json!({
+        "calibrated": effective_rim.is_some(),
+        "rimBox": effective_rim,
+        "framesRead": outcome.frames,
+        "framesInferred": outcome.frames,
+        "wallSeconds": total_wall,
+        "inferFps": infer_fps,
+        "madeCount": made_count,
+        "ambiguousCount": ambiguous_count,
+        "eventCount": parity_events.len(),
+    });
+    if let Some(ref rep) = reporter {
+        if let Some(map) = summary_obj.as_object_mut() {
+            map.insert("log".to_string(), json!(rep.log_path.display().to_string()));
+            map.insert(
+                "progressHtml".to_string(),
+                json!(rep.html_path.display().to_string()),
+            );
+            map.insert(
+                "stateJson".to_string(),
+                json!(rep.state_path.display().to_string()),
+            );
+            map.insert(
+                "resultJson".to_string(),
+                json!(rep.result_path.display().to_string()),
+            );
+        }
+    }
+
+    let payload = json!({
+        "schemaVersion": 1,
+        "video": {
+            "path": args.video.display().to_string(),
+            "width": probed.width,
+            "height": probed.height,
+            "fps": probed.fps,
+            "duration": probed.duration,
+            "hwaccel": active_hwaccel,
+            "ffmpegThreads": decode_opts.threads,
+        },
+        "config": {
+            "aiMode": "scan",
+            "cameraMode": camera_mode,
+            "sensitivity": sensitivity_mode,
+            "frameSkip": args.frame_skip,
+            "calibrationFrames": args.calibration_frames,
+            "rotate180": args.rotate180,
+            "startTime": args.start,
+            "endTime": args.end,
+            "conf": args.conf,
+            "emitAmbiguous": args.emit_ambiguous,
+            "rimBox": effective_rim,
+            "rimBoxSource": effective_rim.is_some().then_some(rim_box_source),
+        },
+        "model": {
+            "path": model_path.display().to_string(),
+            "requestedEp": ep_kind.as_str(),
+            "activeEp": active_ep.as_str(),
+        },
+        "summary": summary_obj,
+        "events": parity_events,
+        "warnings": warnings,
+        "aiDecision": report,
+    });
 
     Ok(payload)
 }
@@ -1610,6 +2166,17 @@ fn handle_frame(args: FrameArgs) -> Result<(), String> {
 #[inline(never)]
 fn handle_estimate(args: EstimateArgs) -> Result<(), String> {
     let video = resolve_video_arg(args.video_pos, args.video_flag)?;
+    if args.ai_mode == CliAiMode::Scan && !args.ai_decision {
+        return Err("--ai-mode scan requires --ai-decision".to_string());
+    }
+    let ai_mode = if !args.ai_decision {
+        estimate::AiMode::Local
+    } else {
+        match args.ai_mode {
+            CliAiMode::Review => estimate::AiMode::Review,
+            CliAiMode::Scan => estimate::AiMode::Scan,
+        }
+    };
     let report = estimate::run_estimate(
         &video,
         &estimate::EstimateOptions {
@@ -1618,10 +2185,11 @@ fn handle_estimate(args: EstimateArgs) -> Result<(), String> {
             start: args.start,
             end: args.end,
             requested_ep: args.ep.into(),
-            ai_decision: args.ai_decision,
+            ai_mode,
             ai_provider: args.ai_provider.into(),
             ai_concurrency: args.ai_concurrency,
             clip_workers: args.clip_workers,
+            ai_scan_fps: args.ai_scan_fps,
         },
     )?;
     let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
@@ -1908,11 +2476,34 @@ mod tests {
             "45",
             "--ai-concurrency",
             "2",
+            "--ai-mode",
+            "scan",
+            "--ai-scan-fps",
+            "6",
+            "--ai-scan-trigger-margin-x",
+            "2.0",
+            "--ai-scan-trigger-margin-y",
+            "2.5",
+            "--ai-scan-crop-margin-x",
+            "3.0",
+            "--ai-scan-crop-margin-y",
+            "4.0",
+            "--ai-scan-cluster-gap",
+            "2.2",
+            "--ai-scan-max-cluster-span",
+            "3.0",
+            "--ai-scan-ball-conf",
+            "0.2",
         ])
         .expect("valid analyze with ai decision flags");
         match cli_ai.command {
             Commands::Analyze(args) => {
                 assert!(args.ai_decision);
+                assert_eq!(args.ai_mode, CliAiMode::Scan);
+                assert!((args.ai_scan_fps - 6.0).abs() < 1e-6);
+                assert!((args.ai_scan_cluster_gap - 2.2).abs() < 1e-6);
+                assert!((args.ai_scan_max_cluster_span - 3.0).abs() < 1e-6);
+                assert!((args.ai_scan_ball_conf - 0.2).abs() < 1e-6);
                 assert!(matches!(args.ai_provider, CliAiProvider::Openai));
                 assert_eq!(args.api_key.as_deref(), Some("sk-test"));
                 assert_eq!(args.ai_model.as_deref(), Some("gpt-4o"));
@@ -2223,6 +2814,140 @@ mod tests {
     }
 
     #[test]
+    fn scan_mode_requires_ai_decision_and_valid_tuning_flags() {
+        let cli = Cli::try_parse_from([
+            "cliphoop",
+            "analyze",
+            "--video",
+            "game.mp4",
+            "--ai-mode",
+            "scan",
+        ])
+        .expect("parse scan without ai decision");
+        let Commands::Analyze(args) = cli.command else {
+            panic!("expected analyze");
+        };
+        let err = validate_scan_request(&args).expect_err("scan requires --ai-decision");
+        assert!(err.contains("requires --ai-decision"));
+
+        let cli_bad = Cli::try_parse_from([
+            "cliphoop",
+            "analyze",
+            "--video",
+            "game.mp4",
+            "--ai-decision",
+            "--ai-mode",
+            "scan",
+            "--ai-scan-fps",
+            "0",
+        ])
+        .expect("parse bad fps");
+        let Commands::Analyze(args_bad) = cli_bad.command else {
+            panic!("expected analyze");
+        };
+        let err_fps = validate_scan_request(&args_bad).expect_err("fps must be positive");
+        assert!(err_fps.contains("--ai-scan-fps"));
+
+        let cli_bad_conf = Cli::try_parse_from([
+            "cliphoop",
+            "analyze",
+            "--video",
+            "game.mp4",
+            "--ai-decision",
+            "--ai-mode",
+            "scan",
+            "--ai-scan-ball-conf",
+            "1.5",
+        ])
+        .expect("parse bad ball conf");
+        let Commands::Analyze(args_bad_conf) = cli_bad_conf.command else {
+            panic!("expected analyze");
+        };
+        assert!(validate_scan_request(&args_bad_conf).is_err());
+
+        let cli_est = Cli::try_parse_from([
+            "cliphoop",
+            "estimate",
+            "game.mp4",
+            "--ai-decision",
+            "--ai-mode",
+            "scan",
+            "--ai-scan-fps",
+            "8",
+            "--json",
+        ])
+        .expect("parse estimate scan");
+        match cli_est.command {
+            Commands::Estimate(args) => {
+                assert_eq!(args.ai_mode, CliAiMode::Scan);
+                assert!((args.ai_scan_fps - 8.0).abs() < 1e-6);
+            }
+            _ => panic!("expected estimate"),
+        }
+    }
+
+    #[test]
+    fn synthetic_video_sampled_frame_source_delivers_8fps_frames() {
+        if ffmpeg::ffmpeg_version().is_none() {
+            return;
+        }
+        let tmp = std::env::temp_dir().join(format!(
+            "cliphoop_scan_sample_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let synth = tmp.join("synth.mp4");
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-hide_banner",
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=duration=2:size=640x360:rate=30",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&synth)
+            .status()
+            .expect("ffmpeg synth");
+        assert!(status.success());
+
+        let mut src = ffmpeg::FfmpegFrameSource::open_sampled(
+            &synth,
+            Some(0.0),
+            Some(2.0),
+            false,
+            FfmpegDecodeOptions {
+                hwaccel: HwAccelMode::None,
+                threads: 2,
+            },
+            Some(720),
+            Some(8.0),
+        )
+        .expect("open sampled source");
+        assert!((src.metadata().fps - 8.0).abs() < 1e-6);
+        let mut timestamps = Vec::new();
+        while let Some(frame) = src.next_frame().expect("next frame") {
+            timestamps.push(frame.timestamp);
+        }
+        assert!(
+            (15..=17).contains(&timestamps.len()),
+            "expected ~16 frames at 8fps for 2s, got {}",
+            timestamps.len()
+        );
+        assert!((timestamps[0] - 0.0).abs() < 1e-6);
+        assert!((timestamps[1] - 0.125).abs() < 1e-6);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
     fn synthetic_video_estimate_smoke_test() {
         if ffmpeg::ffmpeg_version().is_none() {
             return;
@@ -2262,10 +2987,11 @@ mod tests {
                 start: None,
                 end: None,
                 requested_ep: ExecutionProviderKind::Auto,
-                ai_decision: true,
+                ai_mode: estimate::AiMode::Review,
                 ai_provider: GoalDecisionProvider::Gemini,
                 ai_concurrency: 4,
                 clip_workers: 4,
+                ai_scan_fps: 8.0,
             },
         )
         .expect("run estimate on synth video");

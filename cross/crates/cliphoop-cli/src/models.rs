@@ -181,6 +181,29 @@ pub fn os_cache_models_dir() -> PathBuf {
 }
 
 /// Resolves the models directory: explicit flag > `CLIPHOOP_MODELS_DIR` > repo artifacts > OS cache.
+fn dir_has_onnx_models(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.filter_map(Result::ok).any(|entry| {
+            entry
+                .path()
+                .extension()
+                .and_then(|s| s.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("onnx"))
+        })
+    })
+}
+
+fn prefer_existing_models_dir(preferred: PathBuf) -> PathBuf {
+    if dir_has_onnx_models(&preferred) {
+        return preferred;
+    }
+    let cache = os_cache_models_dir();
+    if dir_has_onnx_models(&cache) {
+        return cache;
+    }
+    preferred
+}
+
 pub fn resolve_models_dir(explicit: Option<&Path>, manifest_path: Option<&Path>) -> PathBuf {
     if let Some(dir) = explicit {
         return dir.to_path_buf();
@@ -201,11 +224,11 @@ pub fn resolve_models_dir(explicit: Option<&Path>, manifest_path: Option<&Path>)
     }
     let repo_manifest = Path::new("cross/models/manifest.json");
     if repo_manifest.is_file() {
-        return PathBuf::from("cross/models/artifacts");
+        return prefer_existing_models_dir(PathBuf::from("cross/models/artifacts"));
     }
     let local_manifest = Path::new("models/manifest.json");
     if local_manifest.is_file() {
-        return PathBuf::from("models/artifacts");
+        return prefer_existing_models_dir(PathBuf::from("models/artifacts"));
     }
     os_cache_models_dir()
 }

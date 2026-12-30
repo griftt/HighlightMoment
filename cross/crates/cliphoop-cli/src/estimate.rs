@@ -13,6 +13,10 @@ const CPU_SPEED_MULTIPLIER: f64 = 0.35;
 const DYNAMIC_MODE_TIME_MULTIPLIER: f64 = 1.25;
 const DENSE_WINDOW_OVERHEAD_FACTOR: f64 = 1.12;
 
+const DECISION_SCAN_FPS_1080P: f64 = 28.8;
+const DECISION_SCAN_FPS_4K: f64 = 22.0;
+const DECISION_SAMPLE_COVERAGE: f64 = 0.95;
+const DECISION_SCAN_OVERHEAD_SECS: f64 = 25.0;
 const DECISION_CANDIDATES_PER_HOUR_LOW: f64 = 230.0;
 const DECISION_CANDIDATES_PER_HOUR_EXPECTED: f64 = 370.0;
 const DECISION_CANDIDATES_PER_HOUR_HIGH: f64 = 514.0;
@@ -34,6 +38,35 @@ const DECISION_OVERHEAD_SECS: f64 = 12.0;
 const LOCAL_RANGE_LOW: f64 = 0.8;
 const LOCAL_RANGE_HIGH: f64 = 1.25;
 
+/// Selectable detection mode for `cliphoop estimate`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiMode {
+    /// On-device detection only (no cloud upload)
+    Local,
+    /// On-device detection followed by cloud review of local candidates
+    Review,
+    /// Wide-recall ball scan followed by cloud adjudication of all candidates
+    Scan,
+}
+
+impl AiMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Review => "review",
+            Self::Scan => "scan",
+        }
+    }
+
+    pub const fn is_cloud(self) -> bool {
+        !matches!(self, Self::Local)
+    }
+
+    pub const fn is_scan(self) -> bool {
+        matches!(self, Self::Scan)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct EstimateOptions {
     pub camera_mode: CameraMode,
@@ -41,10 +74,11 @@ pub struct EstimateOptions {
     pub start: Option<f64>,
     pub end: Option<f64>,
     pub requested_ep: ExecutionProviderKind,
-    pub ai_decision: bool,
+    pub ai_mode: AiMode,
     pub ai_provider: GoalDecisionProvider,
     pub ai_concurrency: usize,
     pub clip_workers: usize,
+    pub ai_scan_fps: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -98,8 +132,11 @@ pub struct EstimateConfigInfo {
     pub start_time: Option<f64>,
     pub end_time: Option<f64>,
     pub ai_decision: bool,
+    pub ai_mode: &'static str,
     pub ai_provider: Option<&'static str>,
     pub ai_concurrency: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ai_scan_fps: Option<f64>,
     pub clip_workers: usize,
     pub requested_ep: &'static str,
     pub resolved_ep: &'static str,
@@ -265,7 +302,20 @@ pub fn compute_estimate(
     let scan_seconds = (effective_duration * sampled_fps / effective_infer_fps) * mode_multiplier;
 
     let (low_seconds, expected_seconds, high_seconds, breakdown, mut assumptions) =
-        if opts.ai_decision {
+        if opts.ai_mode.is_cloud() {
+            let cloud_scan_seconds = if opts.ai_mode.is_scan() {
+                let decision_scan_fps =
+                    interpolate(DECISION_SCAN_FPS_1080P, DECISION_SCAN_FPS_4K, blend);
+                let sample_fps = if opts.ai_scan_fps.is_finite() && opts.ai_scan_fps > 0.0 {
+                    opts.ai_scan_fps
+                } else {
+                    8.0
+                };
+                (effective_duration * sample_fps * DECISION_SAMPLE_COVERAGE / decision_scan_fps)
+                    * mode_multiplier
+            } else {
+                scan_seconds
+            };
             let hours = effective_duration / 3600.0;
             let cand_low = (hours * DECISION_CANDIDATES_PER_HOUR_LOW).round() as usize;
             let cand_expected = (hours * DECISION_CANDIDATES_PER_HOUR_EXPECTED).round() as usize;
@@ -302,16 +352,20 @@ pub fn compute_estimate(
                     OPENAI_API_HIGH_SECS / concurrency as f64,
                 ),
             };
-            let overhead = DECISION_OVERHEAD_SECS;
+            let (overhead, scan_low_mult, scan_high_mult) = if opts.ai_mode.is_scan() {
+                (DECISION_SCAN_OVERHEAD_SECS, 1.0, 1.0)
+            } else {
+                (DECISION_OVERHEAD_SECS, LOCAL_RANGE_LOW, LOCAL_RANGE_HIGH)
+            };
 
             let low = overhead
-                + scan_seconds * LOCAL_RANGE_LOW
+                + cloud_scan_seconds * scan_low_mult
                 + cand_low as f64 * (clip_per_cand + api_low);
             let expected = overhead
-                + scan_seconds
+                + cloud_scan_seconds
                 + cand_expected as f64 * (clip_per_cand + api_exp);
             let high = overhead
-                + scan_seconds * LOCAL_RANGE_HIGH
+                + cloud_scan_seconds * scan_high_mult
                 + cand_high as f64 * (clip_per_cand + api_high);
 
             let review_secs = cand_expected as f64 * review_clip_per_cand;
@@ -320,7 +374,7 @@ pub fn compute_estimate(
             let api_secs = cand_expected as f64 * api_exp;
 
             let breakdown = EstimateBreakdown {
-                scan_seconds: round1(scan_seconds),
+                scan_seconds: round1(cloud_scan_seconds),
                 clip_seconds: round1(review_secs + final_secs),
                 review_clip_seconds: round1(review_secs),
                 final_clip_seconds: round1(final_secs),
@@ -332,26 +386,56 @@ pub fn compute_estimate(
                     high: cand_high,
                 }),
             };
-            let assumptions = vec![
-                format!(
-                    "按 {}×{} @ {:.1}fps、EP={}（预计吞吐 {:.1} 帧/秒）估算端侧候选扫描",
-                    meta.width,
-                    meta.height,
-                    source_fps,
-                    resolved_ep.as_str(),
-                    effective_infer_fps
-                ),
-                format!(
-                    "候选密度按 230–514 个/小时估算（本段预计 {}–{} 个候选，预期 {} 个），已计入送审切片与确认切片耗时",
-                    cand_low, cand_high, cand_expected
-                ),
-                format!(
-                    "云端复核（{}）按并发 {} 估算，命中本地缓存可显著缩短",
-                    opts.ai_provider.as_str(),
-                    concurrency
-                ),
-                "实际耗时受硬件、分辨率、候选密度、确认率与网络波动影响".to_string(),
-            ];
+            let assumptions = if opts.ai_mode.is_scan() {
+                let decision_scan_fps =
+                    interpolate(DECISION_SCAN_FPS_1080P, DECISION_SCAN_FPS_4K, blend);
+                let sample_fps = if opts.ai_scan_fps.is_finite() && opts.ai_scan_fps > 0.0 {
+                    opts.ai_scan_fps
+                } else {
+                    8.0
+                };
+                vec![
+                    format!(
+                        "宽召回扫球 → 云端裁决：{:.1}fps 采样、约 {:.0}% 采样覆盖率，按 {}×{} 源视频约 {:.1} 帧/秒候选扫描估算（已含篮筐自动定位与聚类）",
+                        sample_fps,
+                        DECISION_SAMPLE_COVERAGE * 100.0,
+                        meta.width,
+                        meta.height,
+                        decision_scan_fps
+                    ),
+                    format!(
+                        "候选密度按 230–514 个/小时估算（本段预计 {}–{} 个候选，预期 {} 个），全部候选送云端裁决，已计入送审切片与确认切片耗时",
+                        cand_low, cand_high, cand_expected
+                    ),
+                    format!(
+                        "云端裁决（{}）按并发 {} 估算，命中本地缓存可显著缩短",
+                        opts.ai_provider.as_str(),
+                        concurrency
+                    ),
+                    "实际耗时受硬件、分辨率、候选密度、确认率与网络波动影响".to_string(),
+                ]
+            } else {
+                vec![
+                    format!(
+                        "决策模型复核：按 {}×{} @ {:.1}fps、EP={}（预计吞吐 {:.1} 帧/秒）估算端侧候选扫描",
+                        meta.width,
+                        meta.height,
+                        source_fps,
+                        resolved_ep.as_str(),
+                        effective_infer_fps
+                    ),
+                    format!(
+                        "候选密度按 230–514 个/小时估算（本段预计 {}–{} 个候选，预期 {} 个），已计入送审切片与确认切片耗时",
+                        cand_low, cand_high, cand_expected
+                    ),
+                    format!(
+                        "云端复核（{}）按并发 {} 估算，命中本地缓存可显著缩短",
+                        opts.ai_provider.as_str(),
+                        concurrency
+                    ),
+                    "实际耗时受硬件、分辨率、候选密度、确认率与网络波动影响".to_string(),
+                ]
+            };
             (low, expected, high, breakdown, assumptions)
         } else {
             let overhead = LOCAL_OVERHEAD_SECS;
@@ -401,9 +485,11 @@ pub fn compute_estimate(
             frame_skip,
             start_time: opts.start,
             end_time: opts.end,
-            ai_decision: opts.ai_decision,
-            ai_provider: opts.ai_decision.then_some(opts.ai_provider.as_str()),
+            ai_decision: opts.ai_mode.is_cloud(),
+            ai_mode: opts.ai_mode.as_str(),
+            ai_provider: opts.ai_mode.is_cloud().then_some(opts.ai_provider.as_str()),
             ai_concurrency: concurrency,
+            ai_scan_fps: opts.ai_mode.is_scan().then_some(opts.ai_scan_fps),
             clip_workers,
             requested_ep: opts.requested_ep.as_str(),
             resolved_ep: resolved_ep.as_str(),
@@ -481,10 +567,11 @@ mod tests {
                 start: None,
                 end: None,
                 requested_ep: ExecutionProviderKind::Auto,
-                ai_decision: false,
+                ai_mode: AiMode::Local,
                 ai_provider: GoalDecisionProvider::Gemini,
                 ai_concurrency: 4,
                 clip_workers: 4,
+                ai_scan_fps: 8.0,
             },
         )
         .unwrap();
@@ -502,10 +589,11 @@ mod tests {
                 start: None,
                 end: None,
                 requested_ep: ExecutionProviderKind::Auto,
-                ai_decision: false,
+                ai_mode: AiMode::Local,
                 ai_provider: GoalDecisionProvider::Gemini,
                 ai_concurrency: 4,
                 clip_workers: 4,
+                ai_scan_fps: 8.0,
             },
         )
         .unwrap();
@@ -525,10 +613,11 @@ mod tests {
                 start: None,
                 end: None,
                 requested_ep: ExecutionProviderKind::Auto,
-                ai_decision: false,
+                ai_mode: AiMode::Local,
                 ai_provider: GoalDecisionProvider::Gemini,
                 ai_concurrency: 4,
                 clip_workers: 4,
+                ai_scan_fps: 8.0,
             },
         )
         .unwrap();
@@ -544,10 +633,11 @@ mod tests {
                 start: None,
                 end: None,
                 requested_ep: ExecutionProviderKind::Auto,
-                ai_decision: true,
+                ai_mode: AiMode::Review,
                 ai_provider: GoalDecisionProvider::Gemini,
                 ai_concurrency: 4,
                 clip_workers: 4,
+                ai_scan_fps: 8.0,
             },
         )
         .unwrap();
@@ -559,6 +649,66 @@ mod tests {
         assert!(cands.low < cands.expected && cands.expected < cands.high);
         assert!(ai_hw.estimate.expected_seconds > local_hw.estimate.expected_seconds);
         assert!(ai_hw.estimate.text.starts_with("约 "));
+    }
+
+    #[test]
+    fn estimate_scan_mode_matches_legacy_decision_scan_model() {
+        let meta = VideoMetadata {
+            width: 1920,
+            height: 1080,
+            fps: 30.0,
+            duration: 1800.0,
+        };
+        let path = Path::new("game.mp4");
+        let base = EstimateOptions {
+            camera_mode: CameraMode::Fixed,
+            frame_skip: 3,
+            start: None,
+            end: None,
+            requested_ep: ExecutionProviderKind::Auto,
+            ai_mode: AiMode::Scan,
+            ai_provider: GoalDecisionProvider::Gemini,
+            ai_concurrency: 4,
+            clip_workers: 4,
+            ai_scan_fps: 8.0,
+        };
+        let scan = compute_estimate(path, &meta, &mock_eps(true), &base).unwrap();
+        assert_eq!(scan.config.ai_mode, "scan");
+        assert!(scan.config.ai_decision);
+        assert_eq!(scan.config.ai_scan_fps, Some(8.0));
+        // 1800s * 8fps * 0.95 / 28.8 ≈ 475s; overhead 25s.
+        assert!((scan.breakdown.scan_seconds - 475.0).abs() < 1.0);
+        assert!((scan.breakdown.overhead_seconds - 25.0).abs() < 1e-6);
+        let cands = scan.breakdown.candidates.as_ref().expect("candidates");
+        assert_eq!(cands.expected, 185);
+        assert!(scan.assumptions.iter().any(|a| a.contains("宽召回扫球")));
+
+        let review = compute_estimate(
+            path,
+            &meta,
+            &mock_eps(true),
+            &EstimateOptions {
+                ai_mode: AiMode::Review,
+                ..base.clone()
+            },
+        )
+        .unwrap();
+        assert_eq!(review.config.ai_mode, "review");
+        assert_eq!(review.config.ai_scan_fps, None);
+        assert!(review.assumptions.iter().any(|a| a.contains("决策模型复核")));
+        assert!(scan.breakdown.overhead_seconds > review.breakdown.overhead_seconds);
+
+        let dynamic = compute_estimate(
+            path,
+            &meta,
+            &mock_eps(true),
+            &EstimateOptions {
+                camera_mode: CameraMode::Dynamic,
+                ..base
+            },
+        )
+        .unwrap();
+        assert!(dynamic.breakdown.scan_seconds > scan.breakdown.scan_seconds);
     }
 
     #[test]
@@ -579,10 +729,11 @@ mod tests {
                 start: Some(40.0),
                 end: Some(20.0),
                 requested_ep: ExecutionProviderKind::Auto,
-                ai_decision: false,
+                ai_mode: AiMode::Local,
                 ai_provider: GoalDecisionProvider::Gemini,
                 ai_concurrency: 4,
                 clip_workers: 4,
+                ai_scan_fps: 8.0,
             },
         );
         assert!(err.is_err());

@@ -199,6 +199,29 @@ impl FfmpegFrameSource {
         decode_opts: FfmpegDecodeOptions,
         max_short_side: Option<usize>,
     ) -> Result<Self, VideoAnalysisError> {
+        Self::open_sampled(
+            path,
+            start_time,
+            end_time,
+            rotate180,
+            decode_opts,
+            max_short_side,
+            None,
+        )
+    }
+
+    /// Opens the decoder with an optional sampled frame rate (`fps=` filter), used by the
+    /// wide-recall 8 fps rim/ball scanner.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_sampled(
+        path: &Path,
+        start_time: Option<f64>,
+        end_time: Option<f64>,
+        rotate180: bool,
+        decode_opts: FfmpegDecodeOptions,
+        max_short_side: Option<usize>,
+        max_fps: Option<f64>,
+    ) -> Result<Self, VideoAnalysisError> {
         if !path.exists() {
             return Err(VideoAnalysisError::VideoLoadFailed(format!(
                 "video not found: {}",
@@ -219,7 +242,13 @@ impl FfmpegFrameSource {
         let start = start_time.unwrap_or(0.0).max(0.0);
 
         let mut filters: Vec<String> = Vec::new();
-        let effective_fps = if probed.fps > 32.0 {
+        let effective_fps = if let Some(target) = max_fps.filter(|f| f.is_finite() && *f > 0.0) {
+            let target = target.min(probed.fps).max(1.0);
+            if target < probed.fps - 1e-3 || probed.fps > 32.0 {
+                filters.push(format!("fps={target:.4}"));
+            }
+            target
+        } else if probed.fps > 32.0 {
             filters.push("fps=30".to_string());
             30.0
         } else {

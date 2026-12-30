@@ -413,11 +413,45 @@ pub struct ReviewedCandidateReport {
     pub error: Option<String>,
 }
 
+/// Wide-recall ball-scan diagnostics serialized in `aiDecision.scan`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanReport {
+    pub strategy: &'static str,
+    pub rim_box_source: &'static str,
+    pub sample_fps: f64,
+    pub trigger_margin_x: f64,
+    pub trigger_margin_y: f64,
+    pub crop_margin_x: f64,
+    pub crop_margin_y: f64,
+    pub cluster_gap: f64,
+    pub max_cluster_span: f64,
+    pub ball_confidence_threshold: f64,
+    pub rim_calibration_windows: usize,
+    pub rim_calibration_samples: usize,
+    pub rim_calibration_detections: usize,
+    pub scan_frames: usize,
+    pub scan_hits: usize,
+    pub total_candidates: usize,
+    pub candidates_forwarded: usize,
+    pub candidates_truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trigger_zone: Option<Rect>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crop_box: Option<Rect>,
+}
+
 /// Top-level `aiDecision` summary block in `cliphoop analyze` JSON output.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiDecisionReport {
     pub enabled: bool,
+    /// "review" (local-first candidates + cloud review) or "scan" (wide-recall ball scan).
+    pub mode: &'static str,
+    /// "local_detection" in review mode, "ball_scan" in scan mode.
+    pub candidate_source: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scan: Option<ScanReport>,
     pub provider: &'static str,
     pub model: String,
     pub endpoint: String,
@@ -460,6 +494,7 @@ pub fn run_cloud_decision_review(
     candidates: Vec<GoalCandidate>,
     config: GoalDecisionConfig,
     api_key: String,
+    mut on_stage: impl FnMut(&'static str, f64, String),
 ) -> Result<(BatchReviewResult, AiDecisionReport, String), String> {
     let started = Instant::now();
     let client = GoalDecisionClient::from_config(&config, api_key, None)
@@ -500,6 +535,11 @@ pub fn run_cloud_decision_review(
     let (src_w, src_h) = source_display_dims;
     let video_duration = video_meta.duration;
 
+    on_stage(
+        "cutting",
+        0.72,
+        format!("正在切取 {} 个候选复核片段", candidates.len()),
+    );
     let cut_started = Instant::now();
     let encoder_probe = if preferred_media == GoalDecisionMediaKind::VideoClip {
         Some(probe_best_h264_encoder(false))
@@ -589,6 +629,11 @@ pub fn run_cloud_decision_review(
     let mut inputs = prepared.into_inner().unwrap_or_default();
     inputs.sort_by_key(|it| it.candidate.index);
 
+    on_stage(
+        "evaluating",
+        0.80,
+        format!("正在调用云端模型裁决 {} 个候选", inputs.len()),
+    );
     let api_started = Instant::now();
     let reviewer = GoalDecisionReviewer::new(client, config);
     let batch = reviewer.review_batch(inputs);
@@ -678,6 +723,9 @@ pub fn build_ai_decision_report(
 
     AiDecisionReport {
         enabled: true,
+        mode: "review",
+        candidate_source: "local_detection",
+        scan: None,
         provider: provider.as_str(),
         model: model.to_string(),
         endpoint: endpoint.to_string(),

@@ -59,6 +59,8 @@ pub struct JobState {
     pub video: String,
     pub mode: String,
     pub ai_decision: bool,
+    #[serde(default)]
+    pub ai_mode: String,
     pub frames_read: usize,
     pub frames_inferred: usize,
     pub made_count: usize,
@@ -91,7 +93,10 @@ pub fn stage_label_cn(stage: &str) -> &'static str {
         "opening" => "读取视频",
         "calibrating" => "校准篮筐",
         "detecting" => "端侧检测",
-        "reviewing" => "AI 复核",
+        "scanning" => "宽召回扫球",
+        "cutting" => "切取复核片段",
+        "evaluating" => "云端裁决",
+        "reviewing" => "决策模型复核",
         "finalizing" => "保存结果",
         "completed" => "检测完成",
         "failed" => "检测失败",
@@ -328,7 +333,8 @@ window.__CLIPHOOP_PROGRESS_STATE__ = {initial_json};
     document.getElementById("stat-ambig").textContent = String(st.ambiguousCount || 0);
     document.getElementById("stat-frames").textContent = String(st.framesInferred || 0);
     document.getElementById("stat-elapsed").textContent = fmtElapsed(st.elapsedSeconds || 0);
-    document.getElementById("stat-mode").textContent = (st.aiDecision ? "AI 复核 · " : "纯本地 · ") + (st.mode || "fixed");
+    var aiModeLabel = st.aiMode === "scan" ? "宽召回扫球 → 云端裁决" : (st.aiMode === "review" ? "决策模型复核" : "纯本地");
+    document.getElementById("stat-mode").textContent = aiModeLabel + " · " + (st.mode || "fixed");
 
     var errBox = document.getElementById("error-box");
     if (st.error) {{
@@ -448,11 +454,12 @@ pub struct JobProgressReporter {
 }
 
 impl JobProgressReporter {
-    pub fn init(
+    pub fn init_with_ai_mode(
         job_dir: &Path,
         video: &Path,
         mode: &str,
         ai_decision: bool,
+        ai_mode: &str,
         pid: Option<u32>,
     ) -> Result<Self, String> {
         let abs_dir = if job_dir.is_absolute() {
@@ -485,6 +492,7 @@ impl JobProgressReporter {
             video: video.display().to_string(),
             mode: mode.to_string(),
             ai_decision,
+            ai_mode: ai_mode.to_string(),
             frames_read: 0,
             frames_inferred: 0,
             made_count: 0,
@@ -563,6 +571,34 @@ impl JobProgressReporter {
             (raw_progress.clamp(0.0, 1.0) * 100.0).round() as u32,
             timestamp,
             frames_inferred
+        );
+        let _ = self.flush(false);
+    }
+
+    /// Updates live progress for the wide-recall ball scan (8 fps sampling between start and end).
+    pub fn update_scan_progress(
+        &mut self,
+        frames: usize,
+        hits: usize,
+        timestamp: f64,
+        range_start: f64,
+        range_end: f64,
+    ) {
+        let span = (range_end - range_start).max(1e-6);
+        let raw = ((timestamp - range_start) / span).clamp(0.0, 1.0);
+        let scaled = 0.05 + raw * 0.60;
+        self.state.stage = "scanning".to_string();
+        self.state.stage_label = stage_label_cn("scanning").to_string();
+        self.state.frames_read = frames;
+        self.state.frames_inferred = frames;
+        self.state.progress = scaled;
+        self.state.percent = (scaled * 100.0).round() as u32;
+        self.state.activity = format!(
+            "宽召回扫球进度 {}%（{:.1}s，已扫 {} 帧，触发 {} 次）",
+            (raw * 100.0).round() as u32,
+            timestamp,
+            frames,
+            hits
         );
         let _ = self.flush(false);
     }
@@ -904,9 +940,11 @@ pub fn spawn_background_analyze(
     video: &Path,
     mode: &str,
     ai_decision: bool,
+    ai_mode: &str,
     raw_args: &[String],
 ) -> Result<JobState, String> {
-    let mut reporter = JobProgressReporter::init(out_dir, video, mode, ai_decision, None)?;
+    let mut reporter =
+        JobProgressReporter::init_with_ai_mode(out_dir, video, mode, ai_decision, ai_mode, None)?;
     let exe = std::env::current_exe()
         .map_err(|e| format!("failed to locate current cliphoop executable: {e}"))?;
 
@@ -983,11 +1021,12 @@ mod tests {
     #[test]
     fn reporter_writes_state_js_log_and_self_contained_progress_html() {
         let dir = temp_job_dir("reporter");
-        let mut rep = JobProgressReporter::init(
+        let mut rep = JobProgressReporter::init_with_ai_mode(
             &dir,
             Path::new("game.mp4"),
             "fixed",
             true,
+            "review",
             Some(std::process::id()),
         )
         .expect("init reporter");
@@ -1046,13 +1085,42 @@ mod tests {
     }
 
     #[test]
+    fn scan_reporter_tracks_scan_stage_and_labels() {
+        assert_eq!(stage_label_cn("scanning"), "宽召回扫球");
+        assert_eq!(stage_label_cn("cutting"), "切取复核片段");
+        assert_eq!(stage_label_cn("evaluating"), "云端裁决");
+        let dir = temp_job_dir("scan");
+        let mut rep = JobProgressReporter::init_with_ai_mode(
+            &dir,
+            Path::new("scan.mp4"),
+            "fixed",
+            true,
+            "scan",
+            Some(std::process::id()),
+        )
+        .expect("init scan reporter");
+        assert_eq!(rep.state().ai_mode, "scan");
+        rep.update_scan_progress(40, 3, 10.0, 0.0, 100.0);
+        rep.flush(true).expect("flush scan state");
+        let st = read_job_state(&dir).expect("read state");
+        assert_eq!(st.stage, "scanning");
+        assert_eq!(st.frames_inferred, 40);
+        assert_eq!(st.percent, 11);
+        assert!(st.activity.contains("宽召回扫球进度"));
+        let html = fs::read_to_string(&rep.html_path).expect("read html");
+        assert!(html.contains("宽召回扫球 → 云端裁决"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn wait_returns_result_on_completion_and_times_out_when_running() {
         let dir = temp_job_dir("wait");
-        let mut rep = JobProgressReporter::init(
+        let mut rep = JobProgressReporter::init_with_ai_mode(
             &dir,
             Path::new("match.mp4"),
             "dynamic",
             false,
+            "local",
             Some(std::process::id()), // current test process is alive
         )
         .expect("init");
@@ -1109,11 +1177,12 @@ mod tests {
             id
         };
 
-        let _rep = JobProgressReporter::init(
+        let _rep = JobProgressReporter::init_with_ai_mode(
             &dir,
             Path::new("crash.mp4"),
             "fixed",
             false,
+            "local",
             Some(dead_pid),
         )
         .expect("init");

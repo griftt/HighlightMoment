@@ -1,6 +1,6 @@
 ---
 name: cliphoop-cli
-description: 免 Python 单文件 Rust 篮球进球检测、端侧球员分组与精彩集锦剪辑命令行工具（macOS / Windows）。自动检测进球、原比例无损直切与 9:16 竖屏篮筐居中合并导出、端侧 5 模型球员分组（cliphoop group）、自动/手动篮筐定位与多时间点网格核对、检测前秒级耗时预估、实时进度页与后台任务、CoreML / DirectML / CPU 加速，以及可选的 Gemini Decision 2 / OpenAI VLM 云端复核模式（仅上传候选短片段）。只要用户提到分析篮球视频、检测进球、给进球按球员分组、剪辑或合并篮球精彩片段、校准/复核篮筐或查看后台检测进度，就使用本 skill。
+description: 免 Python 单文件 Rust 篮球进球检测、端侧球员分组与精彩集锦剪辑命令行工具（macOS / Windows）。提供三种检测模式：本地离线检测（零上传）、决策模型复核（端侧先检出候选再云端复核）、宽召回扫球 → 云端裁决（8fps 宽召回扫球后全部候选交云端裁决）；自动/手动篮筐定位、原比例无损直切与 9:16 竖屏篮筐居中合并导出、端侧 5 模型球员分组（cliphoop group）、检测前秒级耗时预估、实时进度页与后台任务、CoreML / DirectML / CPU 加速。只要用户提到分析篮球视频、检测进球、本地检测/离线检测、决策模型复核/云端复核、宽召回扫球/云端裁决、给进球按球员分组、剪辑或合并篮球精彩片段、校准/复核篮筐或查看后台检测进度，就使用本 skill。
 ---
 
 # ClipHoop CLI Skill
@@ -9,18 +9,44 @@ description: 免 Python 单文件 Rust 篮球进球检测、端侧球员分组�
 
 ## 核心能力
 
-- **进球检测（`cliphoop analyze`）**：支持固定机位（`--mode fixed`）与移动/跟拍机位（`--mode dynamic`），自动定位篮筐并输出标准化 JSON 事件。
-- **可选云端复核（`--ai-decision`）**：默认 100% 本地推理；需要更高准确率时启用 Google Gemini Decision 2（`--ai-provider gemini`，推荐）或兼容 OpenAI 多帧 VLM（`--ai-provider openai`）。
+- **进球检测（`cliphoop analyze`）**：支持固定机位（`--mode fixed`）与移动/跟拍机位（`--mode dynamic`），输出标准化 JSON 事件。
+- **三种检测模式**（同一套 `analyze` 命令）：
+  1. **本地离线检测**（不传 `--ai-decision`）：全程端侧状态机检测，免费、零上传。
+  2. **决策模型复核**（`--ai-decision`，默认 `--ai-mode review`）：先跑端侧检测得到候选，再把候选慢放静音短片段送云端复核；云端失败默认回退本地判定。
+  3. **宽召回扫球 → 云端裁决**（`--ai-decision --ai-mode scan`）：自动定位篮筐（固定机位）或逐帧追踪篮筐（动态机位），以 8fps 宽召回扫描篮球进入篮筐触发区的帧并聚类，**全部候选直接交云端模型裁决**，不做端侧进球状态机、无本地回退（等价旧版 `--decision-model gemini-decision-2` 流程）。
+- **云端模型**：Google Gemini Decision 2（`--ai-provider gemini`，推荐）或兼容 OpenAI 多帧 VLM（`--ai-provider openai`）。
 - **原比例无损直切与 9:16 竖屏合并（`cliphoop clip` / `cliphoop merge`）**：
   - `cliphoop clip` 使用 `-c copy` 原比例无损直切（支持 `--rotate180` 无重编码写入旋转元数据）；
   - `cliphoop merge` 自动合并重叠区间防重复镜头，支持 `--aspect original` 原比例与 `--aspect vertical-9x16` 篮筐居中竖屏合并（自动探测 VideoToolbox / NVENC / QSV / AMF 硬件编码器并回退 `libx264`）。
 - **端侧球员分组（`cliphoop group`）**：本地串行运行 5 个 FP16 静态图 ONNX 模型（约 75.3 MB），按投篮球员自动聚类分组，不上传视频或人脸。
 - **实时进度页与后台任务**：`analyze --out-dir <dir> --background` 持续写入 `state.json`、`analyze.log`、`progress.html` 与 `result.json`，通过 `status` / `wait` / `cancel` 管理。
 
+## 三种检测模式怎么选
+
+| 模式 | 命令要点 | 上传内容 | 适用场景 |
+|---|---|---|---|
+| 本地离线检测 | `analyze`（无 `--ai-decision`） | **不上传任何内容** | 离线/隐私优先、追求速度、固定机位清晰画面 |
+| 决策模型复核 | `--ai-decision`（默认 `--ai-mode review`） | 仅端侧筛出的 Made/Ambiguous 候选复核片段 | 默认推荐：端侧先过滤，云端只复核少量疑似进球，省调用且异常可回退本地 |
+| 宽召回扫球 → 云端裁决 | `--ai-decision --ai-mode scan` | 宽召回扫出的全部候选裁决片段 | 端侧易漏检、画面复杂/动态机位、需要高召回，或要与旧版 Decision 2 结果对齐 |
+
+**未经用户明确同意，不得默认开启任何云端模式。** 向用户说明三种模式的上传差异与预计费用/API Key 要求后，由用户选择。
+
+### Agent 模式选择提示词约定
+
+- **用户未指定模式时**：不要直接开跑云端模式。先用一句话列出三个编号选项请用户选：`1. 本地离线检测（免费、零上传）`、`2. 决策模型复核（端侧筛候选 + 云端复核，推荐）`、`3. 宽召回扫球 → 云端裁决（8fps 广撒网，全部候选交云端，召回更高）`。用户选 1/2/3 或直接点名后再执行。
+- **用户说“本地 / 离线 / 不联网 / 不想上传 / 免费”**：选择模式 1，不传 `--ai-decision`。
+- **用户说“决策模型复核 / 云端复核 / 复核一下 / review”**：选择模式 2，传 `--ai-decision`（可显式加 `--ai-mode review`）。
+- **用户说“宽召回 / 扫球 / 云端裁决 / 高召回 / 旧版 decision-model / 怕漏检”**：选择模式 3，传 `--ai-decision --ai-mode scan`。
+- **用户未提供 `GEMINI_API_KEY` / `OPENAI_API_KEY` 且未传 `--ai-api-key-file`**：若选云端模式，先提醒配置 Key，再执行预估与命令；严禁在回复或命令中回显密钥。
+- **不要混淆模式 2 与模式 3**：`review` 先有端侧判定再复核，可回退本地；`scan` 没有端侧进球状态机，全部候选均需云端裁决且无本地回退。
+
 ## 隐私声明
 
-- **默认全程本地运行**：`analyze`、`group`、`clip`、`merge` 默认不上传任何视频、图片或推理结果；仅首次使用需通过 `cliphoop models download` 下载并校验 5 个 FP16 ONNX 模型。
-- **显式开启 `--ai-decision` 时**：仅把端侧筛出的候选短片段（默认候选前后各 3 秒、慢放静音无音轨；远景自动裁切 720×720 篮筐 ROI，近景 1080p）发送至用户配置的云端服务，**绝不上传完整录像或带音轨原片**。
+- **本地离线检测全程本地运行**：`analyze`（无 `--ai-decision`）、`group`、`clip`、`merge` 默认不上传任何视频、图片或推理结果；仅首次使用需通过 `cliphoop models download` 下载并校验 5 个 FP16 ONNX 模型。
+- **显式开启云端模式（`--ai-decision`）时**：
+  - 决策模型复核（`review`）：仅把端侧筛出的候选（`Made` / `Ambiguous`）短片段（默认候选前后各 3 秒、慢放静音无音轨；远景自动裁切 720×720 篮筐 ROI，近景 1080p）发送至用户配置的云端服务。
+  - 宽召回扫球 → 云端裁决（`scan`）：仅把宽召回扫球得到的候选裁决短片段（同样的慢放静音、限高/ROI 裁切规则）发送至云端服务。
+  - 两种云端模式都 **绝不上传完整录像或带音轨原片**。
 - **密钥安全**：API Key 仅从环境变量（`GEMINI_API_KEY` / `OPENAI_API_KEY`）或 `--ai-api-key-file` 读取，**严禁写入命令日志、进度页或对话回复**。
 
 ## 首次安装
@@ -64,40 +90,55 @@ cliphoop frame "/path/to/game.mp4" --out-dir /path/to/frames --grid-count 4 --ro
 读取返回的 `frame` / `grid` / `multiGrid` 图片，汇报是否正立、是否固定机位、篮筐是否清晰。
 
 ### 3. 选择检测模式并预估耗时（必做）
-**未经用户明确同意，不得默认上传候选片段到云端。** 向用户说明两个选项：
-- **本地检测**：免费、零上传。
-- **AI 云端复核（推荐，Gemini Decision 2）**：仅上传慢放静音候选短片段复核，准确率更高，需配置 `GEMINI_API_KEY` 或 `--ai-api-key-file`；也可配 `--ai-provider openai` 对接兼容 VLM。
+按上面的“Agent 模式选择提示词约定”先确定模式（用户已点名则直接沿用；未指定则让用户从 1/2/3 中选择），确认是否需要云端 API Key（`GEMINI_API_KEY` / `OPENAI_API_KEY` / `--ai-api-key-file`）以及是否同意上传候选短片段。**用户未明确同意时，只运行本地离线模式。**
 
-按所选模式运行秒级预估：
+按所选模式运行秒级预估（`--ai-mode review|scan` 仅在 `--ai-decision` 下生效）：
 ```bash
+# 1) 本地离线检测
 cliphoop estimate "/path/to/game.mp4" --mode fixed --json
+# 2) 决策模型复核（默认 review）
 cliphoop estimate "/path/to/game.mp4" --mode fixed --ai-decision --ai-provider gemini --json
+# 3) 宽召回扫球 → 云端裁决
+cliphoop estimate "/path/to/game.mp4" --mode fixed --ai-decision --ai-mode scan --ai-provider gemini --json
 ```
-汇报 `estimate.text`、`config.resolvedEp` 与 `breakdown.candidates` 预计候选数范围。
+汇报 `estimate.text`、`config.resolvedEp`、`config.aiMode` 与 `breakdown.candidates` 预计候选数范围；宽召回模式的候选数全部送审，云端调用量更高。
 
 ### 4. 执行分析（前台 / 后台 + 实时进度页）
 ```bash
 # 前台运行（带 --out-dir 自动生成 progress.html、state.json、analyze.log、result.json）
 cliphoop analyze --video "/path/to/game.mp4" --out-dir /path/to/out --pretty
 
-# 推荐：启用 Gemini Decision 2 云端复核（先设置 export GEMINI_API_KEY=...）
+# 模式 2：决策模型复核（先设置 export GEMINI_API_KEY=...）
 cliphoop analyze --video "/path/to/game.mp4" --out-dir /path/to/out \
-  --ai-decision --ai-provider gemini --pretty
+  --ai-decision --ai-mode review --ai-provider gemini --pretty
+
+# 模式 3：宽召回扫球 → 云端裁决（8fps 扫球，全部候选交云端裁决）
+cliphoop analyze --video "/path/to/game.mp4" --out-dir /path/to/out \
+  --ai-decision --ai-mode scan --ai-provider gemini --pretty
 ```
 
 长视频（> 5 分钟）建议后台运行：
 ```bash
 cliphoop analyze --video "/path/to/long-game.mp4" --out-dir /path/to/out \
-  --ai-decision --background --json
+  --ai-decision --ai-mode scan --background --json
 cliphoop status /path/to/out --json
 cliphoop wait /path/to/out --timeout 600 --json
 # 中途取消
 cliphoop cancel /path/to/out --json
 ```
-把 `<out-dir>/progress.html` 路径交给用户即可（浏览器直接打开查看实时进度）。
+把 `<out-dir>/progress.html` 路径交给用户即可（浏览器直接打开查看实时进度）。宽召回模式的进度阶段依次为：校准篮筐（`calibrating`）→ 宽召回扫球（`scanning`）→ 切取复核片段（`cutting`）→ 云端裁决（`evaluating`）→ 保存结果（`finalizing`）。
+
+#### 模式 3（`scan`）关键参数与行为
+- **自动定位篮筐**：固定机位下先以 8fps 采样最多 4 个 15 秒窗口自动定位篮筐（`hoop` 优先、`rim` 兜底，至少 6 次稳定聚类检测）；动态机位在扫球同时逐帧追踪篮筐。传 `--rim-box x,y,w,h` 可跳过固定机位自动定位。
+- **宽召回扫球**：`--ai-scan-fps`（默认 8）、触发区边距 `--ai-scan-trigger-margin-x` / `--ai-scan-trigger-margin-y`（默认 2.5 / 3.0）、固定机位裁剪边距 `--ai-scan-crop-margin-x` / `--ai-scan-crop-margin-y`（默认 4.0 / 5.0）、篮球置信度 `--ai-scan-ball-conf`（默认 0.15）。
+- **候选聚类**：`--ai-scan-cluster-gap`（默认 2.5 秒）与 `--ai-scan-max-cluster-span`（默认 3.5 秒）；超过 `--ai-max-candidates`（默认 1000）的候选会截断并在 `warnings[]` 说明。
+- **共用云端参数**：`--ai-clip-pre` / `--ai-clip-post`（默认 3 / 3 秒）、`--ai-confirm-threshold`（0.85）、`--ai-review-threshold`（0.45）、`--ai-concurrency`、`--ai-cache-dir`、`--ai-timeout`、`--ai-max-attempts` 在 `review` 与 `scan` 两种云端模式下共享。
+- **无本地回退**：`scan` 模式没有端侧进球判定，云端失败/超时的候选记为 error 并排除出 `events[]`（`fallbackOnError=false`）；云端客户端致命错误会使整个任务失败。`--emit-ambiguous` 可让云端 `review` 结果的候选也进入 `events[]`（状态为 `pending`）。
+- **动态机位无篮筐**：若扫球全程未追踪到篮筐会报错并提示传 `--rim-box` 或检查 `--rotate180`。
+- **结果字段**：`aiDecision.mode == "scan"`、`aiDecision.candidateSource == "ball_scan"`，并含 `aiDecision.scan`（见 `references/schemas.md`）；因无端侧判定，`events[].localStatus` / `events[].localVerdict` 为空。
 
 ### 5. 自动校准失败兜底（手动红框标篮筐）
-若 `summary.calibrated == false` 或结果明显异常，不要把 `0` 进球当作最终结论。严格按 `references/manual-rim-box.md` 操作：只框铁圈、至少 5 个时间点、运行 `cliphoop frame ... --rim-box x,y,w,h` 生成 `frame-marked.jpg`（及 `frame-multi-grid.jpg`），**用户确认后再用中位数 `--rim-box` 重跑 `cliphoop analyze`**。
+若本地/复核模式 `summary.calibrated == false`，或宽召回模式报错无法自动定位篮筐（`cannot locate the rim automatically...`），不要把 `0` 进球当作最终结论。严格按 `references/manual-rim-box.md` 操作：只框铁圈、至少 5 个时间点、运行 `cliphoop frame ... --rim-box x,y,w,h` 生成 `frame-marked.jpg`（及 `frame-multi-grid.jpg`），**用户确认后再用中位数 `--rim-box` 重跑 `cliphoop analyze`**（`scan` 模式传 `--rim-box` 会跳过固定机位自动定位；动态机位传 `--rim-box` 会作为动态追踪的初始篮筐）。
 
 ### 6. 原比例无损直切 & 9:16 竖屏合并导出
 清单格式见 `references/schemas.md`。
@@ -127,7 +168,7 @@ cliphoop group --manifest /path/to/clips_manifest.json \
 ## 交付清单
 
 向用户汇总：
-1. 确认进球数、存疑数、每个事件的时间戳与状态（如启用 AI 复核，附概率与 `outcome`）；
+1. 所用检测模式（本地 / 决策模型复核 / 宽召回扫球 → 云端裁决）、确认进球数、存疑数、每个事件的时间戳与状态（如启用云端，附概率与 `outcome`）；
 2. `result.json`、`progress.html`、`analyze.log` 路径及所有 `warnings`；
 3. 若执行了 `clip` / `merge` / `group`，列出切片目录、合并成片路径与球员分组统计。
 

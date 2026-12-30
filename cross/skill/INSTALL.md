@@ -79,9 +79,9 @@ export CLIPHOOP_MODELS_BASE_URL="https://your-mirror.example.com/cliphoop-models
 cliphoop models download --json
 ```
 
-## 4. 可选：配置云端 AI 复核 API Key
+## 4. 可选：配置云端 AI 决策 API Key
 
-默认纯本地推理无需 API Key。如需启用云端候选复核：
+默认本地离线检测无需 API Key。如需启用任一云端模式（`--ai-decision` 决策模型复核，或 `--ai-decision --ai-mode scan` 宽召回扫球 → 云端裁决）：
 
 ```bash
 # macOS / Linux
@@ -91,7 +91,7 @@ export GEMINI_API_KEY="你的密钥"
 $env:GEMINI_API_KEY = "你的密钥"
 ```
 
-也可存入受保护文件并通过 `--ai-api-key-file /path/to/key.txt` 传入。
+如使用 OpenAI 兼容 VLM，则设置 `OPENAI_API_KEY`（`--ai-provider openai`，可配 `--ai-base-url`）。也可存入受保护文件并通过 `--ai-api-key-file /path/to/key.txt` 传入。云端模式仅上传候选慢放静音短片段，绝不上传完整录像或带音轨原片。
 
 ## 5. 常见排障
 

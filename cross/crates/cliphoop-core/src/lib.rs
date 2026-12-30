@@ -29,7 +29,9 @@ pub use goal_decision::{
     GoalDecisionConfig, GoalDecisionError, GoalDecisionMedia, GoalDecisionMediaKind,
     GoalDecisionOutcome, GoalDecisionProvider, GoalDecisionRequest, GoalDecisionReviewMode,
     GoalDecisionReviewer, GoalDecisionStatus, OpenAiCompatibleClient, ReviewBatchSummary,
-    ReviewClipPlan, UreqTransport, GEMINI_DECISIONS_URL, GEMINI_DEFAULT_MODEL,
+    ReviewClipPlan, RimDetectConfig, RimWindowScan, ScanConfig, ScanOutcome, UreqTransport,
+    mark_scan_candidate, scan_dynamic_candidates, scan_fixed_candidates, scan_rim_window,
+    select_stable_rim_box, GEMINI_DECISIONS_URL, GEMINI_DEFAULT_MODEL,
     GEMINI_DEFAULT_RESOLUTION, GEMINI_PROMPT_VERSION, OPENAI_DEFAULT_ENDPOINT,
     OPENAI_DEFAULT_MODEL, OPENAI_PROMPT_VERSION,
 };
