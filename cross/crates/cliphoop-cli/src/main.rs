@@ -855,6 +855,7 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
             pipeline_out.locked_rim_box,
             camera_mode == CameraMode::Dynamic,
             args.rotate180,
+            decode_opts.hwaccel,
             decode_opts.threads,
             candidates,
             decision_cfg,

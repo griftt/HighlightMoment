@@ -39,16 +39,47 @@ pub trait DecisionTransport: Send + Sync {
     fn post(&self, req: &DecisionHttpRequest) -> Result<DecisionHttpResponse, GoalDecisionError>;
 }
 
-/// Real HTTP/HTTPS transport backed by `ureq` with native-tls.
+/// Returns `true` when the URL targets a local loopback host (`127.x.x.x`, `localhost`, `::1`, `0.0.0.0`)
+/// so local gateways (Ollama/vLLM) and loopback tests bypass external `HTTP_PROXY`/`HTTPS_PROXY` settings.
+pub fn is_loopback_url(url: &str) -> bool {
+    let after_scheme = url
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or(url);
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    let host_port = authority
+        .rsplit_once('@')
+        .map(|(_, hp)| hp)
+        .unwrap_or(authority);
+    let host = if let Some(bracketed) = host_port.strip_prefix('[') {
+        bracketed.split(']').next().unwrap_or("")
+    } else {
+        host_port.split(':').next().unwrap_or("")
+    };
+    let lower = host.trim().to_ascii_lowercase();
+    lower == "localhost"
+        || lower == "::1"
+        || lower == "0.0.0.0"
+        || lower == "127.0.0.1"
+        || lower.starts_with("127.")
+}
+
+/// Real HTTP/HTTPS transport backed by `ureq` with native-tls and environment proxy support.
 #[derive(Debug, Default, Clone)]
 pub struct UreqTransport;
 
 impl DecisionTransport for UreqTransport {
     fn post(&self, req: &DecisionHttpRequest) -> Result<DecisionHttpResponse, GoalDecisionError> {
         let timeout = Duration::from_secs_f64(req.timeout_secs.max(0.1));
+        let proxy = if is_loopback_url(&req.url) {
+            None
+        } else {
+            ureq::Proxy::try_from_env()
+        };
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(timeout))
+            .proxy(proxy)
             .build()
             .into();
 

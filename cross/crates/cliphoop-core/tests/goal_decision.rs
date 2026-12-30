@@ -880,6 +880,11 @@ fn ureq_transport_loopback_gemini_openai_and_timeout_fallback() {
     assert!(batch.items[0].fallback_to_local);
     assert_eq!(batch.summary.fallback_count, 1);
 
-    // Sanity check default endpoint constant
+    // Sanity check default endpoint constant and loopback proxy bypass helper
     assert!(GEMINI_DECISIONS_URL.starts_with("https://generativelanguage.googleapis.com/"));
+    assert!(cliphoop_core::goal_decision::is_loopback_url("http://127.0.0.1:7890/v1"));
+    assert!(cliphoop_core::goal_decision::is_loopback_url("http://localhost:11434/v1/chat/completions"));
+    assert!(cliphoop_core::goal_decision::is_loopback_url("http://[::1]:8080/v1"));
+    assert!(!cliphoop_core::goal_decision::is_loopback_url(GEMINI_DECISIONS_URL));
+    assert!(!cliphoop_core::goal_decision::is_loopback_url("https://api.openai.com/v1/chat/completions"));
 }

@@ -13,6 +13,9 @@ use cliphoop_core::goal_decision::{
 use cliphoop_core::{GoalVerdict, Rect, VideoMetadata};
 use serde::Serialize;
 
+use crate::export::{probe_best_h264_encoder, EncoderProbeResult};
+use crate::ffmpeg::HwAccelMode;
+
 /// RAII temporary directory removed automatically when dropped.
 struct TempDirGuard {
     path: PathBuf,
@@ -135,11 +138,70 @@ pub fn build_review_frames_vf(
     filters.join(",")
 }
 
-/// Cuts a slowed, silent, bitrate-capped MP4 candidate review clip via FFmpeg.
+fn review_encoder_args(encoder_name: &str, plan: &ReviewClipPlan) -> Vec<String> {
+    match encoder_name {
+        "h264_videotoolbox" => vec![
+            "-b:v".to_string(),
+            plan.max_bitrate.clone(),
+            "-maxrate".to_string(),
+            plan.max_bitrate.clone(),
+            "-bufsize".to_string(),
+            plan.bufsize.clone(),
+            "-allow_sw".to_string(),
+            "1".to_string(),
+        ],
+        "h264_nvenc" => vec![
+            "-preset".to_string(),
+            "p4".to_string(),
+            "-b:v".to_string(),
+            plan.max_bitrate.clone(),
+            "-maxrate".to_string(),
+            plan.max_bitrate.clone(),
+            "-bufsize".to_string(),
+            plan.bufsize.clone(),
+        ],
+        "h264_qsv" => vec![
+            "-preset".to_string(),
+            "fast".to_string(),
+            "-b:v".to_string(),
+            plan.max_bitrate.clone(),
+            "-maxrate".to_string(),
+            plan.max_bitrate.clone(),
+            "-bufsize".to_string(),
+            plan.bufsize.clone(),
+        ],
+        "h264_amf" => vec![
+            "-quality".to_string(),
+            "speed".to_string(),
+            "-b:v".to_string(),
+            plan.max_bitrate.clone(),
+            "-maxrate".to_string(),
+            plan.max_bitrate.clone(),
+            "-bufsize".to_string(),
+            plan.bufsize.clone(),
+        ],
+        _ => vec![
+            "-preset".to_string(),
+            "veryfast".to_string(),
+            "-crf".to_string(),
+            plan.crf.to_string(),
+            "-maxrate".to_string(),
+            plan.max_bitrate.clone(),
+            "-bufsize".to_string(),
+            plan.bufsize.clone(),
+        ],
+    }
+}
+
+/// Cuts a slowed, silent, bitrate-capped MP4 candidate review clip via FFmpeg,
+/// preferring probed hardware H.264 encoder + `-hwaccel` with automatic CPU/`libx264` fallback.
+#[allow(clippy::too_many_arguments)]
 pub fn extract_review_video_clip(
     video_path: &Path,
     plan: &ReviewClipPlan,
     rotate180: bool,
+    hwaccel: HwAccelMode,
+    encoder: &EncoderProbeResult,
     ffmpeg_threads: usize,
     output_path: &Path,
 ) -> Result<GoalDecisionMedia, String> {
@@ -149,16 +211,14 @@ pub fn extract_review_video_clip(
     let vf = build_review_video_vf(plan, rotate180);
     let threads = ffmpeg_threads.max(1).to_string();
     let out_fps = plan.output_fps.to_string();
-    let crf = plan.crf.to_string();
 
-    let output = Command::new("ffmpeg")
-        .args([
-            "-hide_banner",
-            "-y",
-            "-v",
-            "error",
-            "-threads",
-            &threads,
+    let run_once = |enc_name: &str, hw_arg: Option<&str>| -> Result<(), String> {
+        let mut cmd = Command::new("ffmpeg");
+        cmd.args(["-hide_banner", "-y", "-v", "error", "-threads", &threads]);
+        if let Some(hw) = hw_arg {
+            cmd.args(["-hwaccel", hw]);
+        }
+        cmd.args([
             "-ss",
             &format!("{:.3}", plan.start_sec.max(0.0)),
             "-t",
@@ -167,40 +227,37 @@ pub fn extract_review_video_clip(
         .arg("-i")
         .arg(video_path)
         .args([
-            "-map",
-            "0:v:0",
-            "-sn",
-            "-dn",
-            "-an",
-            "-vf",
-            &vf,
-            "-r",
-            &out_fps,
-            "-c:v",
-            "libx264",
-            "-preset",
-            "veryfast",
-            "-crf",
-            &crf,
-            "-maxrate",
-            &plan.max_bitrate,
-            "-bufsize",
-            &plan.bufsize,
-            "-pix_fmt",
-            "yuv420p",
-            "-movflags",
-            "+faststart",
+            "-map", "0:v:0", "-sn", "-dn", "-an", "-vf", &vf, "-r", &out_fps, "-c:v", enc_name,
         ])
+        .args(review_encoder_args(enc_name, plan))
+        .args(["-pix_fmt", "yuv420p", "-movflags", "+faststart"])
         .arg(output_path)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| format!("failed to spawn ffmpeg for review clip: {e}"))?;
+        .stderr(Stdio::piped());
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("ffmpeg review clip cut failed: {}", stderr.trim()));
+        let output = cmd
+            .output()
+            .map_err(|e| format!("failed to spawn ffmpeg for review clip: {e}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!(
+                "ffmpeg review clip cut ({enc_name}) failed: {}",
+                stderr.trim()
+            ));
+        }
+        Ok(())
+    };
+
+    let hw_arg = hwaccel.resolve_arg();
+    if let Err(first_err) = run_once(&encoder.encoder, hw_arg) {
+        if encoder.is_hardware || hw_arg.is_some() {
+            run_once("libx264", None).map_err(|fallback_err| {
+                format!("{first_err}; libx264/CPU fallback also failed: {fallback_err}")
+            })?;
+        } else {
+            return Err(first_err);
+        }
     }
 
     let bytes = std::fs::read(output_path)
@@ -211,11 +268,14 @@ pub fn extract_review_video_clip(
     Ok(GoalDecisionMedia::video_mp4(bytes))
 }
 
-/// Extracts evenly spaced JPEG keyframes via FFmpeg for OpenAI-compatible multi-frame VLM review.
+/// Extracts evenly spaced JPEG keyframes via FFmpeg for OpenAI-compatible multi-frame VLM review,
+/// using `-hwaccel` decode with automatic CPU fallback.
+#[allow(clippy::too_many_arguments)]
 pub fn extract_review_keyframe_sequence(
     video_path: &Path,
     plan: &ReviewClipPlan,
     rotate180: bool,
+    hwaccel: HwAccelMode,
     frame_count: usize,
     ffmpeg_threads: usize,
     frames_dir: &Path,
@@ -231,14 +291,13 @@ pub fn extract_review_keyframe_sequence(
     let threads = ffmpeg_threads.max(1).to_string();
     let pattern = frames_dir.join("frame_%02d.jpg");
 
-    let output = Command::new("ffmpeg")
-        .args([
-            "-hide_banner",
-            "-y",
-            "-v",
-            "error",
-            "-threads",
-            &threads,
+    let run_once = |hw_arg: Option<&str>| -> Result<(), String> {
+        let mut cmd = Command::new("ffmpeg");
+        cmd.args(["-hide_banner", "-y", "-v", "error", "-threads", &threads]);
+        if let Some(hw) = hw_arg {
+            cmd.args(["-hwaccel", hw]);
+        }
+        cmd.args([
             "-ss",
             &format!("{:.3}", plan.start_sec.max(0.0)),
             "-t",
@@ -262,13 +321,27 @@ pub fn extract_review_keyframe_sequence(
         .arg(&pattern)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|e| format!("failed to spawn ffmpeg for keyframes: {e}"))?;
+        .stderr(Stdio::piped());
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("ffmpeg keyframe extraction failed: {}", stderr.trim()));
+        let output = cmd
+            .output()
+            .map_err(|e| format!("failed to spawn ffmpeg for keyframes: {e}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!("ffmpeg keyframe extraction failed: {}", stderr.trim()));
+        }
+        Ok(())
+    };
+
+    let hw_arg = hwaccel.resolve_arg();
+    if let Err(first_err) = run_once(hw_arg) {
+        if hw_arg.is_some() {
+            run_once(None).map_err(|fallback_err| {
+                format!("{first_err}; CPU decode fallback also failed: {fallback_err}")
+            })?;
+        } else {
+            return Err(first_err);
+        }
     }
 
     let mut paths: Vec<PathBuf> = std::fs::read_dir(frames_dir)
@@ -361,7 +434,12 @@ pub struct AiDecisionReport {
     pub cached_calls: usize,
     pub input_tokens: u64,
     pub total_tokens: u64,
+    pub cut_seconds: f64,
+    pub api_seconds: f64,
     pub wall_seconds: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_encoder: Option<String>,
+    pub is_hardware_encoder: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fatal_error: Option<String>,
     pub candidates: Vec<ReviewedCandidateReport>,
@@ -377,6 +455,7 @@ pub fn run_cloud_decision_review(
     locked_rim_box: Option<Rect>,
     is_dynamic_camera: bool,
     rotate180: bool,
+    hwaccel: HwAccelMode,
     ffmpeg_threads: usize,
     candidates: Vec<GoalCandidate>,
     config: GoalDecisionConfig,
@@ -408,7 +487,11 @@ pub fn run_cloud_decision_review(
             review_threshold,
             fallback_on_error,
             &empty,
+            0.0,
+            0.0,
             started.elapsed().as_secs_f64(),
+            None,
+            false,
         );
         return Ok((empty, report, model_name));
     }
@@ -416,6 +499,13 @@ pub fn run_cloud_decision_review(
     let temp_dir = TempDirGuard::new("cliphoop_decision_media")?;
     let (src_w, src_h) = source_display_dims;
     let video_duration = video_meta.duration;
+
+    let cut_started = Instant::now();
+    let encoder_probe = if preferred_media == GoalDecisionMediaKind::VideoClip {
+        Some(probe_best_h264_encoder(false))
+    } else {
+        None
+    };
 
     // Extract candidate short clips / keyframes in parallel (bounded to min(concurrency, 4)).
     let clip_workers = config.concurrency.clamp(1, 4).min(candidates.len());
@@ -457,10 +547,13 @@ pub fn run_cloud_decision_review(
                         let out_mp4 = temp_dir
                             .path()
                             .join(format!("cand_{:03}_{:.2}s.mp4", cand.index, cand.timestamp));
+                        let enc = encoder_probe.as_ref().expect("probed for VideoClip");
                         extract_review_video_clip(
                             video_path,
                             &plan,
                             rotate180,
+                            hwaccel,
+                            enc,
                             ffmpeg_threads,
                             &out_mp4,
                         )
@@ -472,6 +565,7 @@ pub fn run_cloud_decision_review(
                             video_path,
                             &plan,
                             rotate180,
+                            hwaccel,
                             config.keyframe_count,
                             ffmpeg_threads,
                             &cand_dir,
@@ -490,12 +584,16 @@ pub fn run_cloud_decision_review(
             });
         }
     });
+    let cut_seconds = cut_started.elapsed().as_secs_f64();
 
     let mut inputs = prepared.into_inner().unwrap_or_default();
     inputs.sort_by_key(|it| it.candidate.index);
 
+    let api_started = Instant::now();
     let reviewer = GoalDecisionReviewer::new(client, config);
     let batch = reviewer.review_batch(inputs);
+    let api_seconds = api_started.elapsed().as_secs_f64();
+
     let report = build_ai_decision_report(
         provider,
         &model_name,
@@ -504,7 +602,11 @@ pub fn run_cloud_decision_review(
         review_threshold,
         fallback_on_error,
         &batch,
+        cut_seconds,
+        api_seconds,
         started.elapsed().as_secs_f64(),
+        encoder_probe.as_ref().map(|e| e.encoder.clone()),
+        encoder_probe.as_ref().is_some_and(|e| e.is_hardware),
     );
 
     Ok((batch, report, model_name))
@@ -547,7 +649,11 @@ pub fn build_ai_decision_report(
     review_threshold: f64,
     fallback_on_error: bool,
     batch: &BatchReviewResult,
+    cut_seconds: f64,
+    api_seconds: f64,
     wall_seconds: f64,
+    review_encoder: Option<String>,
+    is_hardware_encoder: bool,
 ) -> AiDecisionReport {
     let candidates = batch
         .items
@@ -588,7 +694,11 @@ pub fn build_ai_decision_report(
         cached_calls: batch.summary.cached_calls,
         input_tokens: batch.summary.input_tokens,
         total_tokens: batch.summary.total_tokens,
+        cut_seconds,
+        api_seconds,
         wall_seconds,
+        review_encoder,
+        is_hardware_encoder,
         fatal_error: batch.fatal_error.clone(),
         candidates,
     }
@@ -713,16 +823,32 @@ mod tests {
             false,
         );
 
+        let encoder = probe_best_h264_encoder(false);
         let clip_out = tmp.path().join("review.mp4");
-        let clip_media =
-            extract_review_video_clip(&synth, &plan, false, 2, &clip_out).expect("review mp4");
+        let clip_media = extract_review_video_clip(
+            &synth,
+            &plan,
+            false,
+            HwAccelMode::Auto,
+            &encoder,
+            2,
+            &clip_out,
+        )
+        .expect("review mp4");
         assert_eq!(clip_media.kind(), GoalDecisionMediaKind::VideoClip);
         assert!(clip_media.total_bytes() > 500);
 
         let frames_dir = tmp.path().join("frames");
-        let frames_media =
-            extract_review_keyframe_sequence(&synth, &plan, false, 6, 2, &frames_dir)
-                .expect("review keyframes");
+        let frames_media = extract_review_keyframe_sequence(
+            &synth,
+            &plan,
+            false,
+            HwAccelMode::Auto,
+            6,
+            2,
+            &frames_dir,
+        )
+        .expect("review keyframes");
         match frames_media {
             GoalDecisionMedia::KeyframeSequence { frames, mime_type } => {
                 assert_eq!(mime_type, "image/jpeg");

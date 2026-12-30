@@ -12,9 +12,9 @@ pub mod prompt;
 
 pub use cache::GoalDecisionCache;
 pub use client::{
-    normalize_openai_endpoint, DecisionHttpRequest, DecisionHttpResponse, DecisionTransport,
-    GeminiDecisionClient, GoalDecisionClient, GoalDecisionReviewer, OpenAiCompatibleClient,
-    UreqTransport,
+    is_loopback_url, normalize_openai_endpoint, DecisionHttpRequest, DecisionHttpResponse,
+    DecisionTransport, GeminiDecisionClient, GoalDecisionClient, GoalDecisionReviewer,
+    OpenAiCompatibleClient, UreqTransport,
 };
 pub use media::{
     cluster_candidate_hits, compute_rim_roi_crop, expand_and_clamp_box, review_clip_window,
