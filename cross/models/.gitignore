@@ -1,0 +1,8 @@
+# Large exported ONNX models and downloaded intermediate checkpoints stay local.
+# Run `python cross/scripts/export_models.py --all --verify` to reproduce them.
+artifacts
+artifacts/
+*.onnx
+*.onnx.data
+*.pt
+*.pth

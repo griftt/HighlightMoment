@@ -1,0 +1,1342 @@
+mod export;
+mod ffmpeg;
+
+use std::path::{Path, PathBuf};
+
+use clap::{Parser, Subcommand, ValueEnum};
+use cliphoop_core::{
+    probe_execution_providers, AnalysisEvent, CameraMode, ClipGroupingInput, ClusterInput,
+    DetectionSensitivity, EpInfo, ExecutionProviderKind, FrameSource, GoalAnalysisPipeline,
+    GoalEvidence, GoalVerdict, InferenceConfig, LocalShooterStrategy, OnnxDetectorOptions,
+    OnnxGoalDetector, PipelineOptions, Point, Rect, RimMarkBox, SerialShooterGroupingPipeline,
+    ShooterClusterer, ShooterGroupingConfig, ShooterModelPaths, VideoAnalysisConfig, CORE_VERSION,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use crate::ffmpeg::{FfmpegClipDecoder, FfmpegDecodeOptions, HwAccelMode};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "cliphoop",
+    version,
+    about = "ClipHoop cross-platform basketball highlight analysis CLI"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliCameraMode {
+    Fixed,
+    Dynamic,
+}
+
+impl From<CliCameraMode> for CameraMode {
+    fn from(v: CliCameraMode) -> Self {
+        match v {
+            CliCameraMode::Fixed => Self::Fixed,
+            CliCameraMode::Dynamic => Self::Dynamic,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliSensitivity {
+    Strict,
+    Balanced,
+    HighRecall,
+}
+
+impl From<CliSensitivity> for DetectionSensitivity {
+    fn from(v: CliSensitivity) -> Self {
+        match v {
+            CliSensitivity::Strict => Self::Strict,
+            CliSensitivity::Balanced => Self::Balanced,
+            CliSensitivity::HighRecall => Self::HighRecall,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliEp {
+    Auto,
+    Cpu,
+    Coreml,
+    Directml,
+    Nnapi,
+    Xnnpack,
+}
+
+impl From<CliEp> for ExecutionProviderKind {
+    fn from(v: CliEp) -> Self {
+        match v {
+            CliEp::Auto => Self::Auto,
+            CliEp::Cpu => Self::Cpu,
+            CliEp::Coreml => Self::CoreMl,
+            CliEp::Directml => Self::DirectMl,
+            CliEp::Nnapi => Self::Nnapi,
+            CliEp::Xnnpack => Self::Xnnpack,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliHwAccel {
+    Auto,
+    None,
+    Videotoolbox,
+    D3d11va,
+    Vaapi,
+}
+
+impl From<CliHwAccel> for HwAccelMode {
+    fn from(v: CliHwAccel) -> Self {
+        match v {
+            CliHwAccel::Auto => Self::Auto,
+            CliHwAccel::None => Self::None,
+            CliHwAccel::Videotoolbox => Self::VideoToolbox,
+            CliHwAccel::D3d11va => Self::D3d11va,
+            CliHwAccel::Vaapi => Self::Vaapi,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliStrategy {
+    Standard,
+    MaskDebackground,
+    ClipMaskTracking,
+    TeamUniform,
+}
+
+impl From<CliStrategy> for LocalShooterStrategy {
+    fn from(v: CliStrategy) -> Self {
+        match v {
+            CliStrategy::Standard => Self::Standard,
+            CliStrategy::MaskDebackground => Self::MaskDebackground,
+            CliStrategy::ClipMaskTracking => Self::ClipMaskTracking,
+            CliStrategy::TeamUniform => Self::TeamUniform,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliPrecision {
+    Fp16,
+    Fp32,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliAspect {
+    Original,
+    #[value(name = "vertical-9x16", alias = "vertical9x16")]
+    Vertical9x16,
+}
+
+impl From<CliAspect> for export::MergeAspect {
+    fn from(v: CliAspect) -> Self {
+        match v {
+            CliAspect::Original => Self::Original,
+            CliAspect::Vertical9x16 => Self::Vertical9x16,
+        }
+    }
+}
+
+#[derive(Debug, Subcommand)]
+enum Commands {
+    /// Inspect runtime environment, available ONNX EPs, FFmpeg version, and model manifest status
+    Doctor {
+        /// Output diagnostics as JSON
+        #[arg(long)]
+        json: bool,
+        /// Optional path to cross/models/manifest.json
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+    },
+    /// Analyze a basketball video and emit goal events in parity-compatible JSON
+    Analyze {
+        /// Path to input video file
+        #[arg(long)]
+        video: PathBuf,
+        /// Path to ONNX goal detector model
+        #[arg(long, default_value = "cross/models/artifacts/yolo26s_4cls_v2_fp16.onnx")]
+        model: PathBuf,
+        /// Camera mode
+        #[arg(long, value_enum, default_value_t = CliCameraMode::Fixed)]
+        mode: CliCameraMode,
+        /// Detection sensitivity preset
+        #[arg(long, value_enum, default_value_t = CliSensitivity::HighRecall)]
+        sensitivity: CliSensitivity,
+        /// ONNX execution provider preference
+        #[arg(long, value_enum, default_value_t = CliEp::Auto)]
+        ep: CliEp,
+        /// FFmpeg hardware acceleration mode (falls back to CPU automatically)
+        #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
+        hwaccel: CliHwAccel,
+        /// Max FFmpeg decode threads (default 4)
+        #[arg(long, default_value_t = 4)]
+        ffmpeg_threads: usize,
+        /// Rotate input video 180 degrees (for upside-down action camera footage)
+        #[arg(long)]
+        rotate180: bool,
+        /// Optional analysis start time in seconds
+        #[arg(long)]
+        start: Option<f64>,
+        /// Optional analysis end time in seconds
+        #[arg(long)]
+        end: Option<f64>,
+        /// Frame skip interval (default 3)
+        #[arg(long, default_value_t = 3)]
+        frame_skip: usize,
+        /// Calibration sample frames (default 30 for fixed, capped at 3 for dynamic)
+        #[arg(long, default_value_t = 30)]
+        calibration_frames: usize,
+        /// Detection confidence threshold
+        #[arg(long, default_value_t = 0.15)]
+        conf: f32,
+        /// Manual normalized rim box as "x,y,w,h"
+        #[arg(long)]
+        rim_box: Option<String>,
+        /// Emit ambiguous goals in addition to confirmed made goals
+        #[arg(long)]
+        emit_ambiguous: bool,
+        /// Intra-op CPU threads for ONNX Runtime
+        #[arg(long)]
+        threads: Option<usize>,
+        /// Optional output JSON file path (prints to stdout when omitted)
+        #[arg(long, short = 'o')]
+        output: Option<PathBuf>,
+        /// Pretty-print JSON output
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Group goal clips by shooter using serial on-device ONNX models (compatible with eval_metrics.py)
+    Group {
+        /// Path to benchmark/session manifest.json
+        #[arg(long)]
+        manifest: PathBuf,
+        /// Directory containing ONNX model artifacts
+        #[arg(long, default_value = "cross/models/artifacts")]
+        models_dir: PathBuf,
+        /// Model precision (fp16 default)
+        #[arg(long, value_enum, default_value_t = CliPrecision::Fp16)]
+        precision: CliPrecision,
+        /// Local shooter grouping strategy
+        #[arg(long, value_enum, default_value_t = CliStrategy::MaskDebackground)]
+        strategy: CliStrategy,
+        /// ONNX execution provider preference
+        #[arg(long, value_enum, default_value_t = CliEp::Auto)]
+        ep: CliEp,
+        /// FFmpeg hardware acceleration mode (falls back to CPU automatically)
+        #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
+        hwaccel: CliHwAccel,
+        /// Max FFmpeg decode threads (default 4)
+        #[arg(long, default_value_t = 4)]
+        ffmpeg_threads: usize,
+        /// Intra-op CPU threads for ONNX Runtime
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        /// Frame stride during clip decoding (default 2)
+        #[arg(long, default_value_t = 2)]
+        frame_stride: usize,
+        /// Cosine similarity clustering threshold (uses ShooterGroupingConfig::default() when omitted)
+        #[arg(long)]
+        similarity_threshold: Option<f32>,
+        /// Optional path to dump extracted Stage 4 ClusterInput features for fast threshold sweeps
+        #[arg(long)]
+        dump_features: Option<PathBuf>,
+        /// Optional path to previously dumped features JSON to skip Stages 0-4 and only run clustering
+        #[arg(long)]
+        cluster_from_features: Option<PathBuf>,
+        /// Optional clip count limit for smoke runs
+        #[arg(long)]
+        limit: Option<usize>,
+        /// Optional output JSON file path (prints to stdout when omitted)
+        #[arg(long, short = 'o')]
+        output: Option<PathBuf>,
+        /// Pretty-print JSON output
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Export a single lossless highlight clip (-c copy) with optional 180-degree rotation metadata
+    Clip {
+        /// Path to source video file
+        #[arg(long, short = 'i')]
+        input: PathBuf,
+        /// Path to output MP4 file
+        #[arg(long, short = 'o')]
+        output: PathBuf,
+        /// Clip start timestamp in seconds (use with --duration)
+        #[arg(long)]
+        start: Option<f64>,
+        /// Clip duration in seconds (use with --start)
+        #[arg(long)]
+        duration: Option<f64>,
+        /// Goal timestamp in seconds (alternative to --start/--duration, combined with --lead/--trail)
+        #[arg(long)]
+        timestamp: Option<f64>,
+        /// Seconds before --timestamp (default 4.0)
+        #[arg(long, default_value_t = 4.0)]
+        lead: f64,
+        /// Seconds after --timestamp (default 2.0)
+        #[arg(long, default_value_t = 2.0)]
+        trail: f64,
+        /// Embed 180-degree rotation metadata without re-encoding
+        #[arg(long)]
+        rotate180: bool,
+        /// Max FFmpeg threads (default 4)
+        #[arg(long, default_value_t = 4)]
+        ffmpeg_threads: usize,
+        /// Print JSON summary
+        #[arg(long)]
+        json: bool,
+    },
+    /// Merge clips with overlap deduplication and optional 9:16 rim-anchored vertical export
+    Merge {
+        /// Path to JSON array of clip specs: [{"sourcePath","startSec","endSec","rimAnchorX","rimAnchorY","rotate180"}]
+        #[arg(long)]
+        spec: PathBuf,
+        /// Path to merged output MP4 file
+        #[arg(long, short = 'o')]
+        output: PathBuf,
+        /// Output aspect ratio
+        #[arg(long, value_enum, default_value_t = CliAspect::Original)]
+        aspect: CliAspect,
+        /// FFmpeg hardware decode mode (auto falls back to CPU)
+        #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
+        hwaccel: CliHwAccel,
+        /// Force libx264 software encoder instead of hardware H.264 probe
+        #[arg(long)]
+        software_encoder: bool,
+        /// Max FFmpeg threads (default 4)
+        #[arg(long, default_value_t = 4)]
+        ffmpeg_threads: usize,
+        /// Print JSON summary
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ManifestCheck {
+    path: String,
+    exists: bool,
+    valid_json: bool,
+    schema_version: Option<u64>,
+    bundled_expected: usize,
+    bundled_present: usize,
+    bundled_size_matched: usize,
+    missing_files: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DoctorReport {
+    cli_version: &'static str,
+    core_version: &'static str,
+    os: &'static str,
+    arch: &'static str,
+    ffmpeg_version: Option<String>,
+    execution_providers: Vec<EpInfo>,
+    manifest: ManifestCheck,
+    default_sensitivity: &'static str,
+    default_ball_tracker: String,
+    default_calibration_frames: usize,
+    default_recalibration_interval_s: Option<f64>,
+    status: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ParityEvent {
+    index: usize,
+    timestamp: f64,
+    start: f64,
+    end: f64,
+    status: &'static str,
+    verdict: GoalVerdict,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    evidence: Option<GoalEvidence>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BenchmarkManifestClip {
+    clip_id: String,
+    clip_number: usize,
+    file_name: String,
+    clip_path: String,
+    shot_in_clip: Option<f64>,
+    source_video_path: Option<String>,
+    goal_timestamp: Option<f64>,
+    rim_x: Option<f64>,
+    rim_y: Option<f64>,
+    #[serde(default)]
+    rotate180: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DumpedFeaturesFile {
+    strategy: String,
+    items: Vec<GroupOutputItem>,
+    features: Vec<ClusterInput>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GroupOutputItem {
+    clip_id: String,
+    clip_number: usize,
+    file_name: String,
+    group_id: Option<String>,
+    needs_review: bool,
+    shot_timestamp: Option<f64>,
+    best_overlap: f64,
+}
+
+fn check_manifest(explicit: Option<&Path>) -> ManifestCheck {
+    let manifest_path = explicit
+        .map(PathBuf::from)
+        .unwrap_or_else(default_manifest_path);
+    let path_str = manifest_path.display().to_string();
+
+    if !manifest_path.exists() {
+        return ManifestCheck {
+            path: path_str,
+            exists: false,
+            valid_json: false,
+            schema_version: None,
+            bundled_expected: 0,
+            bundled_present: 0,
+            bundled_size_matched: 0,
+            missing_files: Vec::new(),
+        };
+    }
+
+    let Ok(raw) = std::fs::read_to_string(&manifest_path) else {
+        return ManifestCheck {
+            path: path_str,
+            exists: true,
+            valid_json: false,
+            schema_version: None,
+            bundled_expected: 0,
+            bundled_present: 0,
+            bundled_size_matched: 0,
+            missing_files: Vec::new(),
+        };
+    };
+
+    let Ok(doc) = serde_json::from_str::<Value>(&raw) else {
+        return ManifestCheck {
+            path: path_str,
+            exists: true,
+            valid_json: false,
+            schema_version: None,
+            bundled_expected: 0,
+            bundled_present: 0,
+            bundled_size_matched: 0,
+            missing_files: Vec::new(),
+        };
+    };
+
+    let schema_version = doc.get("schema_version").and_then(Value::as_u64);
+    let artifacts_dir = manifest_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("artifacts");
+
+    let mut bundled_expected = 0usize;
+    let mut bundled_present = 0usize;
+    let mut bundled_size_matched = 0usize;
+    let mut missing_files = Vec::new();
+
+    if let Some(models) = doc.get("models").and_then(Value::as_array) {
+        for m in models {
+            let bundled = m.get("bundled").and_then(Value::as_bool).unwrap_or(false);
+            if !bundled {
+                continue;
+            }
+            bundled_expected += 1;
+            let filename = m.get("filename").and_then(Value::as_str).unwrap_or("");
+            let expected_bytes = m.get("size_bytes").and_then(Value::as_u64);
+            let file_path = artifacts_dir.join(filename);
+            if let Ok(meta) = std::fs::metadata(&file_path) {
+                bundled_present += 1;
+                if expected_bytes.is_none_or(|b| b == meta.len()) {
+                    bundled_size_matched += 1;
+                }
+            } else {
+                missing_files.push(filename.to_string());
+            }
+        }
+    }
+
+    ManifestCheck {
+        path: path_str,
+        exists: true,
+        valid_json: true,
+        schema_version,
+        bundled_expected,
+        bundled_present,
+        bundled_size_matched,
+        missing_files,
+    }
+}
+
+fn default_manifest_path() -> PathBuf {
+    let direct = PathBuf::from("cross/models/manifest.json");
+    if direct.exists() {
+        return direct;
+    }
+    PathBuf::from("models/manifest.json")
+}
+
+fn run_doctor(as_json: bool, manifest: Option<&Path>) {
+    let default_cfg = VideoAnalysisConfig::default();
+    let eps = probe_execution_providers();
+    let ffmpeg_ver = ffmpeg::ffmpeg_version();
+    let manifest_check = check_manifest(manifest);
+    let status = if ffmpeg_ver.is_some()
+        && eps.iter().any(|e| e.available)
+        && manifest_check.valid_json
+    {
+        "ok"
+    } else {
+        "degraded"
+    };
+
+    let report = DoctorReport {
+        cli_version: env!("CARGO_PKG_VERSION"),
+        core_version: CORE_VERSION,
+        os: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
+        ffmpeg_version: ffmpeg_ver,
+        execution_providers: eps,
+        manifest: manifest_check,
+        default_sensitivity: default_cfg.sensitivity.as_str(),
+        default_ball_tracker: format!("{:?}", default_cfg.ball_tracker),
+        default_calibration_frames: default_cfg.calibration_frames,
+        default_recalibration_interval_s: default_cfg.periodic_recalibration_interval,
+        status,
+    };
+
+    if as_json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).expect("doctor report is serializable")
+        );
+    } else {
+        println!("cliphoop CLI v{}", report.cli_version);
+        println!("  core_version       : {}", report.core_version);
+        println!("  platform           : {}/{}", report.os, report.arch);
+        println!(
+            "  ffmpeg             : {}",
+            report.ffmpeg_version.as_deref().unwrap_or("not found")
+        );
+        println!("  execution_providers:");
+        for ep in &report.execution_providers {
+            println!(
+                "    - {:<8} ({:<24}) compiled={} available={}",
+                ep.kind.as_str(),
+                ep.name,
+                ep.compiled,
+                ep.available
+            );
+        }
+        println!(
+            "  manifest           : {} (valid={}, bundled={}/{}, size_ok={})",
+            report.manifest.path,
+            report.manifest.valid_json,
+            report.manifest.bundled_present,
+            report.manifest.bundled_expected,
+            report.manifest.bundled_size_matched
+        );
+        println!("  status             : {}", report.status);
+    }
+}
+
+fn parse_rim_box(spec: &str) -> Result<RimMarkBox, String> {
+    let parts: Vec<f64> = spec
+        .split(',')
+        .map(|s| s.trim().parse::<f64>())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("invalid --rim-box '{spec}': {e}"))?;
+    if parts.len() != 4 {
+        return Err(format!(
+            "invalid --rim-box '{spec}': expected 4 comma-separated floats x,y,w,h"
+        ));
+    }
+    let mark = RimMarkBox::new(Rect::new(parts[0], parts[1], parts[2], parts[3]));
+    if !mark.is_usable() {
+        return Err(format!("--rim-box '{spec}' is smaller than minimum side"));
+    }
+    Ok(mark)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_analyze(
+    video: PathBuf,
+    model: PathBuf,
+    mode: CliCameraMode,
+    sensitivity: CliSensitivity,
+    ep: CliEp,
+    hwaccel: CliHwAccel,
+    ffmpeg_threads: usize,
+    rotate180: bool,
+    start: Option<f64>,
+    end: Option<f64>,
+    frame_skip: usize,
+    calibration_frames: usize,
+    conf: f32,
+    rim_box: Option<String>,
+    emit_ambiguous: bool,
+    threads: Option<usize>,
+    output: Option<PathBuf>,
+    pretty: bool,
+) -> Result<(), String> {
+    let manual_rim_mark = rim_box.as_deref().map(parse_rim_box).transpose()?;
+
+    let camera_mode: CameraMode = mode.into();
+    let sensitivity_mode: DetectionSensitivity = sensitivity.into();
+    let ep_kind: ExecutionProviderKind = ep.into();
+
+    let mut cfg = VideoAnalysisConfig {
+        inference_config: InferenceConfig {
+            confidence_threshold: conf,
+            ..InferenceConfig::default()
+        },
+        frame_skip,
+        calibration_frames,
+        start_time: start,
+        end_time: end,
+        camera_mode,
+        sensitivity: sensitivity_mode,
+        periodic_recalibration_interval: if camera_mode == CameraMode::Dynamic {
+            None
+        } else {
+            Some(60.0)
+        },
+        rotate180,
+        emit_ambiguous_goals: emit_ambiguous,
+        ..VideoAnalysisConfig::default()
+    };
+    if let Some(mark) = manual_rim_mark {
+        cfg.initial_calibrated_box = Some(mark.rect);
+    }
+
+    let mut det_opts = OnnxDetectorOptions {
+        inference_config: cfg.inference_config.clone(),
+        preferred_ep: ep_kind,
+        ..OnnxDetectorOptions::default()
+    };
+    if let Some(t) = threads {
+        det_opts.intra_threads = t.max(1);
+    }
+
+    let mut detector =
+        OnnxGoalDetector::from_file(&model, det_opts).map_err(|e| e.to_string())?;
+    let decode_opts = FfmpegDecodeOptions {
+        hwaccel: hwaccel.into(),
+        threads: ffmpeg_threads.max(1),
+    };
+    let mut source = ffmpeg::FfmpegFrameSource::open(&video, start, end, rotate180, decode_opts)
+        .map_err(|e| e.to_string())?;
+    let active_hwaccel = source.active_hwaccel().unwrap_or("cpu");
+    let video_meta = source.metadata().clone();
+
+    let pipeline_out = GoalAnalysisPipeline::run(
+        &mut source,
+        &mut detector,
+        PipelineOptions {
+            config: cfg,
+            manual_rim_mark,
+            cancel_token: None,
+        },
+        |_| {},
+        |_| {},
+    )
+    .map_err(|e| e.to_string())?;
+
+    let mut parity_events = Vec::new();
+    let mut made_count = 0usize;
+    let mut ambiguous_count = 0usize;
+    let lead_time = 4.0;
+    let trail_time = 2.0;
+
+    for ev in &pipeline_out.result.events {
+        if let AnalysisEvent::EventDetected {
+            timestamp,
+            verdict,
+            evidence,
+            ..
+        } = ev
+        {
+            match verdict {
+                GoalVerdict::Made => made_count += 1,
+                GoalVerdict::Ambiguous => ambiguous_count += 1,
+                GoalVerdict::Missed => continue,
+            }
+            let status = match verdict {
+                GoalVerdict::Made => "confirmed",
+                GoalVerdict::Ambiguous => "pending",
+                GoalVerdict::Missed => "rejected",
+            };
+            parity_events.push(ParityEvent {
+                index: parity_events.len() + 1,
+                timestamp: *timestamp,
+                start: (*timestamp - lead_time).max(0.0),
+                end: *timestamp + trail_time,
+                status,
+                verdict: *verdict,
+                evidence: evidence.clone(),
+            });
+        }
+    }
+
+    let fps = if pipeline_out.wall_seconds > 0.0 {
+        pipeline_out.frames_inferred as f64 / pipeline_out.wall_seconds
+    } else {
+        0.0
+    };
+
+    let payload = json!({
+        "schemaVersion": 1,
+        "video": {
+            "path": video.display().to_string(),
+            "width": video_meta.width,
+            "height": video_meta.height,
+            "fps": video_meta.fps,
+            "duration": video_meta.duration,
+            "hwaccel": active_hwaccel,
+            "ffmpegThreads": decode_opts.threads,
+        },
+        "config": {
+            "cameraMode": camera_mode,
+            "sensitivity": sensitivity_mode,
+            "frameSkip": frame_skip,
+            "calibrationFrames": calibration_frames,
+            "rotate180": rotate180,
+            "startTime": start,
+            "endTime": end,
+            "conf": conf,
+            "emitAmbiguous": emit_ambiguous,
+        },
+        "model": {
+            "path": model.display().to_string(),
+            "requestedEp": ep_kind.as_str(),
+            "activeEp": pipeline_out.active_ep.as_str(),
+        },
+        "summary": {
+            "calibrated": pipeline_out.locked_rim_box.is_some(),
+            "rimBox": pipeline_out.locked_rim_box,
+            "framesRead": pipeline_out.frames_read,
+            "framesInferred": pipeline_out.frames_inferred,
+            "wallSeconds": pipeline_out.wall_seconds,
+            "inferFps": fps,
+            "madeCount": made_count,
+            "ambiguousCount": ambiguous_count,
+            "eventCount": parity_events.len(),
+        },
+        "events": parity_events,
+        "warnings": [],
+    });
+
+    write_json(&payload, output.as_deref(), pretty)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_group(
+    manifest_path: PathBuf,
+    models_dir: PathBuf,
+    precision: CliPrecision,
+    strategy: CliStrategy,
+    ep: CliEp,
+    hwaccel: CliHwAccel,
+    ffmpeg_threads: usize,
+    threads: usize,
+    frame_stride: usize,
+    similarity_threshold: Option<f32>,
+    dump_features: Option<PathBuf>,
+    cluster_from_features: Option<PathBuf>,
+    limit: Option<usize>,
+    output: Option<PathBuf>,
+    pretty: bool,
+) -> Result<(), String> {
+    let local_strategy: LocalShooterStrategy = strategy.into();
+    let default_cfg = ShooterGroupingConfig::default();
+    let cfg = ShooterGroupingConfig {
+        similarity_threshold: similarity_threshold.unwrap_or(default_cfg.similarity_threshold),
+        frame_stride: frame_stride.max(1),
+        local_strategy,
+        ..default_cfg
+    };
+
+    if let Some(ref feat_path) = cluster_from_features {
+        let raw = std::fs::read_to_string(feat_path)
+            .map_err(|e| format!("failed to read features {}: {e}", feat_path.display()))?;
+        let dumped: DumpedFeaturesFile = serde_json::from_str(&raw)
+            .map_err(|e| format!("failed to parse features JSON: {e}"))?;
+        let t0 = std::time::Instant::now();
+        let (assignments, group_count) = match cfg.local_strategy {
+            LocalShooterStrategy::TeamUniform => {
+                ShooterClusterer::cluster_team_uniform(&dumped.features)
+            }
+            _ => ShooterClusterer::cluster(
+                &dumped.features,
+                cfg.similarity_threshold,
+                cfg.height_tolerance,
+                cfg.height_penalty_weight,
+                cfg.build_tolerance,
+                cfg.build_penalty_weight,
+                10,
+            ),
+        };
+        let out_items: Vec<GroupOutputItem> = dumped
+            .items
+            .into_iter()
+            .map(|mut item| {
+                let gid = assignments.get(&item.clip_id).cloned();
+                item.needs_review = item.needs_review || gid.is_none();
+                item.group_id = gid;
+                item
+            })
+            .collect();
+        let payload = json!({
+            "strategy": local_strategy.as_str(),
+            "strategyTitle": local_strategy.title(),
+            "similarityThreshold": cfg.similarity_threshold,
+            "groupCount": group_count,
+            "clipCount": out_items.len(),
+            "elapsedSeconds": t0.elapsed().as_secs_f64(),
+            "items": out_items,
+        });
+        return write_json(&payload, output.as_deref(), pretty);
+    }
+
+    let raw = std::fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("failed to read manifest {}: {e}", manifest_path.display()))?;
+    let mut clips: Vec<BenchmarkManifestClip> = serde_json::from_str(&raw)
+        .map_err(|e| format!("failed to parse manifest JSON: {e}"))?;
+    clips.sort_by_key(|c| c.clip_number);
+    if let Some(lim) = limit {
+        clips.truncate(lim);
+    }
+
+    let existing: Vec<BenchmarkManifestClip> = clips
+        .into_iter()
+        .filter(|c| Path::new(&c.clip_path).exists())
+        .collect();
+    if existing.is_empty() {
+        return Err("no existing clip files found in manifest".to_string());
+    }
+
+    let inputs: Vec<ClipGroupingInput> = existing
+        .iter()
+        .map(|c| ClipGroupingInput {
+            clip_id: c.clip_id.clone(),
+            video_path: c.clip_path.clone(),
+            goal_timestamp_in_clip: c.shot_in_clip,
+            source_video_path: c.source_video_path.clone(),
+            source_goal_timestamp: c.goal_timestamp,
+            rotate180: c.rotate180,
+            rim_anchor: match (c.rim_x, c.rim_y) {
+                (Some(x), Some(y)) => Some(Point::new(x, y)),
+                _ => None,
+            },
+        })
+        .collect();
+
+    let use_fp16 = matches!(precision, CliPrecision::Fp16);
+    let model_paths = ShooterModelPaths::from_artifacts_dir(&models_dir, use_fp16);
+    let decoder = FfmpegClipDecoder::new(FfmpegDecodeOptions {
+        hwaccel: hwaccel.into(),
+        threads: ffmpeg_threads.max(1),
+    });
+
+    let (result, stats, features) = SerialShooterGroupingPipeline::run_with_features(
+        &inputs,
+        &model_paths,
+        &cfg,
+        &decoder,
+        ep.into(),
+        threads.max(1),
+    )
+    .map_err(|e| e.to_string())?;
+
+    let out_items: Vec<GroupOutputItem> = existing
+        .iter()
+        .zip(result.items.iter())
+        .map(|(meta, item)| GroupOutputItem {
+            clip_id: item.clip_id.clone(),
+            clip_number: meta.clip_number,
+            file_name: meta.file_name.clone(),
+            group_id: item.group_id.clone(),
+            needs_review: item.needs_review,
+            shot_timestamp: item.shot_timestamp,
+            best_overlap: item.best_overlap,
+        })
+        .collect();
+
+    if let Some(ref dump_path) = dump_features {
+        let dumped = DumpedFeaturesFile {
+            strategy: local_strategy.as_str().to_string(),
+            items: out_items
+                .iter()
+                .map(|it| GroupOutputItem {
+                    clip_id: it.clip_id.clone(),
+                    clip_number: it.clip_number,
+                    file_name: it.file_name.clone(),
+                    group_id: None,
+                    needs_review: it.needs_review,
+                    shot_timestamp: it.shot_timestamp,
+                    best_overlap: it.best_overlap,
+                })
+                .collect(),
+            features,
+        };
+        if let Some(parent) = dump_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+        }
+        let s = serde_json::to_string(&dumped).map_err(|e| e.to_string())?;
+        std::fs::write(dump_path, s).map_err(|e| e.to_string())?;
+    }
+
+    let payload = json!({
+        "strategy": local_strategy.as_str(),
+        "strategyTitle": local_strategy.title(),
+        "similarityThreshold": cfg.similarity_threshold,
+        "groupCount": result.group_count,
+        "clipCount": out_items.len(),
+        "elapsedSeconds": stats.elapsed_seconds,
+        "stageTimings": stats.stage_timings,
+        "items": out_items,
+    });
+
+    write_json(&payload, output.as_deref(), pretty)
+}
+
+fn write_json(payload: &Value, output: Option<&Path>, pretty: bool) -> Result<(), String> {
+    let serialized = if pretty {
+        serde_json::to_string_pretty(payload).map_err(|e| e.to_string())?
+    } else {
+        serde_json::to_string(payload).map_err(|e| e.to_string())?
+    };
+
+    if let Some(out_path) = output {
+        if let Some(parent) = out_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+        }
+        std::fs::write(out_path, serialized).map_err(|e| e.to_string())?;
+    } else {
+        println!("{serialized}");
+    }
+    Ok(())
+}
+
+fn main() {
+    let cli = Cli::parse();
+    let res = match cli.command {
+        Commands::Doctor { json, manifest } => {
+            run_doctor(json, manifest.as_deref());
+            Ok(())
+        }
+        Commands::Analyze {
+            video,
+            model,
+            mode,
+            sensitivity,
+            ep,
+            hwaccel,
+            ffmpeg_threads,
+            rotate180,
+            start,
+            end,
+            frame_skip,
+            calibration_frames,
+            conf,
+            rim_box,
+            emit_ambiguous,
+            threads,
+            output,
+            pretty,
+        } => run_analyze(
+            video,
+            model,
+            mode,
+            sensitivity,
+            ep,
+            hwaccel,
+            ffmpeg_threads,
+            rotate180,
+            start,
+            end,
+            frame_skip,
+            calibration_frames,
+            conf,
+            rim_box,
+            emit_ambiguous,
+            threads,
+            output,
+            pretty,
+        ),
+        Commands::Group {
+            manifest,
+            models_dir,
+            precision,
+            strategy,
+            ep,
+            hwaccel,
+            ffmpeg_threads,
+            threads,
+            frame_stride,
+            similarity_threshold,
+            dump_features,
+            cluster_from_features,
+            limit,
+            output,
+            pretty,
+        } => run_group(
+            manifest,
+            models_dir,
+            precision,
+            strategy,
+            ep,
+            hwaccel,
+            ffmpeg_threads,
+            threads,
+            frame_stride,
+            similarity_threshold,
+            dump_features,
+            cluster_from_features,
+            limit,
+            output,
+            pretty,
+        ),
+        Commands::Clip {
+            input,
+            output,
+            start,
+            duration,
+            timestamp,
+            lead,
+            trail,
+            rotate180,
+            ffmpeg_threads,
+            json: as_json,
+        } => (|| -> Result<(), String> {
+            let (clip_start, clip_dur) = if let Some(ts) = timestamp {
+                let s = (ts - lead.max(0.0)).max(0.0);
+                let d = (ts + trail.max(0.0) - s).max(0.1);
+                (s, d)
+            } else {
+                let s =
+                    start.ok_or_else(|| "either --start or --timestamp is required".to_string())?;
+                let d = duration.unwrap_or(6.0);
+                (s, d)
+            };
+            let report = export::export_lossless_clip(
+                &input,
+                &output,
+                clip_start,
+                clip_dur,
+                rotate180,
+                ffmpeg_threads,
+            )?;
+            if as_json {
+                let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+                write_json(&val, None, true)
+            } else {
+                println!(
+                    "Exported lossless clip {} ({:.2}s..{:.2}s, rotate180={}) in {:.2}s",
+                    report.output,
+                    report.start_sec,
+                    report.start_sec + report.duration_sec,
+                    report.rotate180,
+                    report.elapsed_seconds
+                );
+                Ok(())
+            }
+        })(),
+        Commands::Merge {
+            spec,
+            output,
+            aspect,
+            hwaccel,
+            software_encoder,
+            ffmpeg_threads,
+            json: as_json,
+        } => (|| -> Result<(), String> {
+            let raw = std::fs::read_to_string(&spec)
+                .map_err(|e| format!("failed to read merge spec {}: {e}", spec.display()))?;
+            let items: Vec<export::MergeClipSpecItem> = serde_json::from_str(&raw)
+                .map_err(|e| format!("failed to parse merge spec JSON: {e}"))?;
+            let report = export::export_merged_reel(
+                &items,
+                &output,
+                aspect.into(),
+                hwaccel.into(),
+                software_encoder,
+                ffmpeg_threads,
+            )?;
+            if as_json {
+                let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+                write_json(&val, None, true)
+            } else {
+                println!(
+                    "Merged {} clips -> {} segments (overlaps={}) into {} using {} in {:.2}s",
+                    report.input_clip_count,
+                    report.planned_segment_count,
+                    report.overlap_count,
+                    report.output,
+                    report.encoder,
+                    report.elapsed_seconds
+                );
+                Ok(())
+            }
+        })(),
+    };
+
+    if let Err(err) = res {
+        eprintln!("error: {err}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_doctor_analyze_and_group_subcommands() {
+        let cli = Cli::try_parse_from(["cliphoop", "doctor", "--json"]).expect("valid doctor");
+        assert!(matches!(cli.command, Commands::Doctor { json: true, .. }));
+
+        let cli2 = Cli::try_parse_from([
+            "cliphoop",
+            "analyze",
+            "--video",
+            "sample.mp4",
+            "--mode",
+            "dynamic",
+            "--sensitivity",
+            "high-recall",
+            "--rotate180",
+            "--ep",
+            "cpu",
+            "--ffmpeg-threads",
+            "2",
+        ])
+        .expect("valid analyze");
+        match cli2.command {
+            Commands::Analyze {
+                rotate180,
+                ffmpeg_threads,
+                ..
+            } => {
+                assert!(rotate180);
+                assert_eq!(ffmpeg_threads, 2);
+            }
+            _ => panic!("expected analyze"),
+        }
+
+        let cli3 = Cli::try_parse_from([
+            "cliphoop",
+            "group",
+            "--manifest",
+            "manifest.json",
+            "--strategy",
+            "mask-debackground",
+            "--precision",
+            "fp16",
+        ])
+        .expect("valid group");
+        match cli3.command {
+            Commands::Group {
+                strategy,
+                precision,
+                ..
+            } => {
+                assert!(matches!(strategy, CliStrategy::MaskDebackground));
+                assert!(matches!(precision, CliPrecision::Fp16));
+            }
+            _ => panic!("expected group"),
+        }
+    }
+
+    #[test]
+    fn compute_720p_size_caps_landscape_and_portrait() {
+        assert_eq!(ffmpeg::compute_720p_size(3840, 2160), (1280, 720));
+        assert_eq!(ffmpeg::compute_720p_size(1920, 1080), (1280, 720));
+        assert_eq!(ffmpeg::compute_720p_size(1080, 1920), (720, 1280));
+        assert_eq!(ffmpeg::compute_720p_size(640, 360), (640, 360));
+    }
+
+    #[test]
+    fn parses_clip_and_merge_subcommands() {
+        let clip_cli = Cli::try_parse_from([
+            "cliphoop",
+            "clip",
+            "--input",
+            "in.mp4",
+            "--output",
+            "out.mp4",
+            "--start",
+            "1.5",
+            "--duration",
+            "3.0",
+            "--rotate180",
+        ])
+        .expect("valid clip");
+        assert!(matches!(
+            clip_cli.command,
+            Commands::Clip {
+                rotate180: true,
+                ..
+            }
+        ));
+
+        let merge_cli = Cli::try_parse_from([
+            "cliphoop",
+            "merge",
+            "--spec",
+            "spec.json",
+            "--output",
+            "reel.mp4",
+            "--aspect",
+            "vertical9x16",
+        ])
+        .expect("valid merge");
+        assert!(matches!(
+            merge_cli.command,
+            Commands::Merge {
+                aspect: CliAspect::Vertical9x16,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn synthetic_video_clip_and_merge_vertical_9x16() {
+        if ffmpeg::ffmpeg_version().is_none() {
+            return;
+        }
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "cliphoop_cli_synth_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&tmp_dir).expect("create temp dir");
+
+        let synth = tmp_dir.join("synth.mp4");
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-hide_banner",
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=duration=6:size=640x360:rate=30",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=6",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+            ])
+            .arg(&synth)
+            .status()
+            .expect("spawn ffmpeg synth");
+        assert!(status.success(), "synthetic video creation failed");
+
+        // 1. Lossless clip export with 180-degree rotation metadata
+        let clip_out = tmp_dir.join("cut_rot180.mp4");
+        let clip_rep = export::export_lossless_clip(&synth, &clip_out, 1.0, 2.5, true, 2)
+            .expect("lossless clip export");
+        assert!(clip_out.is_file());
+        assert!(clip_rep.stream_copy);
+        assert!(clip_rep.rotate180);
+
+        // Verify rotation metadata via ffprobe
+        let probe_out = std::process::Command::new("ffprobe")
+            .args([
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                "stream_tags=rotate:stream_side_data=rotation",
+                "-of",
+                "json",
+            ])
+            .arg(&clip_out)
+            .output()
+            .expect("ffprobe clip");
+        let probe_text = String::from_utf8_lossy(&probe_out.stdout);
+        assert!(
+            probe_text.contains("180"),
+            "expected 180 rotation metadata, got: {probe_text}"
+        );
+
+        // 2. Overlap-deduplicated 9:16 vertical rim-anchored merge export
+        let merge_out = tmp_dir.join("merged_9x16.mp4");
+        let items = vec![
+            export::MergeClipSpecItem {
+                source_path: synth.display().to_string(),
+                start_sec: 0.5,
+                end_sec: 3.0,
+                rim_anchor_x: Some(0.55),
+                rim_anchor_y: Some(0.32),
+                rim_box: None,
+                rotate180: false,
+                session_name: Some("Synth".to_string()),
+            },
+            export::MergeClipSpecItem {
+                source_path: synth.display().to_string(),
+                start_sec: 2.0,
+                end_sec: 5.0,
+                rim_anchor_x: Some(0.55),
+                rim_anchor_y: Some(0.32),
+                rim_box: None,
+                rotate180: false,
+                session_name: Some("Synth".to_string()),
+            },
+        ];
+        let merge_rep = export::export_merged_reel(
+            &items,
+            &merge_out,
+            export::MergeAspect::Vertical9x16,
+            HwAccelMode::Auto,
+            false,
+            2,
+        )
+        .expect("merge export");
+        assert!(merge_out.is_file());
+        assert_eq!(merge_rep.overlap_count, 1);
+        assert_eq!(merge_rep.planned_segment_count, 1);
+
+        let merged_meta = ffmpeg::probe_video(&merge_out).expect("probe merged video");
+        assert_eq!(merged_meta.width, 1080);
+        assert_eq!(merged_meta.height, 1920);
+        assert!(
+            (merged_meta.duration - 4.5).abs() < 0.6,
+            "expected ~4.5s deduplicated reel, got {:.2}s",
+            merged_meta.duration
+        );
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+}

@@ -1,0 +1,220 @@
+name: ClipHoop Cross-Platform Release
+
+on:
+  push:
+    tags:
+      - "cliphoop-v*"
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag (e.g. v0.1.0)"
+        required: false
+        default: "v0.1.0"
+      models_release_url:
+        description: "Optional HTTPS base URL hosting bundled FP16 ONNX models (fallback: skip if already checked in)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release-windows-nsis:
+    name: Windows x64 NSIS Installer & Updater JSON
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo (src-tauri)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cross/apps/cliphoop-app/src-tauri -> target
+
+      - name: Stage & verify bundled FP16 ONNX models
+        shell: pwsh
+        run: |
+          $manifestPath = "cross/models/manifest.json"
+          $srcDir = "cross/models/artifacts"
+          $dstDir = "cross/apps/cliphoop-app/src-tauri/resources/models"
+          New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
+          Copy-Item $manifestPath "$dstDir/manifest.json" -Force
+
+          $manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
+          $baseUrl = "${{ inputs.models_release_url }}"
+          foreach ($m in $manifest.models) {
+            if (-not $m.bundled) { continue }
+            $file = $m.filename
+            $localFile = Join-Path $srcDir $file
+            $targetFile = Join-Path $dstDir $file
+            if (Test-Path $localFile) {
+              Copy-Item $localFile $targetFile -Force
+            } elseif ($baseUrl -ne "") {
+              Write-Host "Downloading bundled FP16 model: $file"
+              Invoke-WebRequest -Uri "$baseUrl/$file" -OutFile $targetFile
+            } else {
+              Write-Warning "Model $file not found locally and models_release_url is empty. Set models_release_url or upload models to release cache before production signing."
+              continue
+            }
+            $actualBytes = (Get-Item $targetFile).Length
+            if ($m.size_bytes -and $actualBytes -ne $m.size_bytes) {
+              throw "Size mismatch for ${file}: expected $($m.size_bytes), got $actualBytes"
+            }
+            if ($m.sha256) {
+              $actualSha = (Get-FileHash -Path $targetFile -Algorithm SHA256).Hash.ToLower()
+              if ($actualSha -ne $m.sha256.ToLower()) {
+                throw "SHA256 mismatch for ${file}: expected $($m.sha256), got $actualSha"
+              }
+            }
+            Write-Host "Verified bundled model: $file ($actualBytes bytes)"
+          }
+
+      - name: Build Windows NSIS installer via Tauri
+        working-directory: cross/apps/cliphoop-app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          pnpm install --frozen-lockfile || pnpm install
+          pnpm typecheck
+          pnpm build
+          pnpm tauri build --bundles nsis
+
+      - name: Generate Tauri Updater latest.json
+        shell: pwsh
+        run: |
+          $tag = if ("${{ inputs.version }}" -ne "") { "${{ inputs.version }}" } else { "${{ github.ref_name }}" }
+          $ver = $tag.TrimStart("v").Replace("cliphoop-", "")
+          $nsisDir = "cross/apps/cliphoop-app/src-tauri/target/release/bundle/nsis"
+          $exe = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe" | Select-Object -First 1
+          $sig = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe.sig" | Select-Object -First 1
+          $sigContent = if ($sig) { (Get-Content $sig.FullName -Raw).Trim() } else { "" }
+          $exeName = if ($exe) { $exe.Name } else { "ClipHoop_${ver}_x64-setup.exe" }
+          $latest = @{
+            version = $ver
+            notes = "ClipHoop $tag release (Windows x64 NSIS + bundled FP16 ONNX models)"
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = $sigContent
+                url = "https://github.com/${{ github.repository }}/releases/download/$tag/$exeName"
+              }
+            }
+          } | ConvertTo-Json -Depth 5
+          Set-Content -Path "$nsisDir/latest.json" -Value $latest -Encoding UTF8
+
+      - name: Upload Windows NSIS & latest.json artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cliphoop-windows-x64-nsis
+          path: |
+            cross/apps/cliphoop-app/src-tauri/target/release/bundle/nsis/*.exe
+            cross/apps/cliphoop-app/src-tauri/target/release/bundle/nsis/*.sig
+            cross/apps/cliphoop-app/src-tauri/target/release/bundle/nsis/latest.json
+
+  release-android-arm64:
+    name: Android arm64-v8a Release APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK & NDK 28
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK 28
+        run: sdkmanager "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup pnpm & Node.js
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Rust toolchain with aarch64-linux-android
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Stage & verify bundled FP16 ONNX models into Android assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          DST_DIR="cross/apps/cliphoop-app/src-tauri/gen/android/app/src/main/assets/models"
+          mkdir -p "$DST_DIR"
+          cp cross/models/manifest.json "$DST_DIR/manifest.json"
+          python3 - <<'PY'
+          import hashlib, json, os, shutil, urllib.request
+          from pathlib import Path
+
+          manifest = json.loads(Path("cross/models/manifest.json").read_text())
+          src_dir = Path("cross/models/artifacts")
+          dst_dir = Path("cross/apps/cliphoop-app/src-tauri/gen/android/app/src/main/assets/models")
+          base_url = os.environ.get("MODELS_RELEASE_URL", "").strip()
+
+          for m in manifest.get("models", []):
+              if not m.get("bundled"):
+                  continue
+              fn = m["filename"]
+              src = src_dir / fn
+              dst = dst_dir / fn
+              if src.exists():
+                  shutil.copy2(src, dst)
+              elif base_url:
+                  urllib.request.urlretrieve(f"{base_url.rstrip('/')}/{fn}", dst)
+              else:
+                  print(f"::warning::Model {fn} not found locally and MODELS_RELEASE_URL is empty.")
+                  continue
+              size = dst.stat().st_size
+              if m.get("size_bytes") and size != m["size_bytes"]:
+                  raise SystemExit(f"Size mismatch for {fn}: expected {m['size_bytes']}, got {size}")
+              if m.get("sha256"):
+                  sha = hashlib.sha256(dst.read_bytes()).hexdigest()
+                  if sha.lower() != m["sha256"].lower():
+                      raise SystemExit(f"SHA256 mismatch for {fn}: expected {m['sha256']}, got {sha}")
+              print(f"Verified Android bundled FP16 model: {fn} ({size} bytes)")
+          PY
+        env:
+          MODELS_RELEASE_URL: ${{ inputs.models_release_url }}
+
+      - name: Build Android arm64-v8a Release APK
+        working-directory: cross/apps/cliphoop-app
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/28.2.13676358
+        run: |
+          pnpm install --frozen-lockfile || pnpm install
+          pnpm typecheck
+          pnpm build
+          pnpm tauri android build --release --target aarch64 --apk
+
+      - name: Upload Android Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cliphoop-android-arm64-release-apk
+          path: cross/apps/cliphoop-app/src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
+          if-no-files-found: warn

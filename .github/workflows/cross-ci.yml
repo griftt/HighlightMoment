@@ -1,0 +1,205 @@
+name: ClipHoop Cross-Platform CI
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "cross/**"
+      - ".github/workflows/cross-ci.yml"
+  pull_request:
+    paths:
+      - "cross/**"
+      - ".github/workflows/cross-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: cross-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-core-and-cli:
+    name: Rust Core & CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo registry & build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cross -> target
+
+      - name: Install FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+
+      - name: Install FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install ffmpeg -y --no-progress
+
+      - name: Run cargo test (cross workspace)
+        run: cargo test --manifest-path cross/Cargo.toml
+
+      - name: Run cargo clippy (cross workspace)
+        run: cargo clippy --manifest-path cross/Cargo.toml --all-targets -- -D warnings
+
+      - name: Synthetic video smoke test (cliphoop-cli doctor / clip / merge)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="cross/target/debug/cliphoop"
+          if [[ "${RUNNER_OS}" == "Windows" ]]; then
+            BIN="cross/target/debug/cliphoop.exe"
+          fi
+          cargo build --manifest-path cross/Cargo.toml -p cliphoop-cli
+          "$BIN" doctor --json
+          TMP_DIR="$(mktemp -d)"
+          JSON_TMP_DIR="$TMP_DIR"
+          if [[ "${RUNNER_OS:-}" == "Windows" ]] && command -v cygpath >/dev/null 2>&1; then
+            JSON_TMP_DIR="$(cygpath -m "$TMP_DIR")"
+          fi
+          ffmpeg -hide_banner -y -v error -f lavfi -i testsrc=duration=6:size=640x360:rate=30 \
+            -f lavfi -i sine=frequency=440:duration=6 \
+            -c:v libx264 -pix_fmt yuv420p -c:a aac "$TMP_DIR/synth.mp4"
+          "$BIN" clip --input "$TMP_DIR/synth.mp4" --start 1.0 --duration 2.5 --rotate180 --output "$TMP_DIR/cut.mp4"
+          test -s "$TMP_DIR/cut.mp4"
+          cat > "$TMP_DIR/merge_spec.json" <<EOF
+          [
+            {"sourcePath": "$JSON_TMP_DIR/synth.mp4", "startSec": 0.5, "endSec": 3.0, "rimAnchorX": 0.5, "rimAnchorY": 0.32, "rotate180": false},
+            {"sourcePath": "$JSON_TMP_DIR/synth.mp4", "startSec": 2.0, "endSec": 5.0, "rimAnchorX": 0.5, "rimAnchorY": 0.32, "rotate180": false}
+          ]
+          EOF
+          "$BIN" merge --spec "$TMP_DIR/merge_spec.json" --aspect vertical-9x16 --output "$TMP_DIR/merged_9x16.mp4"
+          test -s "$TMP_DIR/merged_9x16.mp4"
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$TMP_DIR/merged_9x16.mp4" | grep -q "1080,1920"
+
+  frontend-and-tauri-desktop:
+    name: App Frontend & Tauri Desktop (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: cross/apps/cliphoop-app/pnpm-lock.yaml
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Install Linux Tauri system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf ffmpeg
+
+      - name: Install FFmpeg (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+
+      - name: Cache Cargo (src-tauri)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cross/apps/cliphoop-app/src-tauri -> target
+
+      - name: Frontend install, typecheck, build & test
+        working-directory: cross/apps/cliphoop-app
+        run: |
+          pnpm install --frozen-lockfile || pnpm install
+          pnpm typecheck
+          pnpm build
+          pnpm test
+
+      - name: Tauri Rust test & clippy
+        working-directory: cross/apps/cliphoop-app/src-tauri
+        run: |
+          cargo test
+          cargo clippy --all-targets -- -D warnings
+
+  android-check-and-debug-apk:
+    name: Android aarch64 Check & Debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK & NDK 28
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Setup pnpm & Node.js
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Rust toolchain with aarch64-linux-android
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Check cliphoop-core for aarch64-linux-android (pure + dynamic ORT)
+        run: |
+          cargo check --manifest-path cross/Cargo.toml -p cliphoop-core --target aarch64-linux-android --no-default-features
+          cargo check --manifest-path cross/Cargo.toml -p cliphoop-core --target aarch64-linux-android --no-default-features --features "onnx-load-dynamic,ep-nnapi,ep-xnnpack"
+
+      - name: Build Android Debug APK (aarch64)
+        working-directory: cross/apps/cliphoop-app
+        run: |
+          pnpm install --frozen-lockfile || pnpm install
+          pnpm build
+          pnpm tauri android build --debug --target aarch64 --apk
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cliphoop-android-debug-apk
+          path: cross/apps/cliphoop-app/src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
+          if-no-files-found: warn

@@ -1,0 +1,14 @@
+/target
+**/target/
+Cargo.lock
+**/node_modules/
+**/dist/
+models/artifacts
+models/artifacts/
+*.onnx
+*.onnx.data
+*.apk
+*.aab
+*.so
+**/jniLibs/
+**/local.properties
