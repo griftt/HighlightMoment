@@ -76,10 +76,14 @@ impl DecisionTransport for UreqTransport {
         } else {
             ureq::Proxy::try_from_env()
         };
+        let tls_config = ureq::tls::TlsConfig::builder()
+            .provider(ureq::tls::TlsProvider::NativeTls)
+            .build();
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(timeout))
             .proxy(proxy)
+            .tls_config(tls_config)
             .build()
             .into();
 

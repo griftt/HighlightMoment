@@ -887,4 +887,19 @@ fn ureq_transport_loopback_gemini_openai_and_timeout_fallback() {
     assert!(cliphoop_core::goal_decision::is_loopback_url("http://[::1]:8080/v1"));
     assert!(!cliphoop_core::goal_decision::is_loopback_url(GEMINI_DECISIONS_URL));
     assert!(!cliphoop_core::goal_decision::is_loopback_url("https://api.openai.com/v1/chat/completions"));
+
+    // Verify HTTPS uses NativeTls provider rather than failing with missing Rustls feature
+    let https_err = UreqTransport
+        .post(&DecisionHttpRequest {
+            url: "https://127.0.0.1:1/health".to_string(),
+            headers: Vec::new(),
+            body: Vec::new(),
+            timeout_secs: 1.0,
+        })
+        .expect_err("closed port must fail");
+    let msg = https_err.to_string();
+    assert!(
+        !msg.contains("Rustls"),
+        "UreqTransport must use NativeTls for https, got: {msg}"
+    );
 }
