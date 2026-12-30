@@ -1,6 +1,10 @@
 mod decision;
+mod estimate;
 mod export;
 mod ffmpeg;
+mod frame;
+mod jobs;
+mod models;
 
 use std::path::{Path, PathBuf};
 
@@ -189,11 +193,11 @@ struct AnalyzeArgs {
     /// Path to input video file
     #[arg(long)]
     video: PathBuf,
-    /// Path to ONNX goal detector model
-    #[arg(long, default_value = "cross/models/artifacts/yolo26s_4cls_v2_fp16.onnx")]
-    model: PathBuf,
+    /// Path to ONNX goal detector model (defaults to cross/models/artifacts or OS cache dir)
+    #[arg(long)]
+    model: Option<PathBuf>,
     /// Camera mode
-    #[arg(long, value_enum, default_value_t = CliCameraMode::Fixed)]
+    #[arg(long, alias = "camera-mode", value_enum, default_value_t = CliCameraMode::Fixed)]
     mode: CliCameraMode,
     /// Detection sensitivity preset
     #[arg(long, value_enum, default_value_t = CliSensitivity::HighRecall)]
@@ -237,6 +241,9 @@ struct AnalyzeArgs {
     /// Enable optional cloud AI decision review on on-device suspected goal candidates
     #[arg(long)]
     ai_decision: bool,
+    /// Compatibility alias to enable cloud AI decision review with a specific model (e.g. gemini-decision-2)
+    #[arg(long)]
+    decision_model: Option<String>,
     /// Cloud decision provider (gemini for Decision 2 video clips, openai for multi-frame VLM)
     #[arg(long, value_enum, default_value_t = CliAiProvider::Gemini)]
     ai_provider: CliAiProvider,
@@ -291,12 +298,91 @@ struct AnalyzeArgs {
     /// Disable automatic fallback to on-device verdict when cloud review fails or times out
     #[arg(long)]
     ai_no_fallback: bool,
+    /// Output directory for state.json, analyze.log, progress.html, and result.json
+    #[arg(long = "out-dir", alias = "out")]
+    out_dir: Option<PathBuf>,
+    /// Run analysis in a detached background process (writes state.json and progress.html in --out-dir)
+    #[arg(long, alias = "job")]
+    background: bool,
+    /// Internal flag set when spawned by --background
+    #[arg(long, hide = true)]
+    background_worker: bool,
     /// Optional output JSON file path (prints to stdout when omitted)
     #[arg(long, short = 'o')]
     output: Option<PathBuf>,
+    /// Compact JSON output (accepted for Skill v1 compatibility; analyze emits JSON by default)
+    #[arg(long)]
+    json: bool,
     /// Pretty-print JSON output
     #[arg(long)]
     pretty: bool,
+}
+
+#[derive(Debug, Subcommand)]
+enum ModelsSubcommand {
+    /// List manifest models and local presence/size status
+    List {
+        /// Optional path to manifest.json (defaults to repo or embedded manifest)
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+        /// Optional models directory override (defaults to CLIPHOOP_MODELS_DIR, repo artifacts, or OS cache)
+        #[arg(long)]
+        models_dir: Option<PathBuf>,
+        /// Include non-bundled FP32 models in addition to the 5 bundled FP16 models
+        #[arg(long)]
+        all: bool,
+        /// Output JSON
+        #[arg(long)]
+        json: bool,
+        /// Pretty-print JSON output
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Verify SHA-256 checksums and byte sizes of local ONNX models
+    Verify {
+        /// Optional path to manifest.json
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+        /// Optional models directory override
+        #[arg(long)]
+        models_dir: Option<PathBuf>,
+        /// Include non-bundled FP32 models
+        #[arg(long)]
+        all: bool,
+        /// Output JSON
+        #[arg(long)]
+        json: bool,
+        /// Pretty-print JSON output
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Stream-download the 5 bundled FP16 ONNX models with Range resume and strict SHA-256 verification
+    Download {
+        /// Optional path to manifest.json
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+        /// Optional destination directory override
+        #[arg(long)]
+        models_dir: Option<PathBuf>,
+        /// Base Release URL override (falls back to CLIPHOOP_MODELS_BASE_URL or default GitHub Release URL)
+        #[arg(long)]
+        base_url: Option<String>,
+        /// Download only a single model by name or filename
+        #[arg(long)]
+        model: Option<String>,
+        /// Force re-download even when existing file matches SHA-256
+        #[arg(long)]
+        force: bool,
+        /// Download timeout per model in seconds (default 600)
+        #[arg(long, default_value_t = models::DEFAULT_DOWNLOAD_TIMEOUT_SECS)]
+        timeout: f64,
+        /// Output JSON
+        #[arg(long)]
+        json: bool,
+        /// Pretty-print JSON output
+        #[arg(long)]
+        pretty: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -309,6 +395,143 @@ enum Commands {
         /// Optional path to cross/models/manifest.json
         #[arg(long)]
         manifest: Option<PathBuf>,
+        /// Optional models directory override
+        #[arg(long)]
+        models_dir: Option<PathBuf>,
+    },
+    /// Extract single/multi-timestamp reference frames with normalized coordinate grid and optional red --rim-box
+    Frame {
+        /// Input video path (positional; alternatively pass --video)
+        #[arg(value_name = "VIDEO")]
+        video_pos: Option<PathBuf>,
+        /// Input video path (flag alternative to positional VIDEO)
+        #[arg(long = "video", value_name = "VIDEO")]
+        video_flag: Option<PathBuf>,
+        /// Output directory for frame.jpg, frame-grid.jpg, frame-marked.jpg, and frame-multi-grid.jpg
+        #[arg(long = "out-dir", alias = "out")]
+        out_dir: Option<PathBuf>,
+        /// Primary frame timestamp in seconds (defaults to min(1.0, duration/2))
+        #[arg(long)]
+        time: Option<f64>,
+        /// Comma-separated timestamps in seconds for multi-timestamp grid reference sheet (e.g. 5,15,30,45)
+        #[arg(long)]
+        times: Option<String>,
+        /// Auto-sample N evenly spaced timestamps (2..16) into frame-multi-grid.jpg
+        #[arg(long)]
+        grid_count: Option<usize>,
+        /// Normalized coordinate grid step (default 0.1)
+        #[arg(long, default_value_t = frame::DEFAULT_GRID_STEP)]
+        grid_step: f64,
+        /// Rotate frames 180 degrees before drawing grid/box
+        #[arg(long)]
+        rotate180: bool,
+        /// Normalized rim box "x,y,w,h" to draw a clear red box on frame-marked.jpg
+        #[arg(long)]
+        rim_box: Option<String>,
+        /// FFmpeg hardware acceleration mode
+        #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
+        hwaccel: CliHwAccel,
+        /// Max FFmpeg decode threads (default 4)
+        #[arg(long, default_value_t = 4)]
+        ffmpeg_threads: usize,
+        /// Output JSON
+        #[arg(long)]
+        json: bool,
+        /// Pretty-print JSON output
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Estimate analysis runtime and candidate count range using ffprobe metadata and local EP probing
+    Estimate {
+        /// Input video path (positional; alternatively pass --video)
+        #[arg(value_name = "VIDEO")]
+        video_pos: Option<PathBuf>,
+        /// Input video path (flag alternative to positional VIDEO)
+        #[arg(long = "video", value_name = "VIDEO")]
+        video_flag: Option<PathBuf>,
+        /// Camera mode (fixed or dynamic)
+        #[arg(long, alias = "camera-mode", value_enum, default_value_t = CliCameraMode::Fixed)]
+        mode: CliCameraMode,
+        /// Optional analysis start time in seconds
+        #[arg(long)]
+        start: Option<f64>,
+        /// Optional analysis end time in seconds
+        #[arg(long)]
+        end: Option<f64>,
+        /// Frame skip interval (default 3)
+        #[arg(long, default_value_t = 3)]
+        frame_skip: usize,
+        /// ONNX execution provider preference
+        #[arg(long, value_enum, default_value_t = CliEp::Auto)]
+        ep: CliEp,
+        /// Estimate with cloud AI decision review enabled
+        #[arg(long)]
+        ai_decision: bool,
+        /// Compatibility alias to estimate with AI decision model (e.g. gemini-decision-2)
+        #[arg(long)]
+        decision_model: Option<String>,
+        /// Cloud AI provider when --ai-decision is enabled
+        #[arg(long, value_enum, default_value_t = CliAiProvider::Gemini)]
+        ai_provider: CliAiProvider,
+        /// Cloud AI concurrency (default 4)
+        #[arg(long, alias = "decision-concurrency", default_value_t = DEFAULT_CONCURRENCY)]
+        ai_concurrency: usize,
+        /// Parallel clip cut workers (default 4)
+        #[arg(long, alias = "decision-clip-workers", default_value_t = 4)]
+        clip_workers: usize,
+        /// Output JSON
+        #[arg(long)]
+        json: bool,
+        /// Pretty-print JSON output
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Manage ONNX models (list, verify SHA-256, and stream-download bundled FP16 weights)
+    Models {
+        #[command(subcommand)]
+        action: ModelsSubcommand,
+    },
+    /// Poll status of a background analyze job directory (reads state.json)
+    Status {
+        /// Path to the background job directory (--out-dir)
+        #[arg(value_name = "JOB_DIR")]
+        job_dir: PathBuf,
+        /// Output JSON
+        #[arg(long)]
+        json: bool,
+        /// Pretty-print JSON output
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Wait for a background analyze job directory to finish and emit final JSON result
+    Wait {
+        /// Path to the background job directory (--out-dir)
+        #[arg(value_name = "JOB_DIR")]
+        job_dir: PathBuf,
+        /// Optional timeout in seconds
+        #[arg(long)]
+        timeout: Option<f64>,
+        /// Poll interval in milliseconds (default 500)
+        #[arg(long, default_value_t = 500)]
+        poll_ms: u64,
+        /// Output JSON
+        #[arg(long)]
+        json: bool,
+        /// Pretty-print JSON output
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Cancel a running background analyze job
+    Cancel {
+        /// Path to the background job directory (--out-dir)
+        #[arg(value_name = "JOB_DIR")]
+        job_dir: PathBuf,
+        /// Output JSON
+        #[arg(long)]
+        json: bool,
+        /// Pretty-print JSON output
+        #[arg(long)]
+        pretty: bool,
     },
     /// Analyze a basketball video and emit goal events in parity-compatible JSON
     Analyze(Box<AnalyzeArgs>),
@@ -317,9 +540,9 @@ enum Commands {
         /// Path to benchmark/session manifest.json
         #[arg(long)]
         manifest: PathBuf,
-        /// Directory containing ONNX model artifacts
-        #[arg(long, default_value = "cross/models/artifacts")]
-        models_dir: PathBuf,
+        /// Directory containing ONNX model artifacts (defaults to CLIPHOOP_MODELS_DIR, repo artifacts, or OS cache)
+        #[arg(long)]
+        models_dir: Option<PathBuf>,
         /// Model precision (fp16 default)
         #[arg(long, value_enum, default_value_t = CliPrecision::Fp16)]
         precision: CliPrecision,
@@ -504,29 +727,14 @@ struct GroupOutputItem {
     best_overlap: f64,
 }
 
-fn check_manifest(explicit: Option<&Path>) -> ManifestCheck {
-    let manifest_path = explicit
-        .map(PathBuf::from)
-        .unwrap_or_else(default_manifest_path);
-    let path_str = manifest_path.display().to_string();
-
-    if !manifest_path.exists() {
+fn check_manifest(explicit: Option<&Path>, models_dir: Option<&Path>) -> ManifestCheck {
+    let Ok((doc, source)) = models::load_manifest(explicit) else {
+        let path_str = explicit
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "cross/models/manifest.json".to_string());
         return ManifestCheck {
             path: path_str,
-            exists: false,
-            valid_json: false,
-            schema_version: None,
-            bundled_expected: 0,
-            bundled_present: 0,
-            bundled_size_matched: 0,
-            missing_files: Vec::new(),
-        };
-    }
-
-    let Ok(raw) = std::fs::read_to_string(&manifest_path) else {
-        return ManifestCheck {
-            path: path_str,
-            exists: true,
+            exists: explicit.is_some_and(Path::exists),
             valid_json: false,
             schema_version: None,
             bundled_expected: 0,
@@ -536,56 +744,33 @@ fn check_manifest(explicit: Option<&Path>) -> ManifestCheck {
         };
     };
 
-    let Ok(doc) = serde_json::from_str::<Value>(&raw) else {
-        return ManifestCheck {
-            path: path_str,
-            exists: true,
-            valid_json: false,
-            schema_version: None,
-            bundled_expected: 0,
-            bundled_present: 0,
-            bundled_size_matched: 0,
-            missing_files: Vec::new(),
-        };
-    };
-
-    let schema_version = doc.get("schema_version").and_then(Value::as_u64);
-    let artifacts_dir = manifest_path
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join("artifacts");
-
+    let artifacts_dir = models::resolve_models_dir(models_dir, explicit);
     let mut bundled_expected = 0usize;
     let mut bundled_present = 0usize;
     let mut bundled_size_matched = 0usize;
     let mut missing_files = Vec::new();
 
-    if let Some(models) = doc.get("models").and_then(Value::as_array) {
-        for m in models {
-            let bundled = m.get("bundled").and_then(Value::as_bool).unwrap_or(false);
-            if !bundled {
-                continue;
+    for m in &doc.models {
+        if !m.bundled {
+            continue;
+        }
+        bundled_expected += 1;
+        let file_path = artifacts_dir.join(&m.filename);
+        if let Ok(meta) = std::fs::metadata(&file_path) {
+            bundled_present += 1;
+            if m.size_bytes.is_none_or(|b| b == meta.len()) {
+                bundled_size_matched += 1;
             }
-            bundled_expected += 1;
-            let filename = m.get("filename").and_then(Value::as_str).unwrap_or("");
-            let expected_bytes = m.get("size_bytes").and_then(Value::as_u64);
-            let file_path = artifacts_dir.join(filename);
-            if let Ok(meta) = std::fs::metadata(&file_path) {
-                bundled_present += 1;
-                if expected_bytes.is_none_or(|b| b == meta.len()) {
-                    bundled_size_matched += 1;
-                }
-            } else {
-                missing_files.push(filename.to_string());
-            }
+        } else {
+            missing_files.push(m.filename.clone());
         }
     }
 
     ManifestCheck {
-        path: path_str,
+        path: source,
         exists: true,
         valid_json: true,
-        schema_version,
+        schema_version: Some(doc.schema_version),
         bundled_expected,
         bundled_present,
         bundled_size_matched,
@@ -593,19 +778,11 @@ fn check_manifest(explicit: Option<&Path>) -> ManifestCheck {
     }
 }
 
-fn default_manifest_path() -> PathBuf {
-    let direct = PathBuf::from("cross/models/manifest.json");
-    if direct.exists() {
-        return direct;
-    }
-    PathBuf::from("models/manifest.json")
-}
-
-fn run_doctor(as_json: bool, manifest: Option<&Path>) {
+fn run_doctor(as_json: bool, manifest: Option<&Path>, models_dir: Option<&Path>) {
     let default_cfg = VideoAnalysisConfig::default();
     let eps = probe_execution_providers();
     let ffmpeg_ver = ffmpeg::ffmpeg_version();
-    let manifest_check = check_manifest(manifest);
+    let manifest_check = check_manifest(manifest, models_dir);
     let status = if ffmpeg_ver.is_some()
         && eps.iter().any(|e| e.available)
         && manifest_check.valid_json
@@ -683,15 +860,43 @@ fn parse_rim_box(spec: &str) -> Result<RimMarkBox, String> {
     Ok(mark)
 }
 
+fn resolve_video_arg(pos: Option<PathBuf>, flag: Option<PathBuf>) -> Result<PathBuf, String> {
+    match (pos, flag) {
+        (Some(p), None) | (None, Some(p)) => Ok(p),
+        (Some(p), Some(_)) => Ok(p),
+        (None, None) => Err("video path is required (pass <VIDEO> or --video <VIDEO>)".to_string()),
+    }
+}
+
+fn default_out_dir_for_video(video: &Path, suffix: &str) -> PathBuf {
+    let stem = video
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("video");
+    let parent = video
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    parent.join(format!("{stem}_{suffix}"))
+}
+
 fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
     let manual_rim_mark = args.rim_box.as_deref().map(parse_rim_box).transpose()?;
+    let ai_enabled = args.ai_decision || args.decision_model.is_some();
+    let effective_ai_model = args.ai_model.clone().or_else(|| args.decision_model.clone());
+    let camera_mode: CameraMode = args.mode.into();
+    let mode_label = match camera_mode {
+        CameraMode::Fixed => "fixed",
+        CameraMode::Dynamic => "dynamic",
+    };
 
-    // Validate cloud decision settings and API key before decoding video so invalid flags fail fast.
-    let decision_setup = if args.ai_decision {
+    // Validate cloud decision settings and API key before spawning background worker or decoding video.
+    let decision_setup = if ai_enabled {
         let provider: GoalDecisionProvider = args.ai_provider.into();
         let decision_cfg = GoalDecisionConfig {
             provider,
-            model: args.ai_model.clone(),
+            model: effective_ai_model,
             resolution: args.ai_resolution.as_str().to_string(),
             base_url: args.ai_base_url.clone(),
             pre_seconds: args.ai_clip_pre,
@@ -720,7 +925,80 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
         None
     };
 
-    let camera_mode: CameraMode = args.mode.into();
+    // Detached background launcher (--background / --job)
+    if args.background && !args.background_worker {
+        let job_dir = args
+            .out_dir
+            .clone()
+            .unwrap_or_else(|| default_out_dir_for_video(&args.video, "cliphoop"));
+        let raw_args: Vec<String> = std::env::args().collect();
+        let state = jobs::spawn_background_analyze(
+            &job_dir,
+            &args.video,
+            mode_label,
+            ai_enabled,
+            &raw_args,
+        )?;
+        let val = serde_json::to_value(&state).map_err(|e| e.to_string())?;
+        return write_json(&val, args.output.as_deref(), args.pretty || !args.json);
+    }
+
+    let mut reporter = if let Some(ref out_dir) = args.out_dir {
+        Some(jobs::JobProgressReporter::init(
+            out_dir,
+            &args.video,
+            mode_label,
+            ai_enabled,
+            Some(std::process::id()),
+        )?)
+    } else {
+        None
+    };
+
+    let run_result = run_analyze_inner(
+        &args,
+        manual_rim_mark,
+        decision_setup,
+        camera_mode,
+        reporter.as_mut(),
+    );
+
+    match run_result {
+        Ok(payload) => {
+            if let Some(ref mut rep) = reporter {
+                let result_text = serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?;
+                jobs::write_atomic(&rep.result_path, result_text.as_bytes())?;
+                rep.mark_completed()?;
+            }
+            if args.background_worker {
+                if let Some(ref out_path) = args.output {
+                    write_json(&payload, Some(out_path.as_path()), args.pretty)?;
+                }
+                Ok(())
+            } else {
+                write_json(&payload, args.output.as_deref(), args.pretty)
+            }
+        }
+        Err(err) => {
+            if let Some(ref mut rep) = reporter {
+                let _ = rep.mark_failed(&err);
+            }
+            Err(err)
+        }
+    }
+}
+
+fn run_analyze_inner(
+    args: &AnalyzeArgs,
+    manual_rim_mark: Option<RimMarkBox>,
+    decision_setup: Option<(GoalDecisionConfig, String)>,
+    camera_mode: CameraMode,
+    mut reporter: Option<&mut jobs::JobProgressReporter>,
+) -> Result<Value, String> {
+    let model_path = args
+        .model
+        .clone()
+        .unwrap_or_else(models::resolve_default_goal_model_path);
     let sensitivity_mode: DetectionSensitivity = args.sensitivity.into();
     let ep_kind: ExecutionProviderKind = args.ep.into();
 
@@ -759,8 +1037,11 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
         det_opts.intra_threads = t.max(1);
     }
 
+    if let Some(ref mut rep) = reporter {
+        rep.set_stage("opening", 0.01, format!("加载检测模型 {}", model_path.display()));
+    }
     let mut detector =
-        OnnxGoalDetector::from_file(&args.model, det_opts).map_err(|e| e.to_string())?;
+        OnnxGoalDetector::from_file(&model_path, det_opts).map_err(|e| e.to_string())?;
     let decode_opts = FfmpegDecodeOptions {
         hwaccel: args.hwaccel.into(),
         threads: args.ffmpeg_threads.max(1),
@@ -770,12 +1051,37 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
     } else {
         None
     };
-    let mut source =
-        ffmpeg::FfmpegFrameSource::open(&args.video, args.start, args.end, args.rotate180, decode_opts)
-            .map_err(|e| e.to_string())?;
+    if let Some(ref mut rep) = reporter {
+        rep.set_stage("opening", 0.02, format!("打开视频 {}", args.video.display()));
+    }
+    let mut source = ffmpeg::FfmpegFrameSource::open(
+        &args.video,
+        args.start,
+        args.end,
+        args.rotate180,
+        decode_opts,
+    )
+    .map_err(|e| e.to_string())?;
     let active_hwaccel = source.active_hwaccel().unwrap_or("cpu");
     let video_meta = source.metadata().clone();
 
+    if let Some(ref mut rep) = reporter {
+        rep.set_stage(
+            "calibrating",
+            0.03,
+            if manual_rim_mark.is_some() {
+                "使用手动篮筐坐标开始检测".to_string()
+            } else {
+                format!(
+                    "开始自动校准与端侧检测（{}×{} @ {:.1}fps，时长 {:.1}s）",
+                    video_meta.width, video_meta.height, video_meta.fps, video_meta.duration
+                )
+            },
+        );
+    }
+
+    let reporter_cell = std::cell::RefCell::new(reporter);
+    let mut live_event_idx = 0usize;
     let pipeline_out = GoalAnalysisPipeline::run(
         &mut source,
         &mut detector,
@@ -784,10 +1090,49 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
             manual_rim_mark,
             cancel_token: None,
         },
-        |_| {},
-        |_| {},
+        |prog| {
+            if let Some(rep) = reporter_cell.borrow_mut().as_deref_mut() {
+                rep.update_pipeline_progress(
+                    prog.frames_read,
+                    prog.frames_inferred,
+                    prog.timestamp,
+                    prog.progress,
+                );
+            }
+        },
+        |ev| {
+            if let Some(rep) = reporter_cell.borrow_mut().as_deref_mut() {
+                match ev {
+                    AnalysisEvent::Calibrated { box_rect } => {
+                        rep.append_log(
+                            "calibrating",
+                            &format!(
+                                "rim calibrated x={:.3} y={:.3} w={:.3} h={:.3}",
+                                box_rect.x, box_rect.y, box_rect.width, box_rect.height
+                            ),
+                        );
+                    }
+                    AnalysisEvent::EventDetected {
+                        timestamp, verdict, ..
+                    } if *verdict != GoalVerdict::Missed => {
+                        live_event_idx += 1;
+                        rep.record_event(jobs::ProgressEventItem {
+                            index: live_event_idx,
+                            timestamp: *timestamp,
+                            status: local_status_str(*verdict).to_string(),
+                            verdict: Some(format!("{verdict:?}").to_lowercase()),
+                            probability: None,
+                            outcome: None,
+                            clip: None,
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        },
     )
     .map_err(|e| e.to_string())?;
+    let mut reporter = reporter_cell.into_inner();
 
     let mut parity_events = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
@@ -843,6 +1188,14 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
                 decision_cfg.max_candidates
             ));
             candidates.truncate(decision_cfg.max_candidates);
+        }
+
+        if let Some(ref mut rep) = reporter {
+            rep.set_stage(
+                "reviewing",
+                0.70,
+                format!("正在切候选片段并调用云端 AI 复核（共 {} 个候选）", candidates.len()),
+            );
         }
 
         let probed = source_probe.as_ref().unwrap_or(&video_meta);
@@ -920,11 +1273,77 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
         None
     };
 
+    if let Some(ref mut rep) = reporter {
+        let final_items: Vec<jobs::ProgressEventItem> = parity_events
+            .iter()
+            .map(|e| jobs::ProgressEventItem {
+                index: e.index,
+                timestamp: e.timestamp,
+                status: e.status.to_string(),
+                verdict: Some(format!("{:?}", e.verdict).to_lowercase()),
+                probability: e.ai_decision.as_ref().and_then(|a| a.probability),
+                outcome: e
+                    .ai_decision
+                    .as_ref()
+                    .and_then(|a| a.outcome)
+                    .map(|o| format!("{o:?}")),
+                clip: None,
+            })
+            .collect();
+        let ai_counters = ai_decision_report.as_ref().map(|r| jobs::ProgressAiCounters {
+            total: r.candidate_count,
+            confirmed: r.confirmed_count,
+            review: r.review_count,
+            rejected: r.rejected_count,
+            fallback: r.fallback_count,
+            errors: r.error_count,
+        });
+        rep.replace_final_events(final_items, made_count, ambiguous_count, ai_counters);
+        rep.set_stage("finalizing", 0.98, "正在保存分析结果");
+    }
+
     let fps = if pipeline_out.wall_seconds > 0.0 {
         pipeline_out.frames_inferred as f64 / pipeline_out.wall_seconds
     } else {
         0.0
     };
+
+    let rim_box_source = if manual_rim_mark.is_some() {
+        Some("manual")
+    } else if pipeline_out.locked_rim_box.is_some() {
+        Some("auto")
+    } else {
+        None
+    };
+
+    let mut summary_obj = json!({
+        "calibrated": pipeline_out.locked_rim_box.is_some(),
+        "rimBox": pipeline_out.locked_rim_box,
+        "framesRead": pipeline_out.frames_read,
+        "framesInferred": pipeline_out.frames_inferred,
+        "wallSeconds": pipeline_out.wall_seconds,
+        "inferFps": fps,
+        "madeCount": made_count,
+        "ambiguousCount": ambiguous_count,
+        "eventCount": parity_events.len(),
+    });
+    if let Some(ref rep) = reporter {
+        if let Some(map) = summary_obj.as_object_mut() {
+            map.insert("log".to_string(), json!(rep.log_path.display().to_string()));
+            map.insert(
+                "progressHtml".to_string(),
+                json!(rep.html_path.display().to_string()),
+            );
+            map.insert(
+                "stateJson".to_string(),
+                json!(rep.state_path.display().to_string()),
+            );
+            map.insert(
+                "resultJson".to_string(),
+                json!(rep.result_path.display().to_string()),
+            );
+        }
+    }
 
     let mut payload = json!({
         "schemaVersion": 1,
@@ -947,23 +1366,15 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
             "endTime": args.end,
             "conf": args.conf,
             "emitAmbiguous": args.emit_ambiguous,
+            "rimBox": pipeline_out.locked_rim_box,
+            "rimBoxSource": rim_box_source,
         },
         "model": {
-            "path": args.model.display().to_string(),
+            "path": model_path.display().to_string(),
             "requestedEp": ep_kind.as_str(),
             "activeEp": pipeline_out.active_ep.as_str(),
         },
-        "summary": {
-            "calibrated": pipeline_out.locked_rim_box.is_some(),
-            "rimBox": pipeline_out.locked_rim_box,
-            "framesRead": pipeline_out.frames_read,
-            "framesInferred": pipeline_out.frames_inferred,
-            "wallSeconds": pipeline_out.wall_seconds,
-            "inferFps": fps,
-            "madeCount": made_count,
-            "ambiguousCount": ambiguous_count,
-            "eventCount": parity_events.len(),
-        },
+        "summary": summary_obj,
         "events": parity_events,
         "warnings": warnings,
     });
@@ -977,7 +1388,7 @@ fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
         }
     }
 
-    write_json(&payload, args.output.as_deref(), args.pretty)
+    Ok(payload)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1175,11 +1586,172 @@ fn write_json(payload: &Value, output: Option<&Path>, pretty: bool) -> Result<()
 
 fn main() {
     let cli = Cli::parse();
+    let mut custom_exit_code: Option<i32> = None;
     let res = match cli.command {
-        Commands::Doctor { json, manifest } => {
-            run_doctor(json, manifest.as_deref());
+        Commands::Doctor {
+            json,
+            manifest,
+            models_dir,
+        } => {
+            run_doctor(json, manifest.as_deref(), models_dir.as_deref());
             Ok(())
         }
+        Commands::Frame {
+            video_pos,
+            video_flag,
+            out_dir,
+            time,
+            times,
+            grid_count,
+            grid_step,
+            rotate180,
+            rim_box,
+            hwaccel,
+            ffmpeg_threads,
+            json: as_json,
+            pretty,
+        } => (|| -> Result<(), String> {
+            let video = resolve_video_arg(video_pos, video_flag)?;
+            let parsed_times = times.as_deref().map(frame::parse_times_list).transpose()?;
+            let parsed_rim = rim_box.as_deref().map(parse_rim_box).transpose()?;
+            let resolved_out =
+                out_dir.unwrap_or_else(|| default_out_dir_for_video(&video, "frames"));
+            let report = frame::run_frame_export(&frame::FrameExportOptions {
+                video,
+                out_dir: resolved_out,
+                time,
+                times: parsed_times,
+                grid_count,
+                grid_step,
+                rotate180,
+                rim_box: parsed_rim,
+                hwaccel: hwaccel.into(),
+                ffmpeg_threads: ffmpeg_threads.max(1),
+            })?;
+            let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+            write_json(&val, None, pretty || !as_json)
+        })(),
+        Commands::Estimate {
+            video_pos,
+            video_flag,
+            mode,
+            start,
+            end,
+            frame_skip,
+            ep,
+            ai_decision,
+            decision_model,
+            ai_provider,
+            ai_concurrency,
+            clip_workers,
+            json: as_json,
+            pretty,
+        } => (|| -> Result<(), String> {
+            let video = resolve_video_arg(video_pos, video_flag)?;
+            let report = estimate::run_estimate(
+                &video,
+                &estimate::EstimateOptions {
+                    camera_mode: mode.into(),
+                    frame_skip,
+                    start,
+                    end,
+                    requested_ep: ep.into(),
+                    ai_decision: ai_decision || decision_model.is_some(),
+                    ai_provider: ai_provider.into(),
+                    ai_concurrency,
+                    clip_workers,
+                },
+            )?;
+            let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+            write_json(&val, None, pretty || !as_json)
+        })(),
+        Commands::Models { action } => match action {
+            ModelsSubcommand::List {
+                manifest,
+                models_dir,
+                all,
+                json: as_json,
+                pretty,
+            } => (|| -> Result<(), String> {
+                let report = models::list_models(manifest.as_deref(), models_dir.as_deref(), all)?;
+                let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+                write_json(&val, None, pretty || !as_json)
+            })(),
+            ModelsSubcommand::Verify {
+                manifest,
+                models_dir,
+                all,
+                json: as_json,
+                pretty,
+            } => (|| -> Result<(), String> {
+                let report =
+                    models::verify_models(manifest.as_deref(), models_dir.as_deref(), all)?;
+                let ok = report.ok;
+                let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+                write_json(&val, None, pretty || !as_json)?;
+                if !ok {
+                    custom_exit_code = Some(3);
+                }
+                Ok(())
+            })(),
+            ModelsSubcommand::Download {
+                manifest,
+                models_dir,
+                base_url,
+                model,
+                force,
+                timeout,
+                json: as_json,
+                pretty,
+            } => (|| -> Result<(), String> {
+                let report = models::download_models(
+                    manifest.as_deref(),
+                    models_dir.as_deref(),
+                    base_url.as_deref(),
+                    model.as_deref(),
+                    force,
+                    timeout,
+                )?;
+                let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+                write_json(&val, None, pretty || !as_json)
+            })(),
+        },
+        Commands::Status {
+            job_dir,
+            json: as_json,
+            pretty,
+        } => (|| -> Result<(), String> {
+            let state = jobs::read_job_state(&job_dir)?;
+            let val = serde_json::to_value(&state).map_err(|e| e.to_string())?;
+            write_json(&val, None, pretty || !as_json)
+        })(),
+        Commands::Wait {
+            job_dir,
+            timeout,
+            poll_ms,
+            json: as_json,
+            pretty,
+        } => (|| -> Result<(), String> {
+            let report = jobs::wait_for_job(&job_dir, timeout, poll_ms)?;
+            if report.timed_out {
+                custom_exit_code = Some(4);
+            } else if report.status == "failed" {
+                custom_exit_code = Some(1);
+            } else if report.status == "cancelled" {
+                custom_exit_code = Some(130);
+            }
+            let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+            write_json(&val, None, pretty || !as_json)
+        })(),
+        Commands::Cancel {
+            job_dir,
+            json: as_json,
+            pretty,
+        } => (|| -> Result<(), String> {
+            let state = jobs::cancel_job(&job_dir)?;
+            let val = serde_json::to_value(&state).map_err(|e| e.to_string())?;
+            write_json(&val, None, pretty || !as_json)
+        })(),
         Commands::Analyze(args) => run_analyze(*args),
         Commands::Group {
             manifest,
@@ -1199,7 +1771,7 @@ fn main() {
             pretty,
         } => run_group(
             manifest,
-            models_dir,
+            models::resolve_models_dir(models_dir.as_deref(), None),
             precision,
             strategy,
             ep,
@@ -1301,6 +1873,9 @@ fn main() {
     if let Err(err) = res {
         eprintln!("error: {err}");
         std::process::exit(1);
+    }
+    if let Some(code) = custom_exit_code {
+        std::process::exit(code);
     }
 }
 
@@ -1572,5 +2147,181 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[test]
+    fn parses_skill_v2_subcommands_frame_estimate_models_status_wait_cancel() {
+        let f_cli = Cli::try_parse_from([
+            "cliphoop",
+            "frame",
+            "game.mp4",
+            "--out-dir",
+            "frames_out",
+            "--times",
+            "5,15,30,45",
+            "--rotate180",
+            "--rim-box",
+            "0.42,0.18,0.16,0.10",
+            "--json",
+        ])
+        .expect("valid frame");
+        assert!(matches!(
+            f_cli.command,
+            Commands::Frame {
+                rotate180: true,
+                json: true,
+                ..
+            }
+        ));
+
+        let e_cli = Cli::try_parse_from([
+            "cliphoop",
+            "estimate",
+            "game.mp4",
+            "--mode",
+            "dynamic",
+            "--ai-decision",
+            "--ai-provider",
+            "gemini",
+            "--json",
+        ])
+        .expect("valid estimate");
+        assert!(matches!(
+            e_cli.command,
+            Commands::Estimate {
+                ai_decision: true,
+                mode: CliCameraMode::Dynamic,
+                ..
+            }
+        ));
+
+        let m_dl = Cli::try_parse_from([
+            "cliphoop",
+            "models",
+            "download",
+            "--base-url",
+            "https://example.com/models",
+            "--json",
+        ])
+        .expect("valid models download");
+        assert!(matches!(
+            m_dl.command,
+            Commands::Models {
+                action: ModelsSubcommand::Download { .. }
+            }
+        ));
+
+        let m_list = Cli::try_parse_from(["cliphoop", "models", "list", "--json"])
+            .expect("valid models list");
+        assert!(matches!(
+            m_list.command,
+            Commands::Models {
+                action: ModelsSubcommand::List { .. }
+            }
+        ));
+
+        let m_verify = Cli::try_parse_from(["cliphoop", "models", "verify", "--json"])
+            .expect("valid models verify");
+        assert!(matches!(
+            m_verify.command,
+            Commands::Models {
+                action: ModelsSubcommand::Verify { .. }
+            }
+        ));
+
+        let bg_cli = Cli::try_parse_from([
+            "cliphoop",
+            "analyze",
+            "--video",
+            "long.mp4",
+            "--out-dir",
+            "job_out",
+            "--background",
+            "--json",
+        ])
+        .expect("valid analyze background");
+        match bg_cli.command {
+            Commands::Analyze(args) => {
+                assert!(args.background);
+                assert_eq!(args.out_dir, Some(PathBuf::from("job_out")));
+            }
+            _ => panic!("expected analyze"),
+        }
+
+        let st_cli = Cli::try_parse_from(["cliphoop", "status", "job_out", "--json"])
+            .expect("valid status");
+        assert!(matches!(st_cli.command, Commands::Status { .. }));
+
+        let wt_cli = Cli::try_parse_from([
+            "cliphoop",
+            "wait",
+            "job_out",
+            "--timeout",
+            "60",
+            "--poll-ms",
+            "200",
+            "--json",
+        ])
+        .expect("valid wait");
+        assert!(matches!(wt_cli.command, Commands::Wait { .. }));
+
+        let cn_cli = Cli::try_parse_from(["cliphoop", "cancel", "job_out", "--json"])
+            .expect("valid cancel");
+        assert!(matches!(cn_cli.command, Commands::Cancel { .. }));
+    }
+
+    #[test]
+    fn synthetic_video_estimate_smoke_test() {
+        if ffmpeg::ffmpeg_version().is_none() {
+            return;
+        }
+        let tmp = std::env::temp_dir().join(format!(
+            "cliphoop_est_smoke_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let synth = tmp.join("synth.mp4");
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-hide_banner",
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=duration=10:size=1280x720:rate=30",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+            ])
+            .arg(&synth)
+            .status()
+            .expect("ffmpeg synth");
+        assert!(status.success());
+
+        let rep = estimate::run_estimate(
+            &synth,
+            &estimate::EstimateOptions {
+                camera_mode: CameraMode::Fixed,
+                frame_skip: 3,
+                start: None,
+                end: None,
+                requested_ep: ExecutionProviderKind::Auto,
+                ai_decision: true,
+                ai_provider: GoalDecisionProvider::Gemini,
+                ai_concurrency: 4,
+                clip_workers: 4,
+            },
+        )
+        .expect("run estimate on synth video");
+        assert_eq!(rep.video.width, 1280);
+        assert_eq!(rep.video.height, 720);
+        assert!(rep.estimate.text.starts_with("约 "));
+        assert!(rep.breakdown.candidates.is_some());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

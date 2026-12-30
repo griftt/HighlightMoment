@@ -218,3 +218,107 @@ jobs:
           name: cliphoop-android-arm64-release-apk
           path: cross/apps/cliphoop-app/src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
           if-no-files-found: warn
+
+  release-cli-macos-arm64:
+    name: Single-File CLI (macOS arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo (cross workspace)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cross -> target
+
+      - name: Build release cliphoop CLI (macOS arm64)
+        run: cargo build --release --manifest-path cross/Cargo.toml -p cliphoop-cli
+
+      - name: Smoke check cliphoop binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./cross/target/release/cliphoop --help >/dev/null
+          ./cross/target/release/cliphoop frame --help >/dev/null
+          ./cross/target/release/cliphoop estimate --help >/dev/null
+          ./cross/target/release/cliphoop models --help >/dev/null
+          ./cross/target/release/cliphoop status --help >/dev/null
+          ./cross/target/release/cliphoop wait --help >/dev/null
+          ./cross/target/release/cliphoop doctor --json
+
+      - name: Package cliphoop-macos-arm64.tar.gz and SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE_DIR="dist/stage-macos-arm64"
+          mkdir -p "$STAGE_DIR" dist
+          cp cross/target/release/cliphoop "$STAGE_DIR/cliphoop"
+          chmod +x "$STAGE_DIR/cliphoop"
+          shopt -s nullglob
+          for dylib in cross/target/release/libonnxruntime*.dylib; do
+            cp "$dylib" "$STAGE_DIR/"
+          done
+          tar -czf dist/cliphoop-macos-arm64.tar.gz -C "$STAGE_DIR" .
+          (cd dist && shasum -a 256 cliphoop-macos-arm64.tar.gz > cliphoop-macos-arm64.tar.gz.sha256)
+          cat dist/cliphoop-macos-arm64.tar.gz.sha256
+
+      - name: Upload macOS arm64 CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cliphoop-cli-macos-arm64
+          path: |
+            dist/cliphoop-macos-arm64.tar.gz
+            dist/cliphoop-macos-arm64.tar.gz.sha256
+
+  release-cli-windows-x64:
+    name: Single-File CLI (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo (cross workspace)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cross -> target
+
+      - name: Build release cliphoop CLI (Windows x64)
+        run: cargo build --release --manifest-path cross/Cargo.toml -p cliphoop-cli
+
+      - name: Smoke check cliphoop.exe binary
+        shell: pwsh
+        run: |
+          .\cross\target\release\cliphoop.exe --help | Out-Null
+          .\cross\target\release\cliphoop.exe frame --help | Out-Null
+          .\cross\target\release\cliphoop.exe estimate --help | Out-Null
+          .\cross\target\release\cliphoop.exe models --help | Out-Null
+          .\cross\target\release\cliphoop.exe status --help | Out-Null
+          .\cross\target\release\cliphoop.exe wait --help | Out-Null
+          .\cross\target\release\cliphoop.exe doctor --json
+
+      - name: Package cliphoop-windows-x64.zip and SHA-256
+        shell: pwsh
+        run: |
+          $stageDir = "dist\stage-windows-x64"
+          New-Item -ItemType Directory -Force -Path $stageDir, "dist" | Out-Null
+          Copy-Item "cross\target\release\cliphoop.exe" "$stageDir\cliphoop.exe" -Force
+          Get-ChildItem "cross\target\release" -Filter "*.dll" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName $stageDir -Force
+          }
+          $zipPath = "dist\cliphoop-windows-x64.zip"
+          Compress-Archive -Path "$stageDir\*" -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "$zipPath.sha256" -Value "$hash  cliphoop-windows-x64.zip" -Encoding Ascii
+          Get-Content "$zipPath.sha256"
+
+      - name: Upload Windows x64 CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cliphoop-cli-windows-x64
+          path: |
+            dist/cliphoop-windows-x64.zip
+            dist/cliphoop-windows-x64.zip.sha256
