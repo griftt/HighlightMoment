@@ -1,0 +1,22 @@
+[package]
+name = "cliphoop-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure Rust basketball goal-detection, tracking, rim-marking, ONNX inference, and highlight export planning core"
+
+[features]
+default = ["onnx", "onnx-download-binaries"]
+onnx = ["dep:ort"]
+onnx-download-binaries = ["onnx", "ort/download-binaries", "ort/tls-native", "ort/copy-dylibs"]
+onnx-load-dynamic = ["onnx", "ort/load-dynamic"]
+ep-coreml = ["onnx", "ort/coreml"]
+ep-directml = ["onnx", "ort/directml"]
+ep-nnapi = ["onnx", "ort/nnapi"]
+ep-xnnpack = ["onnx", "ort/xnnpack"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ort = { workspace = true, optional = true }

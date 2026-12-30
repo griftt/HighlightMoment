@@ -1,0 +1,51 @@
+[workspace]
+
+[package]
+name = "cliphoop-app"
+version = "0.1.0"
+description = "ClipHoop cross-platform basketball highlight studio (Windows + Android)"
+authors = ["ClipHoop Team"]
+edition = "2021"
+rust-version = "1.92"
+
+[features]
+default = []
+# Optional dynamic ORT + NNAPI/XNNPACK bundle for Android builds when libonnxruntime.so is packaged
+android-onnx-dynamic = ["cliphoop-core/onnx-load-dynamic", "cliphoop-core/ep-nnapi", "cliphoop-core/ep-xnnpack"]
+
+[lib]
+name = "cliphoop_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-opener = "2"
+tokio = { version = "1", features = ["sync", "time", "rt"] }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+cliphoop-core = { path = "../../../crates/cliphoop-core" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+cliphoop-core = { path = "../../../crates/cliphoop-core", features = ["ep-coreml"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+cliphoop-core = { path = "../../../crates/cliphoop-core", features = ["ep-directml"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+cliphoop-core = { path = "../../../crates/cliphoop-core", default-features = false }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
