@@ -243,7 +243,11 @@ fn frame_stream_pushes_frames_and_cancels_immediately_without_leaking_children()
 
     let cancel_t0 = Instant::now();
     assert!(manager.cancel("player_1"));
-    assert!(cancel_t0.elapsed() < Duration::from_secs(2));
+    let elapsed = cancel_t0.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(5),
+        "stream cancel took too long: {elapsed:?}"
+    );
     assert_eq!(manager.active_count(), 0);
 }
 

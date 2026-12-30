@@ -1,10 +1,13 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use sha2::{Digest, Sha256};
 
 use super::models::{GoalDecisionAnswer, GoalDecisionMedia};
+
+static NEXT_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Thread-safe persistent SHA-256 cache for cloud decision answers,
 /// aligned with `highlightmoment-cli/decision/cache.py` and `VideoAnalysisSDK/GoalDecisionCache.swift`.
@@ -55,14 +58,11 @@ impl GoalDecisionCache {
     }
 
     pub fn put(&self, key: String, answer: GoalDecisionAnswer) {
-        let snapshot = {
-            let Ok(mut guard) = self.entries.lock() else {
-                return;
-            };
-            guard.insert(key, answer);
-            guard.clone()
+        let Ok(mut guard) = self.entries.lock() else {
+            return;
         };
-        self.persist(&snapshot);
+        guard.insert(key, answer);
+        self.persist_locked(&guard);
     }
 
     fn load(path: &Path) -> BTreeMap<String, GoalDecisionAnswer> {
@@ -72,7 +72,7 @@ impl GoalDecisionCache {
         serde_json::from_str(&raw).unwrap_or_default()
     }
 
-    fn persist(&self, snapshot: &BTreeMap<String, GoalDecisionAnswer>) {
+    fn persist_locked(&self, snapshot: &BTreeMap<String, GoalDecisionAnswer>) {
         let Some(parent) = self.file_path.parent() else {
             return;
         };
@@ -83,9 +83,14 @@ impl GoalDecisionCache {
             return;
         };
         let pid = std::process::id();
-        let tmp = parent.join(format!("goal_decision_cache.{pid}.tmp"));
-        if std::fs::write(&tmp, serialized).is_ok() {
-            let _ = std::fs::rename(&tmp, &self.file_path);
+        let seq = NEXT_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = parent.join(format!("goal_decision_cache.{pid}.{seq}.tmp"));
+        if std::fs::write(&tmp, &serialized).is_ok() {
+            if std::fs::rename(&tmp, &self.file_path).is_err() {
+                let _ = std::fs::write(&self.file_path, &serialized);
+                let _ = std::fs::remove_file(&tmp);
+            }
+        } else {
             let _ = std::fs::remove_file(&tmp);
         }
     }

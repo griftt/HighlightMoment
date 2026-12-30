@@ -670,6 +670,54 @@ fn reviewer_respects_concurrency_limit_and_persists_sha256_cache() {
     let _ = std::fs::remove_dir_all(&cache_dir);
 }
 
+#[test]
+fn goal_decision_cache_concurrent_puts_never_drop_entries() {
+    use cliphoop_core::goal_decision::{GoalDecisionAnswer, GoalDecisionCache};
+
+    let cache_dir = std::env::temp_dir().join(format!(
+        "cliphoop_decision_cache_stress_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&cache_dir);
+    let cache = Arc::new(GoalDecisionCache::open(&cache_dir));
+
+    std::thread::scope(|scope| {
+        for worker in 0..4usize {
+            let c = Arc::clone(&cache);
+            scope.spawn(move || {
+                for i in 0..16usize {
+                    let key = format!("w{worker}_k{i}");
+                    c.put(
+                        key,
+                        GoalDecisionAnswer {
+                            probability: 0.9,
+                            outcome: Some(GoalDecisionOutcome::MadeSwishOrClean),
+                            outcome_probabilities: BTreeMap::new(),
+                            confidence: Some(0.95),
+                            reason: None,
+                            input_tokens: 100,
+                            total_tokens: 120,
+                        },
+                    );
+                }
+            });
+        }
+    });
+
+    let reloaded = GoalDecisionCache::open(&cache_dir);
+    for worker in 0..4usize {
+        for i in 0..16usize {
+            let key = format!("w{worker}_k{i}");
+            assert!(
+                reloaded.get(&key).is_some(),
+                "missing concurrently persisted key {key}"
+            );
+        }
+    }
+
+    let _ = std::fs::remove_dir_all(&cache_dir);
+}
+
 // MARK: - Real Loopback HTTP Wire Tests via UreqTransport
 
 fn spawn_single_http_server(
