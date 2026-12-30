@@ -318,71 +318,258 @@ struct AnalyzeArgs {
     pretty: bool,
 }
 
+#[derive(Debug, Args)]
+struct FrameArgs {
+    /// Input video path (positional; alternatively pass --video)
+    #[arg(value_name = "VIDEO")]
+    video_pos: Option<PathBuf>,
+    /// Input video path (flag alternative to positional VIDEO)
+    #[arg(long = "video", value_name = "VIDEO")]
+    video_flag: Option<PathBuf>,
+    /// Output directory for frame.jpg, frame-grid.jpg, frame-marked.jpg, and frame-multi-grid.jpg
+    #[arg(long = "out-dir", alias = "out")]
+    out_dir: Option<PathBuf>,
+    /// Primary frame timestamp in seconds (defaults to min(1.0, duration/2))
+    #[arg(long)]
+    time: Option<f64>,
+    /// Comma-separated timestamps in seconds for multi-timestamp grid reference sheet (e.g. 5,15,30,45)
+    #[arg(long)]
+    times: Option<String>,
+    /// Auto-sample N evenly spaced timestamps (2..16) into frame-multi-grid.jpg
+    #[arg(long)]
+    grid_count: Option<usize>,
+    /// Normalized coordinate grid step (default 0.1)
+    #[arg(long, default_value_t = frame::DEFAULT_GRID_STEP)]
+    grid_step: f64,
+    /// Rotate frames 180 degrees before drawing grid/box
+    #[arg(long)]
+    rotate180: bool,
+    /// Normalized rim box "x,y,w,h" to draw a clear red box on frame-marked.jpg
+    #[arg(long)]
+    rim_box: Option<String>,
+    /// FFmpeg hardware acceleration mode
+    #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
+    hwaccel: CliHwAccel,
+    /// Max FFmpeg decode threads (default 4)
+    #[arg(long, default_value_t = 4)]
+    ffmpeg_threads: usize,
+    /// Output JSON
+    #[arg(long)]
+    json: bool,
+    /// Pretty-print JSON output
+    #[arg(long)]
+    pretty: bool,
+}
+
+#[derive(Debug, Args)]
+struct EstimateArgs {
+    /// Input video path (positional; alternatively pass --video)
+    #[arg(value_name = "VIDEO")]
+    video_pos: Option<PathBuf>,
+    /// Input video path (flag alternative to positional VIDEO)
+    #[arg(long = "video", value_name = "VIDEO")]
+    video_flag: Option<PathBuf>,
+    /// Camera mode (fixed or dynamic)
+    #[arg(long, alias = "camera-mode", value_enum, default_value_t = CliCameraMode::Fixed)]
+    mode: CliCameraMode,
+    /// Optional analysis start time in seconds
+    #[arg(long)]
+    start: Option<f64>,
+    /// Optional analysis end time in seconds
+    #[arg(long)]
+    end: Option<f64>,
+    /// Frame skip interval (default 3)
+    #[arg(long, default_value_t = 3)]
+    frame_skip: usize,
+    /// ONNX execution provider preference
+    #[arg(long, value_enum, default_value_t = CliEp::Auto)]
+    ep: CliEp,
+    /// Estimate with cloud AI decision review enabled
+    #[arg(long)]
+    ai_decision: bool,
+    /// Compatibility alias to estimate with AI decision model (e.g. gemini-decision-2)
+    #[arg(long)]
+    decision_model: Option<String>,
+    /// Cloud AI provider when --ai-decision is enabled
+    #[arg(long, value_enum, default_value_t = CliAiProvider::Gemini)]
+    ai_provider: CliAiProvider,
+    /// Cloud AI concurrency (default 4)
+    #[arg(long, alias = "decision-concurrency", default_value_t = DEFAULT_CONCURRENCY)]
+    ai_concurrency: usize,
+    /// Parallel clip cut workers (default 4)
+    #[arg(long, alias = "decision-clip-workers", default_value_t = 4)]
+    clip_workers: usize,
+    /// Output JSON
+    #[arg(long)]
+    json: bool,
+    /// Pretty-print JSON output
+    #[arg(long)]
+    pretty: bool,
+}
+
+#[derive(Debug, Args)]
+struct GroupArgs {
+    /// Path to benchmark/session manifest.json
+    #[arg(long)]
+    manifest: PathBuf,
+    /// Directory containing ONNX model artifacts (defaults to CLIPHOOP_MODELS_DIR, repo artifacts, or OS cache)
+    #[arg(long)]
+    models_dir: Option<PathBuf>,
+    /// Model precision (fp16 default)
+    #[arg(long, value_enum, default_value_t = CliPrecision::Fp16)]
+    precision: CliPrecision,
+    /// Local shooter grouping strategy
+    #[arg(long, value_enum, default_value_t = CliStrategy::MaskDebackground)]
+    strategy: CliStrategy,
+    /// ONNX execution provider preference
+    #[arg(long, value_enum, default_value_t = CliEp::Auto)]
+    ep: CliEp,
+    /// FFmpeg hardware acceleration mode (falls back to CPU automatically)
+    #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
+    hwaccel: CliHwAccel,
+    /// Max FFmpeg decode threads (default 4)
+    #[arg(long, default_value_t = 4)]
+    ffmpeg_threads: usize,
+    /// Intra-op CPU threads for ONNX Runtime
+    #[arg(long, default_value_t = 4)]
+    threads: usize,
+    /// Frame stride during clip decoding (default 2)
+    #[arg(long, default_value_t = 2)]
+    frame_stride: usize,
+    /// Cosine similarity clustering threshold (uses ShooterGroupingConfig::default() when omitted)
+    #[arg(long)]
+    similarity_threshold: Option<f32>,
+    /// Optional path to dump extracted Stage 4 ClusterInput features for fast threshold sweeps
+    #[arg(long)]
+    dump_features: Option<PathBuf>,
+    /// Optional path to previously dumped features JSON to skip Stages 0-4 and only run clustering
+    #[arg(long)]
+    cluster_from_features: Option<PathBuf>,
+    /// Optional clip count limit for smoke runs
+    #[arg(long)]
+    limit: Option<usize>,
+    /// Optional output JSON file path (prints to stdout when omitted)
+    #[arg(long, short = 'o')]
+    output: Option<PathBuf>,
+    /// Pretty-print JSON output
+    #[arg(long)]
+    pretty: bool,
+}
+
+#[derive(Debug, Args)]
+struct ClipArgs {
+    /// Path to source video file
+    #[arg(long, short = 'i')]
+    input: PathBuf,
+    /// Path to output MP4 file
+    #[arg(long, short = 'o')]
+    output: PathBuf,
+    /// Clip start timestamp in seconds (use with --duration)
+    #[arg(long)]
+    start: Option<f64>,
+    /// Clip duration in seconds (use with --start)
+    #[arg(long)]
+    duration: Option<f64>,
+    /// Goal timestamp in seconds (alternative to --start/--duration, combined with --lead/--trail)
+    #[arg(long)]
+    timestamp: Option<f64>,
+    /// Seconds before --timestamp (default 4.0)
+    #[arg(long, default_value_t = 4.0)]
+    lead: f64,
+    /// Seconds after --timestamp (default 2.0)
+    #[arg(long, default_value_t = 2.0)]
+    trail: f64,
+    /// Embed 180-degree rotation metadata without re-encoding
+    #[arg(long)]
+    rotate180: bool,
+    /// Max FFmpeg threads (default 4)
+    #[arg(long, default_value_t = 4)]
+    ffmpeg_threads: usize,
+    /// Print JSON summary
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+struct MergeArgs {
+    /// Path to JSON array of clip specs: [{"sourcePath","startSec","endSec","rimAnchorX","rimAnchorY","rotate180"}]
+    #[arg(long)]
+    spec: PathBuf,
+    /// Path to merged output MP4 file
+    #[arg(long, short = 'o')]
+    output: PathBuf,
+    /// Output aspect ratio
+    #[arg(long, value_enum, default_value_t = CliAspect::Original)]
+    aspect: CliAspect,
+    /// FFmpeg hardware decode mode (auto falls back to CPU)
+    #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
+    hwaccel: CliHwAccel,
+    /// Force libx264 software encoder instead of hardware H.264 probe
+    #[arg(long)]
+    software_encoder: bool,
+    /// Max FFmpeg threads (default 4)
+    #[arg(long, default_value_t = 4)]
+    ffmpeg_threads: usize,
+    /// Print JSON summary
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Args)]
+struct ModelsListArgs {
+    /// Optional path to manifest.json (defaults to repo or embedded manifest)
+    #[arg(long)]
+    manifest: Option<PathBuf>,
+    /// Optional models directory override (defaults to CLIPHOOP_MODELS_DIR, repo artifacts, or OS cache)
+    #[arg(long)]
+    models_dir: Option<PathBuf>,
+    /// Include non-bundled FP32 models in addition to the 5 bundled FP16 models
+    #[arg(long)]
+    all: bool,
+    /// Output JSON
+    #[arg(long)]
+    json: bool,
+    /// Pretty-print JSON output
+    #[arg(long)]
+    pretty: bool,
+}
+
+#[derive(Debug, Args)]
+struct ModelsDownloadArgs {
+    /// Optional path to manifest.json
+    #[arg(long)]
+    manifest: Option<PathBuf>,
+    /// Optional destination directory override
+    #[arg(long)]
+    models_dir: Option<PathBuf>,
+    /// Base Release URL override (falls back to CLIPHOOP_MODELS_BASE_URL or default GitHub Release URL)
+    #[arg(long)]
+    base_url: Option<String>,
+    /// Download only a single model by name or filename
+    #[arg(long)]
+    model: Option<String>,
+    /// Force re-download even when existing file matches SHA-256
+    #[arg(long)]
+    force: bool,
+    /// Download timeout per model in seconds (default 600)
+    #[arg(long, default_value_t = models::DEFAULT_DOWNLOAD_TIMEOUT_SECS)]
+    timeout: f64,
+    /// Output JSON
+    #[arg(long)]
+    json: bool,
+    /// Pretty-print JSON output
+    #[arg(long)]
+    pretty: bool,
+}
+
 #[derive(Debug, Subcommand)]
 enum ModelsSubcommand {
     /// List manifest models and local presence/size status
-    List {
-        /// Optional path to manifest.json (defaults to repo or embedded manifest)
-        #[arg(long)]
-        manifest: Option<PathBuf>,
-        /// Optional models directory override (defaults to CLIPHOOP_MODELS_DIR, repo artifacts, or OS cache)
-        #[arg(long)]
-        models_dir: Option<PathBuf>,
-        /// Include non-bundled FP32 models in addition to the 5 bundled FP16 models
-        #[arg(long)]
-        all: bool,
-        /// Output JSON
-        #[arg(long)]
-        json: bool,
-        /// Pretty-print JSON output
-        #[arg(long)]
-        pretty: bool,
-    },
+    List(Box<ModelsListArgs>),
     /// Verify SHA-256 checksums and byte sizes of local ONNX models
-    Verify {
-        /// Optional path to manifest.json
-        #[arg(long)]
-        manifest: Option<PathBuf>,
-        /// Optional models directory override
-        #[arg(long)]
-        models_dir: Option<PathBuf>,
-        /// Include non-bundled FP32 models
-        #[arg(long)]
-        all: bool,
-        /// Output JSON
-        #[arg(long)]
-        json: bool,
-        /// Pretty-print JSON output
-        #[arg(long)]
-        pretty: bool,
-    },
+    Verify(Box<ModelsListArgs>),
     /// Stream-download the 5 bundled FP16 ONNX models with Range resume and strict SHA-256 verification
-    Download {
-        /// Optional path to manifest.json
-        #[arg(long)]
-        manifest: Option<PathBuf>,
-        /// Optional destination directory override
-        #[arg(long)]
-        models_dir: Option<PathBuf>,
-        /// Base Release URL override (falls back to CLIPHOOP_MODELS_BASE_URL or default GitHub Release URL)
-        #[arg(long)]
-        base_url: Option<String>,
-        /// Download only a single model by name or filename
-        #[arg(long)]
-        model: Option<String>,
-        /// Force re-download even when existing file matches SHA-256
-        #[arg(long)]
-        force: bool,
-        /// Download timeout per model in seconds (default 600)
-        #[arg(long, default_value_t = models::DEFAULT_DOWNLOAD_TIMEOUT_SECS)]
-        timeout: f64,
-        /// Output JSON
-        #[arg(long)]
-        json: bool,
-        /// Pretty-print JSON output
-        #[arg(long)]
-        pretty: bool,
-    },
+    Download(Box<ModelsDownloadArgs>),
 }
 
 #[derive(Debug, Subcommand)]
@@ -400,92 +587,9 @@ enum Commands {
         models_dir: Option<PathBuf>,
     },
     /// Extract single/multi-timestamp reference frames with normalized coordinate grid and optional red --rim-box
-    Frame {
-        /// Input video path (positional; alternatively pass --video)
-        #[arg(value_name = "VIDEO")]
-        video_pos: Option<PathBuf>,
-        /// Input video path (flag alternative to positional VIDEO)
-        #[arg(long = "video", value_name = "VIDEO")]
-        video_flag: Option<PathBuf>,
-        /// Output directory for frame.jpg, frame-grid.jpg, frame-marked.jpg, and frame-multi-grid.jpg
-        #[arg(long = "out-dir", alias = "out")]
-        out_dir: Option<PathBuf>,
-        /// Primary frame timestamp in seconds (defaults to min(1.0, duration/2))
-        #[arg(long)]
-        time: Option<f64>,
-        /// Comma-separated timestamps in seconds for multi-timestamp grid reference sheet (e.g. 5,15,30,45)
-        #[arg(long)]
-        times: Option<String>,
-        /// Auto-sample N evenly spaced timestamps (2..16) into frame-multi-grid.jpg
-        #[arg(long)]
-        grid_count: Option<usize>,
-        /// Normalized coordinate grid step (default 0.1)
-        #[arg(long, default_value_t = frame::DEFAULT_GRID_STEP)]
-        grid_step: f64,
-        /// Rotate frames 180 degrees before drawing grid/box
-        #[arg(long)]
-        rotate180: bool,
-        /// Normalized rim box "x,y,w,h" to draw a clear red box on frame-marked.jpg
-        #[arg(long)]
-        rim_box: Option<String>,
-        /// FFmpeg hardware acceleration mode
-        #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
-        hwaccel: CliHwAccel,
-        /// Max FFmpeg decode threads (default 4)
-        #[arg(long, default_value_t = 4)]
-        ffmpeg_threads: usize,
-        /// Output JSON
-        #[arg(long)]
-        json: bool,
-        /// Pretty-print JSON output
-        #[arg(long)]
-        pretty: bool,
-    },
+    Frame(Box<FrameArgs>),
     /// Estimate analysis runtime and candidate count range using ffprobe metadata and local EP probing
-    Estimate {
-        /// Input video path (positional; alternatively pass --video)
-        #[arg(value_name = "VIDEO")]
-        video_pos: Option<PathBuf>,
-        /// Input video path (flag alternative to positional VIDEO)
-        #[arg(long = "video", value_name = "VIDEO")]
-        video_flag: Option<PathBuf>,
-        /// Camera mode (fixed or dynamic)
-        #[arg(long, alias = "camera-mode", value_enum, default_value_t = CliCameraMode::Fixed)]
-        mode: CliCameraMode,
-        /// Optional analysis start time in seconds
-        #[arg(long)]
-        start: Option<f64>,
-        /// Optional analysis end time in seconds
-        #[arg(long)]
-        end: Option<f64>,
-        /// Frame skip interval (default 3)
-        #[arg(long, default_value_t = 3)]
-        frame_skip: usize,
-        /// ONNX execution provider preference
-        #[arg(long, value_enum, default_value_t = CliEp::Auto)]
-        ep: CliEp,
-        /// Estimate with cloud AI decision review enabled
-        #[arg(long)]
-        ai_decision: bool,
-        /// Compatibility alias to estimate with AI decision model (e.g. gemini-decision-2)
-        #[arg(long)]
-        decision_model: Option<String>,
-        /// Cloud AI provider when --ai-decision is enabled
-        #[arg(long, value_enum, default_value_t = CliAiProvider::Gemini)]
-        ai_provider: CliAiProvider,
-        /// Cloud AI concurrency (default 4)
-        #[arg(long, alias = "decision-concurrency", default_value_t = DEFAULT_CONCURRENCY)]
-        ai_concurrency: usize,
-        /// Parallel clip cut workers (default 4)
-        #[arg(long, alias = "decision-clip-workers", default_value_t = 4)]
-        clip_workers: usize,
-        /// Output JSON
-        #[arg(long)]
-        json: bool,
-        /// Pretty-print JSON output
-        #[arg(long)]
-        pretty: bool,
-    },
+    Estimate(Box<EstimateArgs>),
     /// Manage ONNX models (list, verify SHA-256, and stream-download bundled FP16 weights)
     Models {
         #[command(subcommand)]
@@ -536,110 +640,11 @@ enum Commands {
     /// Analyze a basketball video and emit goal events in parity-compatible JSON
     Analyze(Box<AnalyzeArgs>),
     /// Group goal clips by shooter using serial on-device ONNX models (compatible with eval_metrics.py)
-    Group {
-        /// Path to benchmark/session manifest.json
-        #[arg(long)]
-        manifest: PathBuf,
-        /// Directory containing ONNX model artifacts (defaults to CLIPHOOP_MODELS_DIR, repo artifacts, or OS cache)
-        #[arg(long)]
-        models_dir: Option<PathBuf>,
-        /// Model precision (fp16 default)
-        #[arg(long, value_enum, default_value_t = CliPrecision::Fp16)]
-        precision: CliPrecision,
-        /// Local shooter grouping strategy
-        #[arg(long, value_enum, default_value_t = CliStrategy::MaskDebackground)]
-        strategy: CliStrategy,
-        /// ONNX execution provider preference
-        #[arg(long, value_enum, default_value_t = CliEp::Auto)]
-        ep: CliEp,
-        /// FFmpeg hardware acceleration mode (falls back to CPU automatically)
-        #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
-        hwaccel: CliHwAccel,
-        /// Max FFmpeg decode threads (default 4)
-        #[arg(long, default_value_t = 4)]
-        ffmpeg_threads: usize,
-        /// Intra-op CPU threads for ONNX Runtime
-        #[arg(long, default_value_t = 4)]
-        threads: usize,
-        /// Frame stride during clip decoding (default 2)
-        #[arg(long, default_value_t = 2)]
-        frame_stride: usize,
-        /// Cosine similarity clustering threshold (uses ShooterGroupingConfig::default() when omitted)
-        #[arg(long)]
-        similarity_threshold: Option<f32>,
-        /// Optional path to dump extracted Stage 4 ClusterInput features for fast threshold sweeps
-        #[arg(long)]
-        dump_features: Option<PathBuf>,
-        /// Optional path to previously dumped features JSON to skip Stages 0-4 and only run clustering
-        #[arg(long)]
-        cluster_from_features: Option<PathBuf>,
-        /// Optional clip count limit for smoke runs
-        #[arg(long)]
-        limit: Option<usize>,
-        /// Optional output JSON file path (prints to stdout when omitted)
-        #[arg(long, short = 'o')]
-        output: Option<PathBuf>,
-        /// Pretty-print JSON output
-        #[arg(long)]
-        pretty: bool,
-    },
+    Group(Box<GroupArgs>),
     /// Export a single lossless highlight clip (-c copy) with optional 180-degree rotation metadata
-    Clip {
-        /// Path to source video file
-        #[arg(long, short = 'i')]
-        input: PathBuf,
-        /// Path to output MP4 file
-        #[arg(long, short = 'o')]
-        output: PathBuf,
-        /// Clip start timestamp in seconds (use with --duration)
-        #[arg(long)]
-        start: Option<f64>,
-        /// Clip duration in seconds (use with --start)
-        #[arg(long)]
-        duration: Option<f64>,
-        /// Goal timestamp in seconds (alternative to --start/--duration, combined with --lead/--trail)
-        #[arg(long)]
-        timestamp: Option<f64>,
-        /// Seconds before --timestamp (default 4.0)
-        #[arg(long, default_value_t = 4.0)]
-        lead: f64,
-        /// Seconds after --timestamp (default 2.0)
-        #[arg(long, default_value_t = 2.0)]
-        trail: f64,
-        /// Embed 180-degree rotation metadata without re-encoding
-        #[arg(long)]
-        rotate180: bool,
-        /// Max FFmpeg threads (default 4)
-        #[arg(long, default_value_t = 4)]
-        ffmpeg_threads: usize,
-        /// Print JSON summary
-        #[arg(long)]
-        json: bool,
-    },
+    Clip(Box<ClipArgs>),
     /// Merge clips with overlap deduplication and optional 9:16 rim-anchored vertical export
-    Merge {
-        /// Path to JSON array of clip specs: [{"sourcePath","startSec","endSec","rimAnchorX","rimAnchorY","rotate180"}]
-        #[arg(long)]
-        spec: PathBuf,
-        /// Path to merged output MP4 file
-        #[arg(long, short = 'o')]
-        output: PathBuf,
-        /// Output aspect ratio
-        #[arg(long, value_enum, default_value_t = CliAspect::Original)]
-        aspect: CliAspect,
-        /// FFmpeg hardware decode mode (auto falls back to CPU)
-        #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
-        hwaccel: CliHwAccel,
-        /// Force libx264 software encoder instead of hardware H.264 probe
-        #[arg(long)]
-        software_encoder: bool,
-        /// Max FFmpeg threads (default 4)
-        #[arg(long, default_value_t = 4)]
-        ffmpeg_threads: usize,
-        /// Print JSON summary
-        #[arg(long)]
-        json: bool,
-    },
+    Merge(Box<MergeArgs>),
 }
 
 #[derive(Debug, Serialize)]
@@ -1584,297 +1589,271 @@ fn write_json(payload: &Value, output: Option<&Path>, pretty: bool) -> Result<()
     Ok(())
 }
 
-fn main() {
-    let cli = Cli::parse();
-    let mut custom_exit_code: Option<i32> = None;
-    let res = match cli.command {
+#[inline(never)]
+fn handle_frame(args: FrameArgs) -> Result<(), String> {
+    let video = resolve_video_arg(args.video_pos, args.video_flag)?;
+    let parsed_times = args.times.as_deref().map(frame::parse_times_list).transpose()?;
+    let parsed_rim = args.rim_box.as_deref().map(parse_rim_box).transpose()?;
+    let resolved_out = args
+        .out_dir
+        .unwrap_or_else(|| default_out_dir_for_video(&video, "frames"));
+    let report = frame::run_frame_export(&frame::FrameExportOptions {
+        video,
+        out_dir: resolved_out,
+        time: args.time,
+        times: parsed_times,
+        grid_count: args.grid_count,
+        grid_step: args.grid_step,
+        rotate180: args.rotate180,
+        rim_box: parsed_rim,
+        hwaccel: args.hwaccel.into(),
+        ffmpeg_threads: args.ffmpeg_threads.max(1),
+    })?;
+    let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+    write_json(&val, None, args.pretty || !args.json)
+}
+
+#[inline(never)]
+fn handle_estimate(args: EstimateArgs) -> Result<(), String> {
+    let video = resolve_video_arg(args.video_pos, args.video_flag)?;
+    let report = estimate::run_estimate(
+        &video,
+        &estimate::EstimateOptions {
+            camera_mode: args.mode.into(),
+            frame_skip: args.frame_skip,
+            start: args.start,
+            end: args.end,
+            requested_ep: args.ep.into(),
+            ai_decision: args.ai_decision || args.decision_model.is_some(),
+            ai_provider: args.ai_provider.into(),
+            ai_concurrency: args.ai_concurrency,
+            clip_workers: args.clip_workers,
+        },
+    )?;
+    let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+    write_json(&val, None, args.pretty || !args.json)
+}
+
+#[inline(never)]
+fn handle_models(action: ModelsSubcommand) -> Result<Option<i32>, String> {
+    match action {
+        ModelsSubcommand::List(args) => {
+            let report = models::list_models(
+                args.manifest.as_deref(),
+                args.models_dir.as_deref(),
+                args.all,
+            )?;
+            let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+            write_json(&val, None, args.pretty || !args.json)?;
+            Ok(None)
+        }
+        ModelsSubcommand::Verify(args) => {
+            let report = models::verify_models(
+                args.manifest.as_deref(),
+                args.models_dir.as_deref(),
+                args.all,
+            )?;
+            let ok = report.ok;
+            let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+            write_json(&val, None, args.pretty || !args.json)?;
+            Ok(if ok { None } else { Some(3) })
+        }
+        ModelsSubcommand::Download(args) => {
+            let report = models::download_models(
+                args.manifest.as_deref(),
+                args.models_dir.as_deref(),
+                args.base_url.as_deref(),
+                args.model.as_deref(),
+                args.force,
+                args.timeout,
+            )?;
+            let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+            write_json(&val, None, args.pretty || !args.json)?;
+            Ok(None)
+        }
+    }
+}
+
+#[inline(never)]
+fn handle_clip(args: ClipArgs) -> Result<(), String> {
+    let (clip_start, clip_dur) = if let Some(ts) = args.timestamp {
+        let s = (ts - args.lead.max(0.0)).max(0.0);
+        let d = (ts + args.trail.max(0.0) - s).max(0.1);
+        (s, d)
+    } else {
+        let s = args
+            .start
+            .ok_or_else(|| "either --start or --timestamp is required".to_string())?;
+        let d = args.duration.unwrap_or(6.0);
+        (s, d)
+    };
+    let report = export::export_lossless_clip(
+        &args.input,
+        &args.output,
+        clip_start,
+        clip_dur,
+        args.rotate180,
+        args.ffmpeg_threads,
+    )?;
+    if args.json {
+        let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+        write_json(&val, None, true)
+    } else {
+        println!(
+            "Exported lossless clip {} ({:.2}s..{:.2}s, rotate180={}) in {:.2}s",
+            report.output,
+            report.start_sec,
+            report.start_sec + report.duration_sec,
+            report.rotate180,
+            report.elapsed_seconds
+        );
+        Ok(())
+    }
+}
+
+#[inline(never)]
+fn handle_merge(args: MergeArgs) -> Result<(), String> {
+    let raw = std::fs::read_to_string(&args.spec)
+        .map_err(|e| format!("failed to read merge spec {}: {e}", args.spec.display()))?;
+    let items: Vec<export::MergeClipSpecItem> = serde_json::from_str(&raw)
+        .map_err(|e| format!("failed to parse merge spec JSON: {e}"))?;
+    let report = export::export_merged_reel(
+        &items,
+        &args.output,
+        args.aspect.into(),
+        args.hwaccel.into(),
+        args.software_encoder,
+        args.ffmpeg_threads,
+    )?;
+    if args.json {
+        let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+        write_json(&val, None, true)
+    } else {
+        println!(
+            "Merged {} clips -> {} segments (overlaps={}) into {} using {} in {:.2}s",
+            report.input_clip_count,
+            report.planned_segment_count,
+            report.overlap_count,
+            report.output,
+            report.encoder,
+            report.elapsed_seconds
+        );
+        Ok(())
+    }
+}
+
+#[inline(never)]
+fn dispatch(command: Commands) -> Result<Option<i32>, String> {
+    match command {
         Commands::Doctor {
             json,
             manifest,
             models_dir,
         } => {
             run_doctor(json, manifest.as_deref(), models_dir.as_deref());
-            Ok(())
+            Ok(None)
         }
-        Commands::Frame {
-            video_pos,
-            video_flag,
-            out_dir,
-            time,
-            times,
-            grid_count,
-            grid_step,
-            rotate180,
-            rim_box,
-            hwaccel,
-            ffmpeg_threads,
-            json: as_json,
-            pretty,
-        } => (|| -> Result<(), String> {
-            let video = resolve_video_arg(video_pos, video_flag)?;
-            let parsed_times = times.as_deref().map(frame::parse_times_list).transpose()?;
-            let parsed_rim = rim_box.as_deref().map(parse_rim_box).transpose()?;
-            let resolved_out =
-                out_dir.unwrap_or_else(|| default_out_dir_for_video(&video, "frames"));
-            let report = frame::run_frame_export(&frame::FrameExportOptions {
-                video,
-                out_dir: resolved_out,
-                time,
-                times: parsed_times,
-                grid_count,
-                grid_step,
-                rotate180,
-                rim_box: parsed_rim,
-                hwaccel: hwaccel.into(),
-                ffmpeg_threads: ffmpeg_threads.max(1),
-            })?;
-            let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
-            write_json(&val, None, pretty || !as_json)
-        })(),
-        Commands::Estimate {
-            video_pos,
-            video_flag,
-            mode,
-            start,
-            end,
-            frame_skip,
-            ep,
-            ai_decision,
-            decision_model,
-            ai_provider,
-            ai_concurrency,
-            clip_workers,
-            json: as_json,
-            pretty,
-        } => (|| -> Result<(), String> {
-            let video = resolve_video_arg(video_pos, video_flag)?;
-            let report = estimate::run_estimate(
-                &video,
-                &estimate::EstimateOptions {
-                    camera_mode: mode.into(),
-                    frame_skip,
-                    start,
-                    end,
-                    requested_ep: ep.into(),
-                    ai_decision: ai_decision || decision_model.is_some(),
-                    ai_provider: ai_provider.into(),
-                    ai_concurrency,
-                    clip_workers,
-                },
-            )?;
-            let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
-            write_json(&val, None, pretty || !as_json)
-        })(),
-        Commands::Models { action } => match action {
-            ModelsSubcommand::List {
-                manifest,
-                models_dir,
-                all,
-                json: as_json,
-                pretty,
-            } => (|| -> Result<(), String> {
-                let report = models::list_models(manifest.as_deref(), models_dir.as_deref(), all)?;
-                let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
-                write_json(&val, None, pretty || !as_json)
-            })(),
-            ModelsSubcommand::Verify {
-                manifest,
-                models_dir,
-                all,
-                json: as_json,
-                pretty,
-            } => (|| -> Result<(), String> {
-                let report =
-                    models::verify_models(manifest.as_deref(), models_dir.as_deref(), all)?;
-                let ok = report.ok;
-                let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
-                write_json(&val, None, pretty || !as_json)?;
-                if !ok {
-                    custom_exit_code = Some(3);
-                }
-                Ok(())
-            })(),
-            ModelsSubcommand::Download {
-                manifest,
-                models_dir,
-                base_url,
-                model,
-                force,
-                timeout,
-                json: as_json,
-                pretty,
-            } => (|| -> Result<(), String> {
-                let report = models::download_models(
-                    manifest.as_deref(),
-                    models_dir.as_deref(),
-                    base_url.as_deref(),
-                    model.as_deref(),
-                    force,
-                    timeout,
-                )?;
-                let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
-                write_json(&val, None, pretty || !as_json)
-            })(),
-        },
+        Commands::Frame(args) => handle_frame(*args).map(|()| None),
+        Commands::Estimate(args) => handle_estimate(*args).map(|()| None),
+        Commands::Models { action } => handle_models(action),
         Commands::Status {
             job_dir,
             json: as_json,
             pretty,
-        } => (|| -> Result<(), String> {
+        } => {
             let state = jobs::read_job_state(&job_dir)?;
             let val = serde_json::to_value(&state).map_err(|e| e.to_string())?;
-            write_json(&val, None, pretty || !as_json)
-        })(),
+            write_json(&val, None, pretty || !as_json).map(|()| None)
+        }
         Commands::Wait {
             job_dir,
             timeout,
             poll_ms,
             json: as_json,
             pretty,
-        } => (|| -> Result<(), String> {
+        } => {
             let report = jobs::wait_for_job(&job_dir, timeout, poll_ms)?;
-            if report.timed_out {
-                custom_exit_code = Some(4);
+            let code = if report.timed_out {
+                Some(4)
             } else if report.status == "failed" {
-                custom_exit_code = Some(1);
+                Some(1)
             } else if report.status == "cancelled" {
-                custom_exit_code = Some(130);
-            }
+                Some(130)
+            } else {
+                None
+            };
             let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
-            write_json(&val, None, pretty || !as_json)
-        })(),
+            write_json(&val, None, pretty || !as_json)?;
+            Ok(code)
+        }
         Commands::Cancel {
             job_dir,
             json: as_json,
             pretty,
-        } => (|| -> Result<(), String> {
+        } => {
             let state = jobs::cancel_job(&job_dir)?;
             let val = serde_json::to_value(&state).map_err(|e| e.to_string())?;
-            write_json(&val, None, pretty || !as_json)
-        })(),
-        Commands::Analyze(args) => run_analyze(*args),
-        Commands::Group {
-            manifest,
-            models_dir,
-            precision,
-            strategy,
-            ep,
-            hwaccel,
-            ffmpeg_threads,
-            threads,
-            frame_stride,
-            similarity_threshold,
-            dump_features,
-            cluster_from_features,
-            limit,
-            output,
-            pretty,
-        } => run_group(
-            manifest,
-            models::resolve_models_dir(models_dir.as_deref(), None),
-            precision,
-            strategy,
-            ep,
-            hwaccel,
-            ffmpeg_threads,
-            threads,
-            frame_stride,
-            similarity_threshold,
-            dump_features,
-            cluster_from_features,
-            limit,
-            output,
-            pretty,
-        ),
-        Commands::Clip {
-            input,
-            output,
-            start,
-            duration,
-            timestamp,
-            lead,
-            trail,
-            rotate180,
-            ffmpeg_threads,
-            json: as_json,
-        } => (|| -> Result<(), String> {
-            let (clip_start, clip_dur) = if let Some(ts) = timestamp {
-                let s = (ts - lead.max(0.0)).max(0.0);
-                let d = (ts + trail.max(0.0) - s).max(0.1);
-                (s, d)
-            } else {
-                let s =
-                    start.ok_or_else(|| "either --start or --timestamp is required".to_string())?;
-                let d = duration.unwrap_or(6.0);
-                (s, d)
-            };
-            let report = export::export_lossless_clip(
-                &input,
-                &output,
-                clip_start,
-                clip_dur,
-                rotate180,
-                ffmpeg_threads,
-            )?;
-            if as_json {
-                let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
-                write_json(&val, None, true)
-            } else {
-                println!(
-                    "Exported lossless clip {} ({:.2}s..{:.2}s, rotate180={}) in {:.2}s",
-                    report.output,
-                    report.start_sec,
-                    report.start_sec + report.duration_sec,
-                    report.rotate180,
-                    report.elapsed_seconds
-                );
-                Ok(())
-            }
-        })(),
-        Commands::Merge {
-            spec,
-            output,
-            aspect,
-            hwaccel,
-            software_encoder,
-            ffmpeg_threads,
-            json: as_json,
-        } => (|| -> Result<(), String> {
-            let raw = std::fs::read_to_string(&spec)
-                .map_err(|e| format!("failed to read merge spec {}: {e}", spec.display()))?;
-            let items: Vec<export::MergeClipSpecItem> = serde_json::from_str(&raw)
-                .map_err(|e| format!("failed to parse merge spec JSON: {e}"))?;
-            let report = export::export_merged_reel(
-                &items,
-                &output,
-                aspect.into(),
-                hwaccel.into(),
-                software_encoder,
-                ffmpeg_threads,
-            )?;
-            if as_json {
-                let val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
-                write_json(&val, None, true)
-            } else {
-                println!(
-                    "Merged {} clips -> {} segments (overlaps={}) into {} using {} in {:.2}s",
-                    report.input_clip_count,
-                    report.planned_segment_count,
-                    report.overlap_count,
-                    report.output,
-                    report.encoder,
-                    report.elapsed_seconds
-                );
-                Ok(())
-            }
-        })(),
-    };
-
-    if let Err(err) = res {
-        eprintln!("error: {err}");
-        std::process::exit(1);
+            write_json(&val, None, pretty || !as_json).map(|()| None)
+        }
+        Commands::Analyze(args) => run_analyze(*args).map(|()| None),
+        Commands::Group(args) => {
+            let args = *args;
+            run_group(
+                args.manifest,
+                models::resolve_models_dir(args.models_dir.as_deref(), None),
+                args.precision,
+                args.strategy,
+                args.ep,
+                args.hwaccel,
+                args.ffmpeg_threads,
+                args.threads,
+                args.frame_stride,
+                args.similarity_threshold,
+                args.dump_features,
+                args.cluster_from_features,
+                args.limit,
+                args.output,
+                args.pretty,
+            )
+            .map(|()| None)
+        }
+        Commands::Clip(args) => handle_clip(*args).map(|()| None),
+        Commands::Merge(args) => handle_merge(*args).map(|()| None),
     }
-    if let Some(code) = custom_exit_code {
+}
+
+fn run_cli() -> i32 {
+    let cli = Cli::parse();
+    match dispatch(cli.command) {
+        Ok(Some(code)) => code,
+        Ok(None) => 0,
+        Err(err) => {
+            eprintln!("error: {err}");
+            1
+        }
+    }
+}
+
+fn main() {
+    // Windows defaults the main thread stack to 1 MB, which unoptimized clap/debug builds can
+    // exhaust. Boxed subcommand args + split dispatch keep usage well below 1 MB; run on an 8 MB
+    // stack thread on Windows to match macOS/Linux headroom.
+    #[cfg(windows)]
+    let code = {
+        let handle = std::thread::Builder::new()
+            .name("cliphoop-main".to_string())
+            .stack_size(8 * 1024 * 1024)
+            .spawn(run_cli)
+            .expect("failed to spawn cliphoop main thread");
+        match handle.join() {
+            Ok(c) => c,
+            Err(payload) => std::panic::resume_unwind(payload),
+        }
+    };
+    #[cfg(not(windows))]
+    let code = run_cli();
+
+    if code != 0 {
         std::process::exit(code);
     }
 }
@@ -1968,13 +1947,9 @@ mod tests {
         ])
         .expect("valid group");
         match cli3.command {
-            Commands::Group {
-                strategy,
-                precision,
-                ..
-            } => {
-                assert!(matches!(strategy, CliStrategy::MaskDebackground));
-                assert!(matches!(precision, CliPrecision::Fp16));
+            Commands::Group(args) => {
+                assert!(matches!(args.strategy, CliStrategy::MaskDebackground));
+                assert!(matches!(args.precision, CliPrecision::Fp16));
             }
             _ => panic!("expected group"),
         }
@@ -2004,13 +1979,7 @@ mod tests {
             "--rotate180",
         ])
         .expect("valid clip");
-        assert!(matches!(
-            clip_cli.command,
-            Commands::Clip {
-                rotate180: true,
-                ..
-            }
-        ));
+        assert!(matches!(clip_cli.command, Commands::Clip(args) if args.rotate180));
 
         let merge_cli = Cli::try_parse_from([
             "cliphoop",
@@ -2025,10 +1994,7 @@ mod tests {
         .expect("valid merge");
         assert!(matches!(
             merge_cli.command,
-            Commands::Merge {
-                aspect: CliAspect::Vertical9x16,
-                ..
-            }
+            Commands::Merge(args) if matches!(args.aspect, CliAspect::Vertical9x16)
         ));
     }
 
@@ -2167,11 +2133,7 @@ mod tests {
         .expect("valid frame");
         assert!(matches!(
             f_cli.command,
-            Commands::Frame {
-                rotate180: true,
-                json: true,
-                ..
-            }
+            Commands::Frame(args) if args.rotate180 && args.json
         ));
 
         let e_cli = Cli::try_parse_from([
@@ -2188,11 +2150,7 @@ mod tests {
         .expect("valid estimate");
         assert!(matches!(
             e_cli.command,
-            Commands::Estimate {
-                ai_decision: true,
-                mode: CliCameraMode::Dynamic,
-                ..
-            }
+            Commands::Estimate(args) if args.ai_decision && matches!(args.mode, CliCameraMode::Dynamic)
         ));
 
         let m_dl = Cli::try_parse_from([
@@ -2207,7 +2165,7 @@ mod tests {
         assert!(matches!(
             m_dl.command,
             Commands::Models {
-                action: ModelsSubcommand::Download { .. }
+                action: ModelsSubcommand::Download(_)
             }
         ));
 
@@ -2216,7 +2174,7 @@ mod tests {
         assert!(matches!(
             m_list.command,
             Commands::Models {
-                action: ModelsSubcommand::List { .. }
+                action: ModelsSubcommand::List(_)
             }
         ));
 
@@ -2225,7 +2183,7 @@ mod tests {
         assert!(matches!(
             m_verify.command,
             Commands::Models {
-                action: ModelsSubcommand::Verify { .. }
+                action: ModelsSubcommand::Verify(_)
             }
         ));
 
