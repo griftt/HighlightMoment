@@ -1,9 +1,15 @@
+mod decision;
 mod export;
 mod ffmpeg;
 
 use std::path::{Path, PathBuf};
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use cliphoop_core::goal_decision::{
+    GoalCandidate, GoalDecisionConfig, GoalDecisionProvider, DEFAULT_CLIP_HEIGHT,
+    DEFAULT_CONCURRENCY, DEFAULT_CONFIRM_THRESHOLD, DEFAULT_MAX_ATTEMPTS, DEFAULT_MAX_CANDIDATES,
+    DEFAULT_POST_SECONDS, DEFAULT_PRE_SECONDS, DEFAULT_REVIEW_THRESHOLD, DEFAULT_TIMEOUT_SECS,
+};
 use cliphoop_core::{
     probe_execution_providers, AnalysisEvent, CameraMode, ClipGroupingInput, ClusterInput,
     DetectionSensitivity, EpInfo, ExecutionProviderKind, FrameSource, GoalAnalysisPipeline,
@@ -14,6 +20,10 @@ use cliphoop_core::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::decision::{
+    event_ai_info_from_outcome, local_status_str, resolve_api_key, run_cloud_decision_review,
+    should_emit_reviewed_event, EventAiDecisionInfo,
+};
 use crate::ffmpeg::{FfmpegClipDecoder, FfmpegDecodeOptions, HwAccelMode};
 
 #[derive(Debug, Parser)]
@@ -144,6 +154,151 @@ impl From<CliAspect> for export::MergeAspect {
     }
 }
 
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliAiProvider {
+    Gemini,
+    Openai,
+}
+
+impl From<CliAiProvider> for GoalDecisionProvider {
+    fn from(v: CliAiProvider) -> Self {
+        match v {
+            CliAiProvider::Gemini => Self::Gemini,
+            CliAiProvider::Openai => Self::OpenAi,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliAiResolution {
+    High,
+    Low,
+}
+
+impl CliAiResolution {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Low => "low",
+        }
+    }
+}
+
+#[derive(Debug, Args)]
+struct AnalyzeArgs {
+    /// Path to input video file
+    #[arg(long)]
+    video: PathBuf,
+    /// Path to ONNX goal detector model
+    #[arg(long, default_value = "cross/models/artifacts/yolo26s_4cls_v2_fp16.onnx")]
+    model: PathBuf,
+    /// Camera mode
+    #[arg(long, value_enum, default_value_t = CliCameraMode::Fixed)]
+    mode: CliCameraMode,
+    /// Detection sensitivity preset
+    #[arg(long, value_enum, default_value_t = CliSensitivity::HighRecall)]
+    sensitivity: CliSensitivity,
+    /// ONNX execution provider preference
+    #[arg(long, value_enum, default_value_t = CliEp::Auto)]
+    ep: CliEp,
+    /// FFmpeg hardware acceleration mode (falls back to CPU automatically)
+    #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
+    hwaccel: CliHwAccel,
+    /// Max FFmpeg decode threads (default 4)
+    #[arg(long, default_value_t = 4)]
+    ffmpeg_threads: usize,
+    /// Rotate input video 180 degrees (for upside-down action camera footage)
+    #[arg(long)]
+    rotate180: bool,
+    /// Optional analysis start time in seconds
+    #[arg(long)]
+    start: Option<f64>,
+    /// Optional analysis end time in seconds
+    #[arg(long)]
+    end: Option<f64>,
+    /// Frame skip interval (default 3)
+    #[arg(long, default_value_t = 3)]
+    frame_skip: usize,
+    /// Calibration sample frames (default 30 for fixed, capped at 3 for dynamic)
+    #[arg(long, default_value_t = 30)]
+    calibration_frames: usize,
+    /// Detection confidence threshold
+    #[arg(long, default_value_t = 0.15)]
+    conf: f32,
+    /// Manual normalized rim box as "x,y,w,h"
+    #[arg(long)]
+    rim_box: Option<String>,
+    /// Emit ambiguous goals in addition to confirmed made goals
+    #[arg(long)]
+    emit_ambiguous: bool,
+    /// Intra-op CPU threads for ONNX Runtime
+    #[arg(long)]
+    threads: Option<usize>,
+    /// Enable optional cloud AI decision review on on-device suspected goal candidates
+    #[arg(long)]
+    ai_decision: bool,
+    /// Cloud decision provider (gemini for Decision 2 video clips, openai for multi-frame VLM)
+    #[arg(long, value_enum, default_value_t = CliAiProvider::Gemini)]
+    ai_provider: CliAiProvider,
+    /// API key for cloud decision provider (defaults to GEMINI_API_KEY or OPENAI_API_KEY)
+    #[arg(long)]
+    api_key: Option<String>,
+    /// Path to a UTF-8 file containing the cloud decision API key
+    #[arg(long)]
+    ai_api_key_file: Option<PathBuf>,
+    /// Cloud decision model override (defaults to gemini-decision-2 or gpt-4o-mini)
+    #[arg(long)]
+    ai_model: Option<String>,
+    /// Custom endpoint URL for Gemini Decision or OpenAI-compatible VLM gateway
+    #[arg(long)]
+    ai_base_url: Option<String>,
+    /// Gemini Decision 2 video resolution (high or low)
+    #[arg(long, value_enum, default_value_t = CliAiResolution::High)]
+    ai_resolution: CliAiResolution,
+    /// Seconds before candidate timestamp for review clip window (default 3.0)
+    #[arg(long, default_value_t = DEFAULT_PRE_SECONDS)]
+    ai_clip_pre: f64,
+    /// Seconds after candidate timestamp for review clip window (default 3.0)
+    #[arg(long, default_value_t = DEFAULT_POST_SECONDS)]
+    ai_clip_post: f64,
+    /// Max height for full-frame review clips (default 1080)
+    #[arg(long, default_value_t = DEFAULT_CLIP_HEIGHT)]
+    ai_clip_height: usize,
+    /// Number of keyframes extracted per candidate for OpenAI-compatible VLM (default 6)
+    #[arg(long, default_value_t = 6)]
+    ai_frames: usize,
+    /// Cloud decision confirmation probability threshold (default 0.85)
+    #[arg(long, default_value_t = DEFAULT_CONFIRM_THRESHOLD)]
+    ai_confirm_threshold: f64,
+    /// Cloud decision review probability threshold (default 0.45)
+    #[arg(long, default_value_t = DEFAULT_REVIEW_THRESHOLD)]
+    ai_review_threshold: f64,
+    /// Max concurrent cloud decision requests (default 4)
+    #[arg(long, default_value_t = DEFAULT_CONCURRENCY)]
+    ai_concurrency: usize,
+    /// Max on-device candidates forwarded to cloud review (default 1000)
+    #[arg(long, default_value_t = DEFAULT_MAX_CANDIDATES)]
+    ai_max_candidates: usize,
+    /// Per-request cloud decision timeout in seconds (default 180.0)
+    #[arg(long, default_value_t = DEFAULT_TIMEOUT_SECS)]
+    ai_timeout: f64,
+    /// Max attempts per candidate on retryable errors or timeouts (default 3)
+    #[arg(long, default_value_t = DEFAULT_MAX_ATTEMPTS)]
+    ai_max_attempts: usize,
+    /// Optional SHA-256 disk cache directory for cloud decision responses
+    #[arg(long)]
+    ai_cache_dir: Option<PathBuf>,
+    /// Disable automatic fallback to on-device verdict when cloud review fails or times out
+    #[arg(long)]
+    ai_no_fallback: bool,
+    /// Optional output JSON file path (prints to stdout when omitted)
+    #[arg(long, short = 'o')]
+    output: Option<PathBuf>,
+    /// Pretty-print JSON output
+    #[arg(long)]
+    pretty: bool,
+}
+
 #[derive(Debug, Subcommand)]
 enum Commands {
     /// Inspect runtime environment, available ONNX EPs, FFmpeg version, and model manifest status
@@ -156,62 +311,7 @@ enum Commands {
         manifest: Option<PathBuf>,
     },
     /// Analyze a basketball video and emit goal events in parity-compatible JSON
-    Analyze {
-        /// Path to input video file
-        #[arg(long)]
-        video: PathBuf,
-        /// Path to ONNX goal detector model
-        #[arg(long, default_value = "cross/models/artifacts/yolo26s_4cls_v2_fp16.onnx")]
-        model: PathBuf,
-        /// Camera mode
-        #[arg(long, value_enum, default_value_t = CliCameraMode::Fixed)]
-        mode: CliCameraMode,
-        /// Detection sensitivity preset
-        #[arg(long, value_enum, default_value_t = CliSensitivity::HighRecall)]
-        sensitivity: CliSensitivity,
-        /// ONNX execution provider preference
-        #[arg(long, value_enum, default_value_t = CliEp::Auto)]
-        ep: CliEp,
-        /// FFmpeg hardware acceleration mode (falls back to CPU automatically)
-        #[arg(long, value_enum, default_value_t = CliHwAccel::Auto)]
-        hwaccel: CliHwAccel,
-        /// Max FFmpeg decode threads (default 4)
-        #[arg(long, default_value_t = 4)]
-        ffmpeg_threads: usize,
-        /// Rotate input video 180 degrees (for upside-down action camera footage)
-        #[arg(long)]
-        rotate180: bool,
-        /// Optional analysis start time in seconds
-        #[arg(long)]
-        start: Option<f64>,
-        /// Optional analysis end time in seconds
-        #[arg(long)]
-        end: Option<f64>,
-        /// Frame skip interval (default 3)
-        #[arg(long, default_value_t = 3)]
-        frame_skip: usize,
-        /// Calibration sample frames (default 30 for fixed, capped at 3 for dynamic)
-        #[arg(long, default_value_t = 30)]
-        calibration_frames: usize,
-        /// Detection confidence threshold
-        #[arg(long, default_value_t = 0.15)]
-        conf: f32,
-        /// Manual normalized rim box as "x,y,w,h"
-        #[arg(long)]
-        rim_box: Option<String>,
-        /// Emit ambiguous goals in addition to confirmed made goals
-        #[arg(long)]
-        emit_ambiguous: bool,
-        /// Intra-op CPU threads for ONNX Runtime
-        #[arg(long)]
-        threads: Option<usize>,
-        /// Optional output JSON file path (prints to stdout when omitted)
-        #[arg(long, short = 'o')]
-        output: Option<PathBuf>,
-        /// Pretty-print JSON output
-        #[arg(long)]
-        pretty: bool,
-    },
+    Analyze(Box<AnalyzeArgs>),
     /// Group goal clips by shooter using serial on-device ONNX models (compatible with eval_metrics.py)
     Group {
         /// Path to benchmark/session manifest.json
@@ -360,6 +460,12 @@ struct ParityEvent {
     verdict: GoalVerdict,
     #[serde(skip_serializing_if = "Option::is_none")]
     evidence: Option<GoalEvidence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    local_status: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    local_verdict: Option<GoalVerdict>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ai_decision: Option<EventAiDecisionInfo>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -577,42 +683,56 @@ fn parse_rim_box(spec: &str) -> Result<RimMarkBox, String> {
     Ok(mark)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn run_analyze(
-    video: PathBuf,
-    model: PathBuf,
-    mode: CliCameraMode,
-    sensitivity: CliSensitivity,
-    ep: CliEp,
-    hwaccel: CliHwAccel,
-    ffmpeg_threads: usize,
-    rotate180: bool,
-    start: Option<f64>,
-    end: Option<f64>,
-    frame_skip: usize,
-    calibration_frames: usize,
-    conf: f32,
-    rim_box: Option<String>,
-    emit_ambiguous: bool,
-    threads: Option<usize>,
-    output: Option<PathBuf>,
-    pretty: bool,
-) -> Result<(), String> {
-    let manual_rim_mark = rim_box.as_deref().map(parse_rim_box).transpose()?;
+fn run_analyze(args: AnalyzeArgs) -> Result<(), String> {
+    let manual_rim_mark = args.rim_box.as_deref().map(parse_rim_box).transpose()?;
 
-    let camera_mode: CameraMode = mode.into();
-    let sensitivity_mode: DetectionSensitivity = sensitivity.into();
-    let ep_kind: ExecutionProviderKind = ep.into();
+    // Validate cloud decision settings and API key before decoding video so invalid flags fail fast.
+    let decision_setup = if args.ai_decision {
+        let provider: GoalDecisionProvider = args.ai_provider.into();
+        let decision_cfg = GoalDecisionConfig {
+            provider,
+            model: args.ai_model.clone(),
+            resolution: args.ai_resolution.as_str().to_string(),
+            base_url: args.ai_base_url.clone(),
+            pre_seconds: args.ai_clip_pre,
+            post_seconds: args.ai_clip_post,
+            clip_height: args.ai_clip_height,
+            keyframe_count: args.ai_frames,
+            confirm_threshold: args.ai_confirm_threshold,
+            review_threshold: args.ai_review_threshold,
+            concurrency: args.ai_concurrency,
+            max_candidates: args.ai_max_candidates,
+            timeout_secs: args.ai_timeout,
+            max_attempts: args.ai_max_attempts,
+            fallback_on_error: !args.ai_no_fallback,
+            cache_dir: args.ai_cache_dir.clone(),
+            ..GoalDecisionConfig::default()
+        };
+        decision_cfg.validate()?;
+        let api_key = resolve_api_key(
+            provider,
+            args.api_key.as_deref(),
+            args.ai_api_key_file.as_deref(),
+            args.ai_base_url.as_deref(),
+        )?;
+        Some((decision_cfg, api_key))
+    } else {
+        None
+    };
+
+    let camera_mode: CameraMode = args.mode.into();
+    let sensitivity_mode: DetectionSensitivity = args.sensitivity.into();
+    let ep_kind: ExecutionProviderKind = args.ep.into();
 
     let mut cfg = VideoAnalysisConfig {
         inference_config: InferenceConfig {
-            confidence_threshold: conf,
+            confidence_threshold: args.conf,
             ..InferenceConfig::default()
         },
-        frame_skip,
-        calibration_frames,
-        start_time: start,
-        end_time: end,
+        frame_skip: args.frame_skip,
+        calibration_frames: args.calibration_frames,
+        start_time: args.start,
+        end_time: args.end,
         camera_mode,
         sensitivity: sensitivity_mode,
         periodic_recalibration_interval: if camera_mode == CameraMode::Dynamic {
@@ -620,8 +740,10 @@ fn run_analyze(
         } else {
             Some(60.0)
         },
-        rotate180,
-        emit_ambiguous_goals: emit_ambiguous,
+        rotate180: args.rotate180,
+        // When cloud decision review is active, forward local Ambiguous candidates as well so
+        // the cloud model can rescue borderline goals while fallback still honors --emit-ambiguous.
+        emit_ambiguous_goals: args.emit_ambiguous || decision_setup.is_some(),
         ..VideoAnalysisConfig::default()
     };
     if let Some(mark) = manual_rim_mark {
@@ -633,18 +755,24 @@ fn run_analyze(
         preferred_ep: ep_kind,
         ..OnnxDetectorOptions::default()
     };
-    if let Some(t) = threads {
+    if let Some(t) = args.threads {
         det_opts.intra_threads = t.max(1);
     }
 
     let mut detector =
-        OnnxGoalDetector::from_file(&model, det_opts).map_err(|e| e.to_string())?;
+        OnnxGoalDetector::from_file(&args.model, det_opts).map_err(|e| e.to_string())?;
     let decode_opts = FfmpegDecodeOptions {
-        hwaccel: hwaccel.into(),
-        threads: ffmpeg_threads.max(1),
+        hwaccel: args.hwaccel.into(),
+        threads: args.ffmpeg_threads.max(1),
     };
-    let mut source = ffmpeg::FfmpegFrameSource::open(&video, start, end, rotate180, decode_opts)
-        .map_err(|e| e.to_string())?;
+    let source_probe = if decision_setup.is_some() {
+        Some(ffmpeg::probe_video(&args.video).map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+    let mut source =
+        ffmpeg::FfmpegFrameSource::open(&args.video, args.start, args.end, args.rotate180, decode_opts)
+            .map_err(|e| e.to_string())?;
     let active_hwaccel = source.active_hwaccel().unwrap_or("cpu");
     let video_meta = source.metadata().clone();
 
@@ -662,40 +790,134 @@ fn run_analyze(
     .map_err(|e| e.to_string())?;
 
     let mut parity_events = Vec::new();
+    let mut warnings: Vec<String> = Vec::new();
     let mut made_count = 0usize;
     let mut ambiguous_count = 0usize;
     let lead_time = 4.0;
     let trail_time = 2.0;
 
-    for ev in &pipeline_out.result.events {
-        if let AnalysisEvent::EventDetected {
-            timestamp,
-            verdict,
-            evidence,
-            ..
-        } = ev
-        {
-            match verdict {
+    let ai_decision_report = if let Some((decision_cfg, api_key)) = decision_setup {
+        let mut latest_rim = pipeline_out.locked_rim_box;
+        let mut candidates = Vec::new();
+        for ev in &pipeline_out.result.events {
+            match ev {
+                AnalysisEvent::Calibrated { box_rect } => {
+                    latest_rim = Some(*box_rect);
+                }
+                AnalysisEvent::EventDetected {
+                    timestamp,
+                    verdict,
+                    evidence,
+                    ..
+                } => {
+                    if *verdict == GoalVerdict::Missed {
+                        continue;
+                    }
+                    let confidence = match verdict {
+                        GoalVerdict::Made => 0.9,
+                        GoalVerdict::Ambiguous => 0.5,
+                        GoalVerdict::Missed => 0.0,
+                    };
+                    let distance = evidence
+                        .as_ref()
+                        .and_then(|e| e.entry_offset)
+                        .unwrap_or(0.0);
+                    candidates.push(GoalCandidate {
+                        index: candidates.len() + 1,
+                        timestamp: *timestamp,
+                        confidence,
+                        distance,
+                        rim_box: latest_rim,
+                        local_verdict: *verdict,
+                        local_evidence: evidence.clone(),
+                    });
+                }
+                _ => {}
+            }
+        }
+
+        if candidates.len() > decision_cfg.max_candidates {
+            warnings.push(format!(
+                "candidate cap reached ({} > {}); extra candidates skipped from cloud review",
+                candidates.len(),
+                decision_cfg.max_candidates
+            ));
+            candidates.truncate(decision_cfg.max_candidates);
+        }
+
+        let probed = source_probe.as_ref().unwrap_or(&video_meta);
+        let provider = decision_cfg.provider;
+        let (batch, report, model_name) = run_cloud_decision_review(
+            &args.video,
+            &video_meta,
+            (probed.width, probed.height),
+            probed.fps,
+            pipeline_out.locked_rim_box,
+            camera_mode == CameraMode::Dynamic,
+            args.rotate180,
+            decode_opts.threads,
+            candidates,
+            decision_cfg,
+            api_key,
+        )?;
+        warnings.extend(batch.warnings);
+
+        for item in &batch.items {
+            if !should_emit_reviewed_event(item, args.emit_ambiguous) {
+                continue;
+            }
+            match item.final_verdict {
                 GoalVerdict::Made => made_count += 1,
                 GoalVerdict::Ambiguous => ambiguous_count += 1,
                 GoalVerdict::Missed => continue,
             }
-            let status = match verdict {
-                GoalVerdict::Made => "confirmed",
-                GoalVerdict::Ambiguous => "pending",
-                GoalVerdict::Missed => "rejected",
-            };
+            let status = local_status_str(item.final_verdict);
             parity_events.push(ParityEvent {
                 index: parity_events.len() + 1,
-                timestamp: *timestamp,
-                start: (*timestamp - lead_time).max(0.0),
-                end: *timestamp + trail_time,
+                timestamp: item.candidate.timestamp,
+                start: (item.candidate.timestamp - lead_time).max(0.0),
+                end: item.candidate.timestamp + trail_time,
                 status,
-                verdict: *verdict,
-                evidence: evidence.clone(),
+                verdict: item.final_verdict,
+                evidence: item.candidate.local_evidence.clone(),
+                local_status: Some(local_status_str(item.candidate.local_verdict)),
+                local_verdict: Some(item.candidate.local_verdict),
+                ai_decision: Some(event_ai_info_from_outcome(provider, &model_name, item)),
             });
         }
-    }
+
+        Some(report)
+    } else {
+        for ev in &pipeline_out.result.events {
+            if let AnalysisEvent::EventDetected {
+                timestamp,
+                verdict,
+                evidence,
+                ..
+            } = ev
+            {
+                match verdict {
+                    GoalVerdict::Made => made_count += 1,
+                    GoalVerdict::Ambiguous => ambiguous_count += 1,
+                    GoalVerdict::Missed => continue,
+                }
+                let status = local_status_str(*verdict);
+                parity_events.push(ParityEvent {
+                    index: parity_events.len() + 1,
+                    timestamp: *timestamp,
+                    start: (*timestamp - lead_time).max(0.0),
+                    end: *timestamp + trail_time,
+                    status,
+                    verdict: *verdict,
+                    evidence: evidence.clone(),
+                    local_status: None,
+                    local_verdict: None,
+                    ai_decision: None,
+                });
+            }
+        }
+        None
+    };
 
     let fps = if pipeline_out.wall_seconds > 0.0 {
         pipeline_out.frames_inferred as f64 / pipeline_out.wall_seconds
@@ -703,10 +925,10 @@ fn run_analyze(
         0.0
     };
 
-    let payload = json!({
+    let mut payload = json!({
         "schemaVersion": 1,
         "video": {
-            "path": video.display().to_string(),
+            "path": args.video.display().to_string(),
             "width": video_meta.width,
             "height": video_meta.height,
             "fps": video_meta.fps,
@@ -717,16 +939,16 @@ fn run_analyze(
         "config": {
             "cameraMode": camera_mode,
             "sensitivity": sensitivity_mode,
-            "frameSkip": frame_skip,
-            "calibrationFrames": calibration_frames,
-            "rotate180": rotate180,
-            "startTime": start,
-            "endTime": end,
-            "conf": conf,
-            "emitAmbiguous": emit_ambiguous,
+            "frameSkip": args.frame_skip,
+            "calibrationFrames": args.calibration_frames,
+            "rotate180": args.rotate180,
+            "startTime": args.start,
+            "endTime": args.end,
+            "conf": args.conf,
+            "emitAmbiguous": args.emit_ambiguous,
         },
         "model": {
-            "path": model.display().to_string(),
+            "path": args.model.display().to_string(),
             "requestedEp": ep_kind.as_str(),
             "activeEp": pipeline_out.active_ep.as_str(),
         },
@@ -742,10 +964,19 @@ fn run_analyze(
             "eventCount": parity_events.len(),
         },
         "events": parity_events,
-        "warnings": [],
+        "warnings": warnings,
     });
 
-    write_json(&payload, output.as_deref(), pretty)
+    if let Some(report) = ai_decision_report {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert(
+                "aiDecision".to_string(),
+                serde_json::to_value(report).map_err(|e| e.to_string())?,
+            );
+        }
+    }
+
+    write_json(&payload, args.output.as_deref(), args.pretty)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -948,45 +1179,7 @@ fn main() {
             run_doctor(json, manifest.as_deref());
             Ok(())
         }
-        Commands::Analyze {
-            video,
-            model,
-            mode,
-            sensitivity,
-            ep,
-            hwaccel,
-            ffmpeg_threads,
-            rotate180,
-            start,
-            end,
-            frame_skip,
-            calibration_frames,
-            conf,
-            rim_box,
-            emit_ambiguous,
-            threads,
-            output,
-            pretty,
-        } => run_analyze(
-            video,
-            model,
-            mode,
-            sensitivity,
-            ep,
-            hwaccel,
-            ffmpeg_threads,
-            rotate180,
-            start,
-            end,
-            frame_skip,
-            calibration_frames,
-            conf,
-            rim_box,
-            emit_ambiguous,
-            threads,
-            output,
-            pretty,
-        ),
+        Commands::Analyze(args) => run_analyze(*args),
         Commands::Group {
             manifest,
             models_dir,
@@ -1136,13 +1329,53 @@ mod tests {
         ])
         .expect("valid analyze");
         match cli2.command {
-            Commands::Analyze {
-                rotate180,
-                ffmpeg_threads,
-                ..
-            } => {
-                assert!(rotate180);
-                assert_eq!(ffmpeg_threads, 2);
+            Commands::Analyze(args) => {
+                assert!(args.rotate180);
+                assert_eq!(args.ffmpeg_threads, 2);
+                assert!(!args.ai_decision);
+            }
+            _ => panic!("expected analyze"),
+        }
+
+        let cli_ai = Cli::try_parse_from([
+            "cliphoop",
+            "analyze",
+            "--video",
+            "sample.mp4",
+            "--ai-decision",
+            "--ai-provider",
+            "openai",
+            "--api-key",
+            "sk-test",
+            "--ai-model",
+            "gpt-4o",
+            "--ai-base-url",
+            "https://gateway.example.com/v1",
+            "--ai-clip-pre",
+            "2.5",
+            "--ai-clip-post",
+            "2.5",
+            "--ai-timeout",
+            "45",
+            "--ai-concurrency",
+            "2",
+        ])
+        .expect("valid analyze with ai decision flags");
+        match cli_ai.command {
+            Commands::Analyze(args) => {
+                assert!(args.ai_decision);
+                assert!(matches!(args.ai_provider, CliAiProvider::Openai));
+                assert_eq!(args.api_key.as_deref(), Some("sk-test"));
+                assert_eq!(args.ai_model.as_deref(), Some("gpt-4o"));
+                assert_eq!(
+                    args.ai_base_url.as_deref(),
+                    Some("https://gateway.example.com/v1")
+                );
+                assert!((args.ai_clip_pre - 2.5).abs() < 1e-6);
+                assert!((args.ai_clip_post - 2.5).abs() < 1e-6);
+                assert!((args.ai_timeout - 45.0).abs() < 1e-6);
+                assert_eq!(args.ai_concurrency, 2);
+                assert!(!args.ai_no_fallback);
             }
             _ => panic!("expected analyze"),
         }

@@ -1,5 +1,7 @@
 pub mod export_planner;
 pub mod geometry;
+#[cfg(feature = "cloud-decision")]
+pub mod goal_decision;
 pub mod inference;
 pub mod logic;
 pub mod models;
@@ -16,6 +18,21 @@ pub use export_planner::{
     ExportMode, ExportPlan, ExportPlanner, MergePlan, PreparedMergeSegment, VerticalFraming,
 };
 pub use geometry::{Point, Rect, Size};
+#[cfg(feature = "cloud-decision")]
+pub use goal_decision::{
+    build_gemini_decision_payload, build_openai_vlm_payload, classify_http_error,
+    cluster_candidate_hits, compute_rim_roi_crop, parse_gemini_decision_response,
+    parse_openai_vlm_response, review_clip_window, review_output_fps, should_use_rim_roi,
+    BatchReviewResult, CandidateReviewInput, CandidateReviewOutcome, DecisionHttpRequest,
+    DecisionHttpResponse, DecisionTransport, GeminiDecisionClient, GoalCandidate,
+    GoalDecisionAnswer, GoalDecisionCache, GoalDecisionCapabilities, GoalDecisionClient,
+    GoalDecisionConfig, GoalDecisionError, GoalDecisionMedia, GoalDecisionMediaKind,
+    GoalDecisionOutcome, GoalDecisionProvider, GoalDecisionRequest, GoalDecisionReviewMode,
+    GoalDecisionReviewer, GoalDecisionStatus, OpenAiCompatibleClient, ReviewBatchSummary,
+    ReviewClipPlan, UreqTransport, GEMINI_DECISIONS_URL, GEMINI_DEFAULT_MODEL,
+    GEMINI_DEFAULT_RESOLUTION, GEMINI_PROMPT_VERSION, OPENAI_DEFAULT_ENDPOINT,
+    OPENAI_DEFAULT_MODEL, OPENAI_PROMPT_VERSION,
+};
 #[cfg(feature = "onnx")]
 pub use inference::{OnnxDetectorOptions, OnnxGoalDetector};
 pub use inference::{probe_execution_providers, EpInfo, ExecutionProviderKind, ObjectDetector};

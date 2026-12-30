@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
-cliphoop-core = { path = "../cliphoop-core" }
+cliphoop-core = { path = "../cliphoop-core", features = ["cloud-decision"] }
 serde.workspace = true
 serde_json.workspace = true
 
