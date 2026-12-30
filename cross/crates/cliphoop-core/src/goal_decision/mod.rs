@@ -9,6 +9,7 @@ pub mod client;
 pub mod media;
 pub mod models;
 pub mod prompt;
+pub mod scan;
 
 pub use cache::GoalDecisionCache;
 pub use client::{
@@ -25,6 +26,14 @@ pub use media::{
     REVIEW_ROI_BUFSIZE, REVIEW_ROI_MAX_BITRATE, ROI_CLIP_CRF, ROI_MIN_SIDE_RATIO,
     ROI_OUTPUT_SIZE, ROI_REVIEW_DURATION, ROI_RIM_WIDTH_SCALE, ROI_SLOW_FACTOR, ROI_START_OFFSET,
     ROI_Y_SHIFT_RATIO,
+};
+pub use scan::{
+    mark_scan_candidate, scan_dynamic_candidates, scan_fixed_candidates, scan_rim_window,
+    select_stable_rim_box, RimDetectConfig, RimWindowScan, ScanConfig, ScanOutcome,
+    DEFAULT_AUTO_MAX_SAMPLES, DEFAULT_AUTO_MAX_WINDOWS, DEFAULT_AUTO_MIN_CONFIDENCE,
+    DEFAULT_AUTO_MIN_DETECTIONS, DEFAULT_AUTO_SAMPLE_FPS, DEFAULT_AUTO_WINDOW_SECONDS,
+    DEFAULT_BALL_CONFIDENCE_THRESHOLD, DEFAULT_CROP_MARGIN_X, DEFAULT_CROP_MARGIN_Y,
+    DEFAULT_SAMPLE_FPS, DEFAULT_TRIGGER_MARGIN_X, DEFAULT_TRIGGER_MARGIN_Y,
 };
 pub use models::{
     BatchReviewResult, CandidateReviewInput, CandidateReviewOutcome, GoalCandidate,
