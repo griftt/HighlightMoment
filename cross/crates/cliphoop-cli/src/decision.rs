@@ -27,11 +27,7 @@ impl TempDirGuard {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let path = std::env::temp_dir().join(format!(
-            "{prefix}_{}_{}",
-            std::process::id(),
-            nanos
-        ));
+        let path = std::env::temp_dir().join(format!("{prefix}_{}_{}", std::process::id(), nanos));
         std::fs::create_dir_all(&path)
             .map_err(|e| format!("failed to create temp dir {}: {e}", path.display()))?;
         Ok(Self { path })
@@ -283,8 +279,12 @@ pub fn extract_review_keyframe_sequence(
     if plan.duration_sec <= 0.05 {
         return Err("candidate review window is too short (<= 0.05s)".to_string());
     }
-    std::fs::create_dir_all(frames_dir)
-        .map_err(|e| format!("failed to create keyframe dir {}: {e}", frames_dir.display()))?;
+    std::fs::create_dir_all(frames_dir).map_err(|e| {
+        format!(
+            "failed to create keyframe dir {}: {e}",
+            frames_dir.display()
+        )
+    })?;
 
     let target_count = frame_count.max(1);
     let vf = build_review_frames_vf(plan, rotate180, target_count);
@@ -328,7 +328,10 @@ pub fn extract_review_keyframe_sequence(
             .map_err(|e| format!("failed to spawn ffmpeg for keyframes: {e}"))?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("ffmpeg keyframe extraction failed: {}", stderr.trim()));
+            return Err(format!(
+                "ffmpeg keyframe extraction failed: {}",
+                stderr.trim()
+            ));
         }
         Ok(())
     };
@@ -481,19 +484,30 @@ pub struct AiDecisionReport {
 
 /// Runs FFmpeg candidate extraction + concurrent cloud decision review for all on-device candidates.
 #[allow(clippy::too_many_arguments)]
-pub fn run_cloud_decision_review(
-    video_path: &Path,
-    video_meta: &VideoMetadata,
-    source_display_dims: (usize, usize),
-    source_fps: f64,
-    locked_rim_box: Option<Rect>,
-    is_dynamic_camera: bool,
+struct ReviewJob {
+    candidate: GoalCandidate,
+    clip_path: PathBuf,
+    plan: ReviewClipPlan,
     rotate180: bool,
-    hwaccel: HwAccelMode,
-    ffmpeg_threads: usize,
-    candidates: Vec<GoalCandidate>,
+    rim_box: Option<Rect>,
+}
+
+/// A pre-cut video clip that should be reviewed directly, without cutting from a source video.
+#[derive(Debug, Clone)]
+pub struct ReviewClipSource {
+    pub candidate: GoalCandidate,
+    pub clip_path: PathBuf,
+    pub video_meta: VideoMetadata,
+    pub rotate180: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_review_jobs(
+    jobs: Vec<ReviewJob>,
     config: GoalDecisionConfig,
     api_key: String,
+    hwaccel: HwAccelMode,
+    ffmpeg_threads: usize,
     mut on_stage: impl FnMut(&'static str, f64, String),
 ) -> Result<(BatchReviewResult, AiDecisionReport, String), String> {
     let started = Instant::now();
@@ -507,7 +521,7 @@ pub fn run_cloud_decision_review(
     let review_threshold = config.review_threshold;
     let fallback_on_error = config.fallback_on_error;
 
-    if candidates.is_empty() {
+    if jobs.is_empty() {
         let empty = BatchReviewResult {
             items: Vec::new(),
             summary: Default::default(),
@@ -532,13 +546,10 @@ pub fn run_cloud_decision_review(
     }
 
     let temp_dir = TempDirGuard::new("cliphoop_decision_media")?;
-    let (src_w, src_h) = source_display_dims;
-    let video_duration = video_meta.duration;
-
     on_stage(
         "cutting",
         0.72,
-        format!("正在切取 {} 个候选复核片段", candidates.len()),
+        format!("正在准备 {} 个候选复核片段", jobs.len()),
     );
     let cut_started = Instant::now();
     let encoder_probe = if preferred_media == GoalDecisionMediaKind::VideoClip {
@@ -548,50 +559,34 @@ pub fn run_cloud_decision_review(
     };
 
     // Extract candidate short clips / keyframes in parallel (bounded to min(concurrency, 4)).
-    let clip_workers = config.concurrency.clamp(1, 4).min(candidates.len());
-    let queue = Mutex::new(VecDeque::from(candidates));
+    let clip_workers = config.concurrency.clamp(1, 4).min(jobs.len());
+    let queue = Mutex::new(VecDeque::from(jobs));
     let prepared: Mutex<Vec<CandidateReviewInput>> = Mutex::new(Vec::new());
 
     std::thread::scope(|scope| {
         for _ in 0..clip_workers {
             scope.spawn(|| loop {
-                let next_cand = {
+                let next_job = {
                     let Ok(mut q) = queue.lock() else {
                         break;
                     };
                     q.pop_front()
                 };
-                let Some(cand) = next_cand else {
+                let Some(job) = next_job else {
                     break;
                 };
 
-                let effective_rim = cand.rim_box.or(locked_rim_box);
-                let force_full = is_dynamic_camera && cand.rim_box.is_none();
-                let plan = ReviewClipPlan::build(
-                    cand.timestamp,
-                    video_duration,
-                    config.pre_seconds,
-                    config.post_seconds,
-                    effective_rim,
-                    src_w,
-                    src_h,
-                    Some(source_fps),
-                    config.far_rim_width_threshold,
-                    config.clip_height,
-                    is_dynamic_camera,
-                    force_full,
-                );
-
                 let media = match preferred_media {
                     GoalDecisionMediaKind::VideoClip => {
-                        let out_mp4 = temp_dir
-                            .path()
-                            .join(format!("cand_{:03}_{:.2}s.mp4", cand.index, cand.timestamp));
+                        let out_mp4 = temp_dir.path().join(format!(
+                            "cand_{:03}_{:.2}s.mp4",
+                            job.candidate.index, job.candidate.timestamp
+                        ));
                         let enc = encoder_probe.as_ref().expect("probed for VideoClip");
                         extract_review_video_clip(
-                            video_path,
-                            &plan,
-                            rotate180,
+                            &job.clip_path,
+                            &job.plan,
+                            job.rotate180,
                             hwaccel,
                             enc,
                             ffmpeg_threads,
@@ -600,11 +595,13 @@ pub fn run_cloud_decision_review(
                     }
                     GoalDecisionMediaKind::KeyframeSequence
                     | GoalDecisionMediaKind::KeyframeGrid => {
-                        let cand_dir = temp_dir.path().join(format!("cand_{:03}", cand.index));
+                        let cand_dir = temp_dir
+                            .path()
+                            .join(format!("cand_{:03}", job.candidate.index));
                         extract_review_keyframe_sequence(
-                            video_path,
-                            &plan,
-                            rotate180,
+                            &job.clip_path,
+                            &job.plan,
+                            job.rotate180,
                             hwaccel,
                             config.keyframe_count,
                             ffmpeg_threads,
@@ -615,9 +612,9 @@ pub fn run_cloud_decision_review(
 
                 if let Ok(mut out) = prepared.lock() {
                     out.push(CandidateReviewInput {
-                        candidate: cand,
-                        rim_box: effective_rim,
-                        review_mode: plan.review_mode,
+                        candidate: job.candidate,
+                        rim_box: job.rim_box,
+                        review_mode: job.plan.review_mode,
                         media,
                     });
                 }
@@ -655,6 +652,100 @@ pub fn run_cloud_decision_review(
     );
 
     Ok((batch, report, model_name))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn run_cloud_decision_review(
+    video_path: &Path,
+    video_meta: &VideoMetadata,
+    source_display_dims: (usize, usize),
+    source_fps: f64,
+    locked_rim_box: Option<Rect>,
+    is_dynamic_camera: bool,
+    rotate180: bool,
+    hwaccel: HwAccelMode,
+    ffmpeg_threads: usize,
+    candidates: Vec<GoalCandidate>,
+    config: GoalDecisionConfig,
+    api_key: String,
+    on_stage: impl FnMut(&'static str, f64, String),
+) -> Result<(BatchReviewResult, AiDecisionReport, String), String> {
+    let (src_w, src_h) = source_display_dims;
+    let video_duration = video_meta.duration;
+    let jobs = candidates
+        .into_iter()
+        .map(|cand| {
+            let effective_rim = cand.rim_box.or(locked_rim_box);
+            let force_full = is_dynamic_camera && cand.rim_box.is_none();
+            let plan = ReviewClipPlan::build(
+                cand.timestamp,
+                video_duration,
+                config.pre_seconds,
+                config.post_seconds,
+                effective_rim,
+                src_w,
+                src_h,
+                Some(source_fps),
+                config.far_rim_width_threshold,
+                config.clip_height,
+                is_dynamic_camera,
+                force_full,
+            );
+            ReviewJob {
+                candidate: cand,
+                clip_path: video_path.to_path_buf(),
+                plan,
+                rotate180,
+                rim_box: effective_rim,
+            }
+        })
+        .collect();
+    run_review_jobs(jobs, config, api_key, hwaccel, ffmpeg_threads, on_stage)
+}
+
+/// Reviews pre-cut clip files directly (silent/slowed re-encode or keyframes are derived per clip).
+#[allow(clippy::too_many_arguments)]
+pub fn run_cloud_decision_review_clips(
+    sources: Vec<ReviewClipSource>,
+    config: GoalDecisionConfig,
+    api_key: String,
+    hwaccel: HwAccelMode,
+    ffmpeg_threads: usize,
+    on_stage: impl FnMut(&'static str, f64, String),
+) -> Result<(BatchReviewResult, AiDecisionReport, String), String> {
+    let jobs = sources
+        .into_iter()
+        .map(|source| {
+            let timestamp = source
+                .candidate
+                .timestamp
+                .clamp(0.0, source.video_meta.duration.max(0.0));
+            let mut candidate = source.candidate;
+            candidate.timestamp = timestamp;
+            let plan = ReviewClipPlan::build(
+                timestamp,
+                source.video_meta.duration,
+                config.pre_seconds,
+                config.post_seconds,
+                None,
+                source.video_meta.width,
+                source.video_meta.height,
+                Some(source.video_meta.fps),
+                config.far_rim_width_threshold,
+                config.clip_height,
+                true,
+                true,
+            );
+            ReviewJob {
+                candidate,
+                clip_path: source.clip_path,
+                plan,
+                rotate180: source.rotate180,
+                rim_box: None,
+            }
+        })
+        .collect();
+    run_review_jobs(jobs, config, api_key, hwaccel, ffmpeg_threads, on_stage)
 }
 
 pub fn local_status_str(verdict: GoalVerdict) -> &'static str {
@@ -930,21 +1021,41 @@ mod tests {
 
         // Cloud confirmed -> always emitted
         assert!(should_emit_reviewed_event(
-            &mk(GoalDecisionStatus::Confirmed, GoalVerdict::Made, GoalVerdict::Ambiguous, false),
+            &mk(
+                GoalDecisionStatus::Confirmed,
+                GoalVerdict::Made,
+                GoalVerdict::Ambiguous,
+                false
+            ),
             false
         ));
         // Cloud vetoed false positive -> excluded from events[]
         assert!(!should_emit_reviewed_event(
-            &mk(GoalDecisionStatus::Rejected, GoalVerdict::Missed, GoalVerdict::Made, false),
+            &mk(
+                GoalDecisionStatus::Rejected,
+                GoalVerdict::Missed,
+                GoalVerdict::Made,
+                false
+            ),
             true
         ));
         // Cloud review -> emitted only when --emit-ambiguous
-        let rev = mk(GoalDecisionStatus::Review, GoalVerdict::Ambiguous, GoalVerdict::Made, false);
+        let rev = mk(
+            GoalDecisionStatus::Review,
+            GoalVerdict::Ambiguous,
+            GoalVerdict::Made,
+            false,
+        );
         assert!(!should_emit_reviewed_event(&rev, false));
         assert!(should_emit_reviewed_event(&rev, true));
         // Fallback to local Made -> preserved in events[]
         assert!(should_emit_reviewed_event(
-            &mk(GoalDecisionStatus::FallbackLocal, GoalVerdict::Made, GoalVerdict::Made, true),
+            &mk(
+                GoalDecisionStatus::FallbackLocal,
+                GoalVerdict::Made,
+                GoalVerdict::Made,
+                true
+            ),
             false
         ));
         // Fallback to local Ambiguous -> honors --emit-ambiguous

@@ -81,7 +81,7 @@ cliphoop models download --json
 
 ## 4. 可选：配置云端 AI 决策 API Key
 
-默认本地离线检测无需 API Key。如需启用任一云端模式（`--ai-decision` 决策模型复核，或 `--ai-decision --ai-mode scan` 宽召回扫球 → 云端裁决）：
+默认本地离线检测与 `cliphoop review-ui` HTML 审片无需 API Key。如需启用任一云端模式（独立 `cliphoop review --manifest clips_manifest.json` 决策模型复核、`analyze --ai-decision` 一体复核，或 `analyze --ai-decision --ai-mode scan` 宽召回扫球 → 云端裁决）：
 
 ```bash
 # macOS / Linux

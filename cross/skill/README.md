@@ -2,11 +2,12 @@
 
 `cliphoop-cli` 是面向 AI Agent（Antigravity / Claude Code / Codex / OpenClaw 等）及 SkillPay 的跨平台篮球视频分析 Skill，驱动单文件 Rust CLI `cliphoop`（支持 macOS arm64 + CoreML 与 Windows x64 + DirectML / CPU）。
 
-三种检测模式（同一 `cliphoop analyze` 命令）：
+三种检测模式：
 
 - **本地离线检测**：不传 `--ai-decision`，零上传。
-- **决策模型复核**：`--ai-decision`（默认 `--ai-mode review`），端侧先检出候选再云端复核，失败可回退本地。
+- **决策模型复核**：独立 `cliphoop review --manifest clips_manifest.json`，必须基于当前已有片段文件，逐个生成慢放静音复核媒体送云端裁决；`analyze --ai-decision` 仍保留检测 + 复核一体用法。
 - **宽召回扫球 → 云端裁决**：`--ai-decision --ai-mode scan`，自动定位/追踪篮筐 + 8fps 宽召回扫球聚类，全部候选交云端裁决（等价旧版 `--decision-model gemini-decision-2`）。
+- **HTML 片段审片页**：`cliphoop review-ui --manifest clips_manifest.json --output review.html`，离线预览片段、打标签、标正确/错误、修改分组，并导出更新后的 manifest。
 
 ## 目录结构
 
