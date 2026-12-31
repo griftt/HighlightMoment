@@ -1,5 +1,7 @@
 # 景别分组的 AI 进球检测设计
 
+> **⚠️ 历史归档**：本文档面向已移除的旧版 Python `highlightmoment-cli`，现 CLI 能力已迁移至单文件 Rust `cliphoop-cli`（见 `skills/cliphoop-cli/` 与 `cross/crates/cliphoop-cli/`）。保留本文档仅作历史设计记录。
+
 ## 目标
 
 让 AI 检测记录整段视频的机位景别，重点改善近景识别；远景维持现有效果，不改其识别策略。使用 `mine` 检测出的 28 个候选片段做近景回归；中景先记录景别，待有标注数据后再优化。只有回归证据支持时才启用不同阈值。

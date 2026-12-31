@@ -2,7 +2,7 @@
 //  GoalDecisionAnalysisService.swift
 //  VideoAnalysisSDK
 //
-//  AI 决策模式分析服务（复刻 highlightmoment-cli 流程）：
+//  AI 决策模式分析服务（8fps 宽召回扫球 → 云端裁决流程）：
 //  1. 篮筐定位：直接复用系统现有 AnalysisLogicService 校准逻辑
 //  2. 轻量候选扫描：8fps 裁篮筐周边检 basketball，2.5s 聚类去重（不做本地进球判定）
 //  3. 送审素材准备：按策略 Capabilities 用原生 AVFoundation 导出 ROI/慢放 MP4 或关键帧拼图

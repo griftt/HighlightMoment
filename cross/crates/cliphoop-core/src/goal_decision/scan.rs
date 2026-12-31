@@ -1,7 +1,6 @@
 //! Wide-recall ball-scan candidate discovery for AI detection ("scan") mode.
 //!
-//! Aligns with `highlightmoment-cli/decision/scanner.py` and
-//! `VideoAnalysisSDK.GoalDecisionAnalysisService.scanWithSystemCalibration` /
+//! Aligns with `VideoAnalysisSDK.GoalDecisionAnalysisService.scanWithSystemCalibration` /
 //! `scanDynamicWithSystemTracking`: auto-locate the rim from hoop-first
 //! detections, sample the video at 8 fps, flag every basketball detection that
 //! enters an expanded rim trigger zone, cluster nearby hits, and forward all

@@ -146,7 +146,7 @@ fn image_url_item(bytes: &[u8], mime_type: &str) -> Value {
 }
 
 /// Classifies non-2xx HTTP responses into fatal (circuit-breaking), retryable, or invalid response errors.
-/// Matches `highlightmoment-cli/decision/gemini.py::classify_http_error` and `GeminiDecision2Strategy.swift`.
+/// Matches `GeminiDecision2Strategy.swift` HTTP error classification.
 pub fn classify_http_error(provider: &str, status_code: u16, body: &str) -> GoalDecisionError {
     let snippet: String = body.chars().take(300).collect();
     let lowered = body.to_ascii_lowercase();

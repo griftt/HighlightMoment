@@ -1,7 +1,9 @@
 # HighlightMoment 跨平台 CLI 设计（Windows / macOS）
 
+> **⚠️ 历史归档**：本文档对应的旧版 Python `highlightmoment-cli/` 已从仓库移除，由免 Python 单文件 Rust CLI `cliphoop-cli` 取代（源码位于 `cross/crates/cliphoop-cli/`，AI Agent Skill 位于 `skills/cliphoop-cli/`）。保留本文档仅作历史架构追溯。
+
 - 日期：2026-12-16
-- 状态：待评审
+- 状态：已归档（由 `cliphoop-cli` 取代）
 
 ## 1. 背景与目标
 

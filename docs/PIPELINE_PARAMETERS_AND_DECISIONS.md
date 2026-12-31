@@ -19,7 +19,7 @@ flowchart LR
 - **主力检测模型**：`yolo26s_4cls_v2_20261222`（4 类：`0: basketball`、`1: rim`、`2: person`、`3: hoop`，CoreML 输入固定 `640×640`）。
 - **核心代码目录**：
   - SDK：`VideoAnalysisSDK/Sources/VideoAnalysisSDK/Core/`
-  - CLI：`highlightmoment-cli/src/highlightmoment_cli/decision/`
+  - CLI / 跨端核心：`cross/crates/cliphoop-core/src/goal_decision/`（Agent Skill 见 `skills/cliphoop-cli/`；旧版 Python `highlightmoment-cli` 已移除）
   - 回归数据索引：`ball-yolo/datasets/DATASETS_AND_REGRESSION.md`
 
 ---
@@ -30,13 +30,13 @@ flowchart LR
 
 | 参数 | 当前默认值 | 源码位置 | 为什么这样定 |
 | :--- | :--- | :--- | :--- |
-| **模型输入尺寸** | `640×640` | `CoreMLInferenceService.swift`、`train_yolo26s_multiangle.py`、`yolo_onnx.py` | 全链路（训练/CoreML/ONNX）统一；搭配 ROI 裁切后篮球可占 24–45px，兼顾端侧速度与精度。 |
+| **模型输入尺寸** | `640×640` | `CoreMLInferenceService.swift`、`train_yolo26s_multiangle.py`、`cross/crates/cliphoop-core/src/inference.rs` | 全链路（训练/CoreML/ONNX）统一；搭配 ROI 裁切后篮球可占 24–45px，兼顾端侧速度与精度。 |
 | **硬解输出上限** | 横屏 `1280×720` / 竖屏 `720×1280`（NV12 零拷贝） | `VideoAnalysisService.swift`、`GoalDecisionAnalysisService.swift` | 实测全局升至 `1080p` 会拖慢全机位 13%–20%、`clips50` `fixed` 掉 1 条，且杀不掉砸筐误报，因此保持 `720p`（详见 1.2 实测）。 |
 | **常态跳帧 / 活跃期采样** | `frameSkip = 3`（常态 ~10Hz / 篮筐活跃期 ~30Hz） | `VideoAnalysisConfig.swift`、`VideoAnalysisService.swift` | 常态省算力，球接近篮筐时自动切逐帧精检，防止漏掉穿网瞬间。 |
 | **开局校准帧数 / 重校准间隔** | `calibrationFrames = 30`；`periodicRecalibrationInterval = 60.0s`（手动或动态机位为 `nil`） | `VideoAnalysisConfig.swift` | 固定机位每 60s 静默微调防三脚架轻移；动态机位每帧识筐无需周期重校准。 |
 | **常规锁筐 ROI 开关** | `enableLockedRimROI = false` | `VideoAnalysisConfig.swift` | 源码注释记录：近/中景开启后裁到 ~0.48 宽过度放大，反而导致穿网瞬间漏检，且更慢（85.6 vs 94.7 fps）。 |
-| **超远景自动 ROI 触发阈值** | `distantRimTrigger = 0.055`（按 `rim.width` 判断） | `VideoAnalysisService.swift`、`rim_roi.py` | 铁圈为扁椭圆，横竖屏统一按宽判断；仅超远景小篮筐自动开启 1:1 局部放大。 |
-| **超远景 ROI 目标尺度** | `targetRimSpanInROI = 0.085`、`distantMinROISpan = 0.28`、`defaultMinROISpan = 0.70` | `VideoAnalysisService.swift`、`rim_roi.py` | 让超远景篮筐在 `640` 输入中约占 54px、篮球约 24–28px；上方留 40% 抓高抛弧线，下方留 60% 抓穿网。 |
+| **超远景自动 ROI 触发阈值** | `distantRimTrigger = 0.055`（按 `rim.width` 判断） | `VideoAnalysisService.swift`、`cross/crates/cliphoop-core/src/logic.rs` | 铁圈为扁椭圆，横竖屏统一按宽判断；仅超远景小篮筐自动开启 1:1 局部放大。 |
+| **超远景 ROI 目标尺度** | `targetRimSpanInROI = 0.085`、`distantMinROISpan = 0.28`、`defaultMinROISpan = 0.70` | `VideoAnalysisService.swift`、`cross/crates/cliphoop-core/src/logic.rs` | 让超远景篮筐在 `640` 输入中约占 54px、篮球约 24–28px；上方留 40% 抓高抛弧线，下方留 60% 抓穿网。 |
 | **动态机位 `hoop → rim` 推导** | `y + 0.02*h`，`height = 0.36*h` | `AnalysisLogicService.swift`（`estimateRimBox`） | 基于 438 对验证集统计（`rim_w/hoop_w=1.000`, `rim_h/hoop_h p50=0.360`, `top offset=0.021`）。 |
 | **动态机位追踪平滑与跳变** | `rimFallbackMissThreshold = 3`、`dynamicSnapAfterMisses = 4`、`dynamicJumpThreshold = 0.12`、`dynamicJumpConfirmRadius = 0.06`、`dynamicJumpPendingExpiry = 0.60s`、`dynamicHoopEMAAlpha = 0.35`、`dynamicRimEMAAlpha = 0.30` | `AnalysisLogicService.swift` | 优先追踪更稳定的 `hoop`（带篮网），连续 3 帧丢 `hoop` 才回退 `rim`；超过 `0.12` 的跳变需确认半径 `0.06` 或连续丢 4 帧后立即 snap，兼顾切镜与防单帧误检抖动。 |
 
@@ -105,24 +105,24 @@ flowchart LR
 
 ## 三、阶段 3（L3）：送审素材构建与 Gemini Decision 2 裁决
 
-### 3.1 送审素材构建参数（`GoalDecisionMediaBuilder.swift` & `clips.py`）
+### 3.1 送审素材构建参数（`GoalDecisionMediaBuilder.swift` & `goal_decision/media.rs`）
 
 | 参数 | 当前默认值 | 源码位置 | 为什么这样定 |
 | :--- | :--- | :--- | :--- |
 | **远景 ROI 触发阈值** | `farRimWidthThreshold = 0.06` | `GoalDecisionModels.swift`、`GoalDecisionMediaBuilder.swift` | `rim.width < 0.06` 走放大 ROI `2×` 慢放；`>= 0.06` 走 `1080p` 原画幅 `1.5×` 慢放。 |
-| **固定机位远景 ROI** | `roiRimWidthScale = 9.0`、`roiMinSideRatio = 0.45`、`roiYShiftRatio = 0.08`、`roiOutputSize = 720` | `GoalDecisionMediaBuilder.swift`、`clips.py` | 正方形裁剪居中下偏 8% 覆盖篮网与落球区，Lanczos/AVFoundation 缩放 `720×720`。 |
+| **固定机位远景 ROI** | `roiRimWidthScale = 9.0`、`roiMinSideRatio = 0.45`、`roiYShiftRatio = 0.08`、`roiOutputSize = 720` | `GoalDecisionMediaBuilder.swift`、`goal_decision/media.rs` | 正方形裁剪居中下偏 8% 覆盖篮网与落球区，Lanczos/AVFoundation 缩放 `720×720`。 |
 | **动态机位远景宽 ROI** | `dynamicRoiRimWidthScale = 12.0`、`dynamicRoiMinSideRatio = 0.55`（仅 `candidate.rimBox == nil` 才回退整帧） | `GoalDecisionMediaBuilder.swift`、`GoalDecisionAnalysisService.swift` | **2026-12-24 新增**：比固定机位宽 22%–33% 给手持晃动留余量；替代旧版 `forceFullFrame: true`，远景召回率 **+30%**（详见 3.3）。 |
-| **时间窗与慢放** | ROI：`[-1.5s, +2.0s]`（3.5s）× `2.0×` = 7s 无声；Full：`[-2.0s, +2.0s]`（4.0s）× `1.5×` = 6s 无声 | `GoalDecisionMediaBuilder.swift`、`clips.py` | 远景动作小，更聚焦窗口 + 更慢播放速度（2×）能显著提高 VLM 辨识率。 |
+| **时间窗与慢放** | ROI：`[-1.5s, +2.0s]`（3.5s）× `2.0×` = 7s 无声；Full：`[-2.0s, +2.0s]`（4.0s）× `1.5×` = 6s 无声 | `GoalDecisionMediaBuilder.swift`、`goal_decision/media.rs` | 远景动作小，更聚焦窗口 + 更慢播放速度（2×）能显著提高 VLM 辨识率。 |
 | **编码器与码率** | 原生 `AVAssetReaderVideoCompositionOutput` + `AVAssetWriter` H.264 Main：ROI **`450 kbps`**（~400 KB）、Full **`900 kbps`**（~620–740 KB），`shouldOptimizeForNetworkUse = true` | `GoalDecisionMediaBuilder.swift`（`transcodeComposition`） | **2026-12-24 修复**：替代 `AVAssetExportPresetHighestQuality`（2–4.5 MB），体积降 **5–6×**、画质 `SSIM=0.9671` 无损、提速 **7.3×**、彻底解决 4 并发上传断连（详见 3.3）。 |
 
 ### 3.2 模型调用与判定阈值（`GeminiDecision2Strategy.swift` & `GoalDecisionModels.swift`）
 
 | 参数 | 当前默认值 | 源码位置 | 为什么这样定 |
 | :--- | :--- | :--- | :--- |
-| **模型 / 分辨率 / 提示词** | `gemini-decision-2` / `resolution = "high"` / `promptVersion = "2026-12-19-v4"` | `GeminiDecision2Strategy.swift`、`gemini.py` | 静音纯视觉 v4 提示词，同时问 `is_goal`（概率）与 `outcome`（5 分类）。单条消耗约 `1,928–2,414` input tokens，`output_tokens = 0`。 |
+| **模型 / 分辨率 / 提示词** | `gemini-decision-2` / `resolution = "high"` / `promptVersion = "2026-12-19-v4"` | `GeminiDecision2Strategy.swift`、`goal_decision/models.rs`、`goal_decision/prompt.rs` | 静音纯视觉 v4 提示词，同时问 `is_goal`（概率）与 `outcome`（5 分类）。单条消耗约 `1,928–2,414` input tokens，`output_tokens = 0`。 |
 | **并发 / 超时 / 重试** | `concurrency = 4`、`requestTimeout = 180s`、`maxAttempts = 3` | `GoalDecisionModels.swift`、`GeminiDecision2Strategy.swift` | 4 并发配合 400–740 KB 切片，31 条约 23–28s 完成；400/401/403/404 与额度耗尽立即熔断，429/5xx 指数退避重试。 |
 | **确认阈值与分类规则** | `confirmThreshold = 0.85` **且必须 `outcome.isMade == true`**；`reviewThreshold = 0.45`（仅内部诊断，不写入交付事件） | `GoalDecisionModels.swift`（`classify`） | 实测证明：① `outcome.isMade` 条件比单看概率更关键；② 降到 `0.70` 在近景 `posneg22` 不增真球反增误报，故**维持 `0.85` 不变**（详见 3.4）。 |
-| **Token 统计解析** | 依次读取 `input_tokens` → `total_input_tokens` → `inputTokens` | `GeminiDecision2Strategy.swift`、`service.py` | **2026-12-24 修复**：Google API 实际返回 `total_input_tokens`，补齐后不再统计为 0。 |
+| **Token 统计解析** | 依次读取 `input_tokens` → `total_input_tokens` → `inputTokens` | `GeminiDecision2Strategy.swift`、`goal_decision/prompt.rs` | **2026-12-24 修复**：Google API 实际返回 `total_input_tokens`，补齐后不再统计为 0。 |
 
 ### 3.3 实测依据：编码码率修复 & 动态机位远景宽 ROI（2026-12-24）
 
@@ -160,4 +160,4 @@ flowchart LR
 4. **不要用 `belowZoneFrames == 2` 当作“存疑边际球”去分层省 AI 调用**：实测 `95.5%` 的真进球都是 `below == 2`，等于全量送审。
 5. **不要再死磕微调 L2 的 `entry / drop / drift` 阈值来治砸筐弹飞**：实测分布高度重合，单调阈值必然误杀真球；本地离线压误报的正解是端侧 **L3 轻量时序二分类器**（现有跨 5 机位已人工复核 **294 正 + 107 硬负**，详见 `ball-yolo/datasets/DATASETS_AND_REGRESSION.md`，建议采用留一机位交叉验证）。
 6. **不要把 `confirmThreshold` 全局降到 `0.70`**：已在近景 `posneg22` 实测证伪（不增召回反增误报）。
-7. **不要轻易把 `yolo26s` 升 `800/1024` 重训来解决砸筐误报**：`highlightmoment-cli` ONNX 端 `INPUT_SIZE = 640` 为静态写死，且清晰度提升已实测无法消除砸筐/擦板误报。
+7. **不要轻易把 `yolo26s` 升 `800/1024` 重训来解决砸筐误报**：ONNX 端（`cross/crates/cliphoop-core/src/inference.rs` 与 `cross/models/manifest.json`）输入尺寸固定为 `640×640`，且清晰度提升已实测无法消除砸筐/擦板误报。

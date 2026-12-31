@@ -1,8 +1,8 @@
 //! Optional cloud goal-decision review module (feature = `"cloud-decision"`).
 //!
-//! Aligns with `highlightmoment-cli`'s Gemini Decision 2 pipeline and
-//! `VideoAnalysisSDK`'s `GoalDecision` strategy layer while keeping on-device
-//! `cliphoop-app` builds completely free of cloud networking dependencies.
+//! Aligns with `VideoAnalysisSDK`'s `GoalDecision` (Gemini Decision 2) strategy
+//! layer while keeping on-device `cliphoop-app` builds completely free of cloud
+//! networking dependencies.
 
 pub mod cache;
 pub mod client;

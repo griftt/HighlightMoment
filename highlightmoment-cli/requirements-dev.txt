@@ -1,5 +1,0 @@
--r requirements.txt
-pytest>=8.0
-ultralytics>=8.0
-onnx>=1.15
-onnxslim>=0.1
