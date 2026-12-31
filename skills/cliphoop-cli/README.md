@@ -1,6 +1,6 @@
 # ClipHoop CLI Skill
 
-`cliphoop-cli` 是面向 AI Agent（Antigravity / Claude Code / Codex / OpenClaw 等）及 SkillPay 的跨平台篮球视频分析 Skill，驱动单文件 Rust CLI `cliphoop`（支持 macOS arm64 + CoreML 与 Windows x64 + DirectML / CPU）。
+`cliphoop-cli` 是面向 AI Agent（Claude Code / Cursor / Codex / Antigravity / OpenClaw 等）的免费跨平台篮球视频分析 Skill，通过 `skills.sh`（`npx skills add`）分发，驱动单文件 Rust CLI `cliphoop`（支持 macOS arm64 + CoreML 与 Windows x64 + DirectML / CPU）。
 
 三种检测模式：
 
@@ -12,9 +12,10 @@
 ## 目录结构
 
 ```text
-cliphoop-cli/
+skills/cliphoop-cli/
 ├── SKILL.md                       # Agent 工作流规范（name: cliphoop-cli）
-├── INSTALL.md                     # macOS / Windows 安装与初始化指南
+├── INSTALL.md                     # macOS / Windows 免费安装与初始化指南
+├── README.md                      # Skill 说明与快速开始
 ├── models/manifest.json           # 5 个 FP16 ONNX 模型体积与 SHA-256 清单
 ├── scripts/
 │   ├── install_cliphoop.sh        # macOS arm64 一键下载 + SHA-256 校验脚本
@@ -24,23 +25,32 @@ cliphoop-cli/
     └── schemas.md                 # merge_spec / clips_manifest 及输出 JSON 示例
 ```
 
-## 快速安装
+## 快速安装（免费）
+
+### 1. 安装 Skill 到 AI Agent
+
+```bash
+npx skills add griftt/HighlightMoment --skill cliphoop-cli
+```
+
+### 2. 下载 `cliphoop` 单文件 CLI 与模型
+
+从 GitHub Releases（`https://github.com/griftt/HighlightMoment/releases/latest/download/`）下载并校验单文件二进制（路径相对于本 Skill 目录）：
 
 - **macOS (Apple Silicon arm64)**：`bash scripts/install_cliphoop.sh`
 - **Windows (x64 PowerShell)**：`powershell -ExecutionPolicy Bypass -File scripts/install_cliphoop.ps1`
 
 安装 FFmpeg 后运行 `cliphoop doctor --json && cliphoop models download --json && cliphoop models verify --json`。完整步骤见 `INSTALL.md`。
 
-## 打包 SkillPay 上传包（仓库内维护者使用）
+## 维护者自检（仓库内使用）
 
 ```bash
+# 验证 skills CLI 能识别出 cliphoop-cli
+npx --yes skills add . --list
+
+# 校验 Skill 目录完整性与 models/manifest.json 同步状态（不产出 zip）
+python3 cross/scripts/build_skillpay_package.py --verify-only
+
+# 如需生成独立 zip 归档包（默认输出 dist/cliphoop-cli-skillpay.zip）
 python3 cross/scripts/build_skillpay_package.py
-# 输出 dist/cliphoop-cli-skillpay.zip（校验 < 3 MB、无 .onnx/大二进制、YAML frontmatter 完整）
-```
-
-## 安装到本地 Agent 目录测试
-
-```bash
-mkdir -p ~/.gemini/config/skills/cliphoop-cli
-unzip -o dist/cliphoop-cli-skillpay.zip -d ~/.gemini/config/skills/cliphoop-cli
 ```

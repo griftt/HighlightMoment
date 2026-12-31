@@ -1,10 +1,24 @@
 # ClipHoop CLI 安装指南
 
-`cliphoop` 是跨平台单文件 Rust 篮球视频分析工具，支持 macOS（Apple Silicon arm64 + CoreML）与 Windows（x64 + DirectML）。零 Python 依赖，只需安装单文件二进制、FFmpeg 与 5 个 FP16 模型。
+`cliphoop` 是跨平台单文件 Rust 篮球视频分析工具，支持 macOS（Apple Silicon arm64 + CoreML）与 Windows（x64 + DirectML）。零 Python 依赖，只需免费安装 Skill、单文件二进制、FFmpeg 与 5 个 FP16 模型。
+
+## 0. 免费安装 `cliphoop-cli` Skill（`skills.sh`）
+
+通过 `npx skills add` 一键安装到 Claude Code / Cursor / Codex / Antigravity 等支持的 AI Agent：
+
+```bash
+# 直接安装 cliphoop-cli（推荐）
+npx skills add griftt/HighlightMoment --skill cliphoop-cli
+
+# 或交互式查看并选择仓库内的 Skill
+npx skills add griftt/HighlightMoment
+```
 
 ## 1. 安装 `cliphoop` 单文件二进制
 
-安装脚本从 GitHub Releases 下载对应平台发布包，**严格校验 `.sha256` 摘要**后安装并运行 `cliphoop doctor --json`。
+安装脚本从 GitHub Releases（`https://github.com/griftt/HighlightMoment/releases/latest/download/`）免费下载对应平台单文件发布包（`cliphoop-macos-arm64.tar.gz` 或 `cliphoop-windows-x64.zip`），**严格校验 `.sha256` 摘要**后安装并运行 `cliphoop doctor --json`。
+
+> 以下 `scripts/...` 路径均相对于已安装的 `cliphoop-cli` Skill 目录（或仓库内的 `skills/cliphoop-cli/` 目录）。
 
 ### macOS (Apple Silicon arm64)
 

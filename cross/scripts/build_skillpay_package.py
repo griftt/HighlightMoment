@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Build the SkillPay upload package for cliphoop-cli (standalone single-file Rust CLI).
+"""Build and validate the archive package for cliphoop-cli (standalone single-file Rust CLI).
 
-Packages `cross/skill/` plus `cross/models/manifest.json` (as `models/manifest.json`)
-into `dist/cliphoop-cli-skillpay.zip` while enforcing SkillPay constraints:
+Packages `skills/cliphoop-cli/` (verifying `models/manifest.json` stays in sync with
+`cross/models/manifest.json`) into `dist/cliphoop-cli-skillpay.zip` while enforcing
+archive constraints:
   - Total zip size strictly under 3 MB
   - Zero .onnx weights, virtualenvs, or large binaries
   - Complete YAML frontmatter with `name: cliphoop-cli`
@@ -18,7 +19,7 @@ import zipfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_SKILL_DIR = REPO_ROOT / "cross" / "skill"
+DEFAULT_SKILL_DIR = REPO_ROOT / "skills" / "cliphoop-cli"
 DEFAULT_MANIFEST = REPO_ROOT / "cross" / "models" / "manifest.json"
 DEFAULT_OUTPUT = REPO_ROOT / "dist" / "cliphoop-cli-skillpay.zip"
 
@@ -130,15 +131,39 @@ def _collect_entries(skill_dir: Path, manifest_path: Path) -> list[tuple[Path, s
     manifest_size = manifest_path.stat().st_size
     if manifest_size > MAX_SINGLE_FILE_BYTES:
         raise ValueError(f"manifest.json unexpectedly large: {manifest_size} bytes")
-    entries.append((manifest_path, "models/manifest.json"))
+
+    existing_manifest = next(
+        (src for src, arc in entries if arc == "models/manifest.json"),
+        None,
+    )
+    if existing_manifest is not None:
+        if existing_manifest.resolve() != manifest_path.resolve():
+            if existing_manifest.read_bytes() != manifest_path.read_bytes():
+                raise ValueError(
+                    f"manifest drift detected: {existing_manifest} differs from {manifest_path}; "
+                    f"sync them before packaging"
+                )
+    else:
+        entries.append((manifest_path, "models/manifest.json"))
 
     arcnames = {arc for _, arc in entries}
     missing_req = [req for req in REQUIRED_ARCHIVE_ENTRIES if req not in arcnames]
     if missing_req:
-        raise ValueError(f"missing required SkillPay package entries: {', '.join(missing_req)}")
+        raise ValueError(f"missing required package entries: {', '.join(missing_req)}")
 
     entries.sort(key=lambda item: item[1])
     return entries
+
+
+def validate_package(
+    skill_dir: Path = DEFAULT_SKILL_DIR,
+    manifest_path: Path = DEFAULT_MANIFEST,
+    expected_name: str | None = EXPECTED_SKILL_NAME,
+) -> tuple[str, list[tuple[Path, str]]]:
+    name, _description = _validate_frontmatter(skill_dir / "SKILL.md", expected_name=expected_name)
+    _validate_manifest(manifest_path)
+    entries = _collect_entries(skill_dir, manifest_path)
+    return name, entries
 
 
 def build_package(
@@ -147,9 +172,11 @@ def build_package(
     manifest_path: Path = DEFAULT_MANIFEST,
     expected_name: str | None = EXPECTED_SKILL_NAME,
 ) -> tuple[Path, list[tuple[str, int]], int, str]:
-    name, _description = _validate_frontmatter(skill_dir / "SKILL.md", expected_name=expected_name)
-    _validate_manifest(manifest_path)
-    entries = _collect_entries(skill_dir, manifest_path)
+    name, entries = validate_package(
+        skill_dir=skill_dir,
+        manifest_path=manifest_path,
+        expected_name=expected_name,
+    )
 
     output.parent.mkdir(parents=True, exist_ok=True)
     temp_output = output.with_name(output.name + ".tmp")
@@ -208,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         "--skill-dir",
         type=Path,
         default=DEFAULT_SKILL_DIR,
-        help="source skill directory (default: cross/skill)",
+        help="source skill directory (default: skills/cliphoop-cli)",
     )
     parser.add_argument(
         "--manifest",
@@ -216,10 +243,26 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_MANIFEST,
         help="ONNX manifest.json path (default: cross/models/manifest.json)",
     )
+    parser.add_argument(
+        "--verify-only",
+        action="store_true",
+        help="validate skill frontmatter, files, and manifest sync without writing a zip",
+    )
     args = parser.parse_args(argv)
     output = args.output if args.output.is_absolute() else Path.cwd() / args.output
 
     try:
+        if args.verify_only:
+            name, raw_entries = validate_package(
+                skill_dir=args.skill_dir,
+                manifest_path=args.manifest,
+            )
+            print(f"skill:  {name}")
+            print(f"files:  {len(raw_entries)}")
+            print("status: ok (verify-only)")
+            for src_path, arcname in raw_entries:
+                print(f"  - {arcname} ({src_path.stat().st_size} bytes)")
+            return 0
         path, entries, size, name = build_package(
             output=output,
             skill_dir=args.skill_dir,

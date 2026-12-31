@@ -54,6 +54,16 @@ A typical 1-hour 1080p game finishes in **~12–15 minutes** on Apple Silicon.
 - **macOS 15.0+** (Apple Silicon recommended)
 - **Languages**: English and Simplified Chinese (follows system language automatically; switchable in Settings)
 
+## AI Agent Skill (`cliphoop-cli`, Free via `skills.sh`)
+
+Want to run basketball make detection, player grouping, and highlight clipping directly from **Claude Code, Cursor, Codex, or Antigravity** on macOS (Apple Silicon) or Windows (x64)? Install the standalone Rust CLI skill for free:
+
+```bash
+npx skills add griftt/HighlightMoment --skill cliphoop-cli
+```
+
+Then follow [skills/cliphoop-cli/INSTALL.md](skills/cliphoop-cli/INSTALL.md) to download the standalone `cliphoop` binary from GitHub Releases (`releases/latest/download/`) and fetch the 5 FP16 ONNX models via `cliphoop models download --json`.
+
 ## Privacy & Legal
 
 - [Privacy Policy](docs/overseas/privacy-policy.md)

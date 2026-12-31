@@ -57,12 +57,14 @@ description: 免 Python 单文件 Rust 篮球进球检测、端侧球员分组�
 
 ## 首次安装
 
-先按同目录 `INSTALL.md` 执行一键安装脚本（自动校验 SHA-256）：
+`cliphoop-cli` Skill 可通过 `skills.sh` 免费安装（`npx skills add griftt/HighlightMoment --skill cliphoop-cli`）。
+
+首次使用单文件 CLI 时，先按本 Skill 目录下的 `INSTALL.md` 执行对应平台的一键安装脚本（从 GitHub Releases `griftt/HighlightMoment` 的 `releases/latest/download/` 免费下载单文件二进制并严格校验 SHA-256；以下命令路径相对于本 Skill 所在目录）：
 
 - **macOS (Apple Silicon arm64)**：`bash scripts/install_cliphoop.sh`
 - **Windows (x64 PowerShell)**：`powershell -ExecutionPolicy Bypass -File scripts/install_cliphoop.ps1`
 
-然后运行自检并下载模型：
+然后运行自检并从 GitHub Releases 免费下载 5 个 FP16 模型：
 
 ```bash
 cliphoop doctor --json
@@ -216,7 +218,8 @@ cliphoop review-ui --manifest /path/to/clips_manifest.json \
 
 ## 参考文档
 
-- `INSTALL.md`：macOS / Windows 安装 `cliphoop`、FFmpeg 与 5 模型初始化指南。
+- `INSTALL.md`：macOS / Windows 免费安装 Skill、`cliphoop` 单文件 CLI、FFmpeg 与 5 模型初始化指南。
+- `models/manifest.json`：5 个 FP16 ONNX 模型体积、SHA-256 与预处理契约清单。
 - `references/manual-rim-box.md`：手动红框标记篮筐规范。
 - `references/schemas.md`：`merge_spec.json`、`clips_manifest.json` 及关键输出 JSON 示例。
 - `scripts/install_cliphoop.sh` / `scripts/install_cliphoop.ps1`：一键下载与 SHA-256 校验安装脚本。
