@@ -24,6 +24,8 @@ wheels/
 venv/
 ENV/
 env/
+.conda/
+.ruff_cache/
 
 # IDE
 .vscode/

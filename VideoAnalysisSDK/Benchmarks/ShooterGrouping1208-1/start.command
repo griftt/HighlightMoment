@@ -1,7 +1,7 @@
 #!/bin/bash
 # 在仓库内启动 1208_1 对比页。缩略图/预览/头像体积大，默认软链到工作区。
 cd "$(dirname "$0")" || exit 1
-WORK="$HOME/Documents/HighlightClips/.bench-1208-1"
+WORK="$HOME/HighlightMomentData/shooter-grouping/1208-1"
 for d in thumbs previews avatars; do
   if [ ! -e "$d" ] && [ -d "$WORK/$d" ]; then ln -s "$WORK/$d" "$d"; fi
 done

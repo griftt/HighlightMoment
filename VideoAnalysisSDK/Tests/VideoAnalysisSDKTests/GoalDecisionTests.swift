@@ -181,6 +181,28 @@ final class GoalDecisionTests: XCTestCase {
         XCTAssertEqual(registry.makeStrategy(id: "vlm")?.capabilities.preferredMedia, .keyframeGrid)
     }
 
+    /// 解析默认 CoreML 模型路径：优先读取 `HM_E2E_MODEL_PATH`，否则使用现网内置 `HighlightMoment/Resources/best.mlpackage`
+    private func resolveE2EModelURL() throws -> (url: URL, cleanupTempCompiled: Bool) {
+        let sourceURL: URL
+        if let customPath = ProcessInfo.processInfo.environment["HM_E2E_MODEL_PATH"], !customPath.isEmpty {
+            sourceURL = URL(fileURLWithPath: customPath)
+        } else {
+            let repoRoot = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+            sourceURL = repoRoot.appendingPathComponent("HighlightMoment/Resources/best.mlpackage")
+        }
+        guard FileManager.default.fileExists(atPath: sourceURL.path) else {
+            throw XCTSkip("CoreML model not found at \(sourceURL.path)")
+        }
+        if sourceURL.pathExtension == "mlpackage" {
+            return (try MLModel.compileModel(at: sourceURL), true)
+        }
+        return (sourceURL, false)
+    }
+
     func testRealVideoE2E_FarAndNearCameras() throws {
         guard ProcessInfo.processInfo.environment["RUN_E2E_GOAL_DECISION"] == "1" else {
             throw XCTSkip("Set RUN_E2E_GOAL_DECISION=1 to run real-video E2E test")
@@ -189,12 +211,8 @@ final class GoalDecisionTests: XCTestCase {
             ?? (NSHomeDirectory() + "/gemini_key.txt")
         let apiKey = try String(contentsOfFile: keyPath, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let pkgURL = URL(fileURLWithPath: "/Users/grifftwu/IdeaProjects/HighlightMoment/models/yolo26s_3cls_mix_20261213.mlpackage")
-        guard FileManager.default.fileExists(atPath: pkgURL.path) else {
-            throw XCTSkip("CoreML model not found at \(pkgURL.path)")
-        }
-        let modelURL = try MLModel.compileModel(at: pkgURL)
-        defer { try? FileManager.default.removeItem(at: modelURL) }
+        let (modelURL, shouldCleanupModel) = try resolveE2EModelURL()
+        defer { if shouldCleanupModel { try? FileManager.default.removeItem(at: modelURL) } }
 
         let cases: [(name: String, path: String, start: TimeInterval, end: TimeInterval, expectedMode: String)] = [
             ("0211_far_165s", "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4", 0.0, 165.0, "roi_2x"),
@@ -293,10 +311,8 @@ final class GoalDecisionTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["RUN_LOCAL_VIDEO_E2E"] == "1" else {
             throw XCTSkip("Set RUN_LOCAL_VIDEO_E2E=1 to run local real-video pipeline test")
         }
-        let modelURL = URL(fileURLWithPath: "/Users/grifftwu/IdeaProjects/HighlightMoment/VideoAnalysisSDK/.modelc/best.mlmodelc")
-        guard FileManager.default.fileExists(atPath: modelURL.path) else {
-            throw XCTSkip("CoreML model not found")
-        }
+        let (modelURL, shouldCleanupModel) = try resolveE2EModelURL()
+        defer { if shouldCleanupModel { try? FileManager.default.removeItem(at: modelURL) } }
 
         final class RecordingStrategy: GoalDecisionStrategy, @unchecked Sendable {
             let id = "mock-recorder"
@@ -413,9 +429,8 @@ final class GoalDecisionTests: XCTestCase {
             ?? (NSHomeDirectory() + "/gemini_key.txt")
         let apiKey = try String(contentsOfFile: keyPath, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let pkgURL = URL(fileURLWithPath: "/Users/grifftwu/IdeaProjects/HighlightMoment/models/yolo26s_3cls_mix_20261213.mlpackage")
-        let modelURL = try MLModel.compileModel(at: pkgURL)
-        defer { try? FileManager.default.removeItem(at: modelURL) }
+        let (modelURL, shouldCleanupModel) = try resolveE2EModelURL()
+        defer { if shouldCleanupModel { try? FileManager.default.removeItem(at: modelURL) } }
 
         let cases: [(name: String, path: String, start: TimeInterval, end: TimeInterval, rotate180: Bool)] = [
             ("0205_r180_1080p", "/Users/grifftwu/Desktop/篮球/0915/TC07_uncalibrated_1080p_0205.MP4", 0.0, 120.0, true),
@@ -507,9 +522,8 @@ final class GoalDecisionTests: XCTestCase {
             ?? (NSHomeDirectory() + "/gemini_key.txt")
         let apiKey = try String(contentsOfFile: keyPath, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let pkgURL = URL(fileURLWithPath: "/Users/grifftwu/IdeaProjects/HighlightMoment/models/yolo26s_3cls_mix_20261213.mlpackage")
-        let modelURL = try MLModel.compileModel(at: pkgURL)
-        defer { try? FileManager.default.removeItem(at: modelURL) }
+        let (modelURL, shouldCleanupModel) = try resolveE2EModelURL()
+        defer { if shouldCleanupModel { try? FileManager.default.removeItem(at: modelURL) } }
 
         let videoURL = URL(fileURLWithPath: "/Users/grifftwu/Desktop/篮球/1213/TC05_near_top_4k100_mine.MP4")
         let outDir = FileManager.default.temporaryDirectory

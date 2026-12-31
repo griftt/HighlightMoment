@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 
-BASE = os.path.expanduser("~/Documents/HighlightClips/.bench-user")
+BASE = os.path.expanduser("~/HighlightMomentData/shooter-grouping/user")
 manifest = json.load(open(os.path.join(BASE, "manifest.json"), encoding="utf-8"))
 offsets = [-1.5, -0.8, 0.0]
 

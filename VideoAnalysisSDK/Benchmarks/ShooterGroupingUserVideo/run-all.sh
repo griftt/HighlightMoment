@@ -2,7 +2,7 @@
 # 用 1124 基准工程跑 5 种策略，结果写回本目录 results/
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-TOOLS="$HOME/Documents/HighlightClips/.bench-1124-30/tools"
+TOOLS="$HOME/HighlightMomentData/shooter-grouping/1124/tools"
 MODELS="${MODELS:-/Users/grifftwu/IdeaProjects/HighlightMoment/build_artifacts/HighlightMoment-release.xcarchive/Products/Applications/HighlightMoment.app/Contents/Resources}"
 cd "$TOOLS"
 for s in standard mask_debackground clip_mask_tracking team_uniform full_game_tracking; do

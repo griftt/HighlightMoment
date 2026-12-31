@@ -20,9 +20,12 @@ VideoAnalysisSDK/.modelc/
 .build/
 .dart_tool/
 
-# ---- 大文件 / 临时 ----
+# ---- 大文件 / 临时 / 历史归档 ----
 HighlightMoment/Resources/merge.mp4
 .ball-yolo-git-backup/
+local-tests/
+highlight_moment_flutter/
+docs/archive/
 
 # ---- 系统与工具 ----
 .DS_Store
@@ -36,6 +39,7 @@ skills-lock.json
 .claude/settings.local.json
 *.profraw
 *.pbxproj.backup.*
+**/xcuserdata/
 
 # ---- Python ----
 __pycache__/
@@ -51,10 +55,12 @@ ball-yolo/runs/
 **/.env.*
 
 # ---- 推广与宣发素材（仅本地保留，不上传 GitHub）----
-promo/design-demos/promo/
-promo/design-demos/promo-v2/
-promo/design-demos/xiaohongshu/
-promo/promo-video/
+promo/
+promo/**/node_modules/
+promo/tools/video-studio/out/
+promo/**/*.mp4
+promo/**/*.mov
+promo/tools/video-studio/audio/sfx-kit/
 
 # ---- 落地页网站（仅本地保留，独立部署到 Vercel，不上传 GitHub）----
 website/
