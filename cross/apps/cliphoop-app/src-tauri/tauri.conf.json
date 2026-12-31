@@ -63,7 +63,7 @@
       "endpoints": [
         "https://releases.cliphoop.app/{{target}}/{{arch}}/{{current_version}}"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENGQzhDQ0NCRDE5M0Y4NzAKUldSdytKUFJ5OHpJenpYR0tEeG5RMHl3bmFMV0pOUjZ0WHpGSEgvbkd4MmdQQnFzdXVxN0VmT1kK"
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA5MzU2MzA2MTMzMzgyN0MKUldSOGdqTVRCbU0xQ2N2VmFSUHc5NE1NM1J5SGkzM1I1N2JMc2JwOE1waS9aVWRwVkNwRFplamIK"
     }
   }
 }
