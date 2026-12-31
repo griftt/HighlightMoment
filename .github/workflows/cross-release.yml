@@ -220,12 +220,67 @@ jobs:
           pnpm build
           pnpm tauri android build --target aarch64 --apk
 
+      - name: Sign & verify Android Release APK (zipalign + apksigner)
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS="$SDK_ROOT/build-tools/35.0.0"
+          ZIPALIGN="$BUILD_TOOLS/zipalign"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          test -x "$ZIPALIGN"
+          test -x "$APKSIGNER"
+
+          KEYSTORE_FILE="$RUNNER_TEMP/cliphoop-release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
+          chmod 600 "$KEYSTORE_FILE"
+
+          APK_DIR="cross/apps/cliphoop-app/src-tauri/gen/android/app/build/outputs/apk/release"
+          mapfile -t BUILT_APKS < <(find "$APK_DIR" -maxdepth 1 -type f -name "*.apk" | sort)
+          if [ "${#BUILT_APKS[@]}" -ne 1 ]; then
+            echo "Expected exactly one release APK in $APK_DIR, found ${#BUILT_APKS[@]}" >&2
+            ls -la "$APK_DIR" >&2 || true
+            exit 1
+          fi
+
+          VERSION="${RELEASE_VERSION:-v0.1.0}"
+          VERSION="${VERSION#v}"
+          SIGNED_DIR="$RUNNER_TEMP/cliphoop-signed"
+          rm -rf "$SIGNED_DIR"
+          mkdir -p "$SIGNED_DIR"
+          ALIGNED_APK="$SIGNED_DIR/aligned.apk"
+          SIGNED_APK="$SIGNED_DIR/ClipHoop_${VERSION}_arm64-release.apk"
+
+          "$ZIPALIGN" -p -f 4 "${BUILT_APKS[0]}" "$ALIGNED_APK"
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE_FILE" \
+            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
+          rm -f "$ALIGNED_APK"
+
+          "$APKSIGNER" verify --print-certs "$SIGNED_APK"
+
       - name: Upload Android Release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: cliphoop-android-arm64-release-apk
-          path: cross/apps/cliphoop-app/src-tauri/gen/android/app/build/outputs/apk/**/release/*.apk
-          if-no-files-found: warn
+          path: ${{ runner.temp }}/cliphoop-signed/ClipHoop_*-arm64-release.apk
+          if-no-files-found: error
+
+      - name: Clean up Android signing keystore
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/cliphoop-release.keystore" "$RUNNER_TEMP/cliphoop-signed/aligned.apk"
 
   release-cli-macos-arm64:
     name: Single-File CLI (macOS arm64)

@@ -52,7 +52,8 @@
     },
     "android": {
       "minSdkVersion": 26
-    }
+    },
+    "createUpdaterArtifacts": true
   },
   "plugins": {
     "updater": {
@@ -62,7 +63,7 @@
       "endpoints": [
         "https://releases.cliphoop.app/{{target}}/{{arch}}/{{current_version}}"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAwMDAwMDAwMDAwMDAwMDAKUldRQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQQo="
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENGQzhDQ0NCRDE5M0Y4NzAKUldSdytKUFJ5OHpJenpYR0tEeG5RMHl3bmFMV0pOUjZ0WHpGSEgvbkd4MmdQQnFzdXVxN0VmT1kK"
     }
   }
 }
