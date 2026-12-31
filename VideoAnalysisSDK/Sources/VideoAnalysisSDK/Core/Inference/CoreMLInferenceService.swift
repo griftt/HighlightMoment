@@ -192,15 +192,32 @@ public final class CoreMLInferenceService: InferenceServiceProtocol {
         return activeTopLeftROI
     }
 
-    private func remapIfNeeded(_ object: DetectedObject, roi: CGRect?) -> DetectedObject {
-        guard let roi = roi else { return object }
-        let b = object.boundingBox
-        let mapped = BoundingBox(
-            x: roi.origin.x + b.x * roi.width,
-            y: roi.origin.y + b.y * roi.height,
-            width: b.width * roi.width,
-            height: b.height * roi.height
+    internal static func clampNormalizedBoundingBox(_ box: BoundingBox) -> BoundingBox {
+        let x1 = min(max(0, box.x), 1)
+        let y1 = min(max(0, box.y), 1)
+        let x2 = min(max(0, box.x + box.width), 1)
+        let y2 = min(max(0, box.y + box.height), 1)
+        return BoundingBox(
+            x: x1,
+            y: y1,
+            width: max(0, x2 - x1),
+            height: max(0, y2 - y1)
         )
+    }
+
+    private func remapIfNeeded(_ object: DetectedObject, roi: CGRect?) -> DetectedObject {
+        let clampedLocal = Self.clampNormalizedBoundingBox(object.boundingBox)
+        let mapped: BoundingBox
+        if let roi = roi {
+            mapped = Self.clampNormalizedBoundingBox(BoundingBox(
+                x: roi.origin.x + clampedLocal.x * roi.width,
+                y: roi.origin.y + clampedLocal.y * roi.height,
+                width: clampedLocal.width * roi.width,
+                height: clampedLocal.height * roi.height
+            ))
+        } else {
+            mapped = clampedLocal
+        }
         return DetectedObject(
             label: object.label,
             confidence: object.confidence,

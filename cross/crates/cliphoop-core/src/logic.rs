@@ -106,6 +106,8 @@ pub struct AnalysisLogicService {
     consecutive_total_misses: usize,
     pending_jump_box: Option<Rect>,
     pending_jump_timestamp: f64,
+    pending_jump_last_seen: f64,
+    pending_jump_count: usize,
     last_rim_source: RimSource,
     did_snap_dynamic_rim: bool,
 
@@ -133,9 +135,11 @@ pub struct AnalysisLogicService {
 
 impl AnalysisLogicService {
     const RIM_FALLBACK_MISS_THRESHOLD: usize = 3;
-    const DYNAMIC_SNAP_AFTER_MISSES: usize = 4;
+    const DYNAMIC_SNAP_AFTER_MISSES: usize = 15;
     const DYNAMIC_JUMP_THRESHOLD: f64 = 0.12;
     const DYNAMIC_JUMP_CONFIRM_RADIUS: f64 = 0.06;
+    const DYNAMIC_JUMP_CONFIRM_FRAMES: usize = 2;
+    const DYNAMIC_JUMP_CONFIRM_DURATION: f64 = 0.25;
     const DYNAMIC_JUMP_PENDING_EXPIRY: f64 = 0.60;
     const DYNAMIC_HOOP_EMA_ALPHA: f64 = 0.35;
     const DYNAMIC_RIM_EMA_ALPHA: f64 = 0.30;
@@ -194,6 +198,8 @@ impl AnalysisLogicService {
             consecutive_total_misses: 0,
             pending_jump_box: None,
             pending_jump_timestamp: -10.0,
+            pending_jump_last_seen: -10.0,
+            pending_jump_count: 0,
             last_rim_source: RimSource::None,
             did_snap_dynamic_rim: false,
             dense_sampling_until: -10.0,
@@ -708,9 +714,10 @@ impl AnalysisLogicService {
         };
 
         if self.pending_jump_box.is_some()
-            && (timestamp - self.pending_jump_timestamp > Self::DYNAMIC_JUMP_PENDING_EXPIRY)
+            && (timestamp - self.pending_jump_last_seen > Self::DYNAMIC_JUMP_PENDING_EXPIRY)
         {
             self.pending_jump_box = None;
+            self.pending_jump_count = 0;
         }
 
         let hoop_min_conf = self.config.inference_config.confidence_threshold.max(0.25);
@@ -767,6 +774,7 @@ impl AnalysisLogicService {
 
         self.consecutive_total_misses += 1;
         self.pending_jump_box = None;
+        self.pending_jump_count = 0;
     }
 
     fn select_best_dynamic_candidate<'a, F>(
@@ -799,12 +807,9 @@ impl AnalysisLogicService {
             })
             .max_by(|a, b| a.confidence.total_cmp(&b.confidence));
 
+        // Stay locked on the tracked hoop while it remains visible so a second hoop
+        // in the same wide frame cannot hijack tracking on transient confidence swings.
         if let Some(near) = best_near {
-            if let Some(overall) = best_overall {
-                if overall.confidence > near.confidence + 0.18 {
-                    return Some(overall);
-                }
-            }
             return Some(near);
         }
         best_overall
@@ -834,6 +839,7 @@ impl AnalysisLogicService {
             );
             self.update_zones_for_hoop(smoothed_hoop);
             self.pending_jump_box = None;
+            self.pending_jump_count = 0;
             self.last_rim_source = RimSource::Hoop;
             return;
         }
@@ -867,6 +873,7 @@ impl AnalysisLogicService {
             );
             self.update_zones(smoothed);
             self.pending_jump_box = None;
+            self.pending_jump_count = 0;
             self.last_rim_source = RimSource::RimFallback;
             return;
         }
@@ -883,20 +890,26 @@ impl AnalysisLogicService {
             return true;
         }
         if let Some(pending) = self.pending_jump_box {
-            if timestamp - self.pending_jump_timestamp <= Self::DYNAMIC_JUMP_PENDING_EXPIRY
+            if timestamp - self.pending_jump_last_seen <= Self::DYNAMIC_JUMP_PENDING_EXPIRY
                 && (rim_anchor.mid_x() - pending.mid_x()).hypot(rim_anchor.mid_y() - pending.mid_y())
                     <= Self::DYNAMIC_JUMP_CONFIRM_RADIUS
             {
-                return true;
+                self.pending_jump_count += 1;
+                self.pending_jump_last_seen = timestamp;
+                return self.pending_jump_count >= Self::DYNAMIC_JUMP_CONFIRM_FRAMES
+                    && timestamp - self.pending_jump_timestamp >= Self::DYNAMIC_JUMP_CONFIRM_DURATION;
             }
         }
         self.pending_jump_box = Some(rim_anchor);
         self.pending_jump_timestamp = timestamp;
+        self.pending_jump_last_seen = timestamp;
+        self.pending_jump_count = 1;
         false
     }
 
     fn finalize_dynamic_snap(&mut self, rim_box: Rect, source_label: &str, timestamp: f64) {
         self.pending_jump_box = None;
+        self.pending_jump_count = 0;
         self.did_snap_dynamic_rim = true;
         self.reset_stage_two_state();
         self.ball_tracker.reset();

@@ -57,6 +57,24 @@ fn letterbox_black_border_and_roi_inverse_mapping() {
 }
 
 #[test]
+fn unmap_xyxy_clamps_out_of_bounds_coordinates_to_unit_interval() {
+    let lb = LetterboxParams::compute(1280, 720, None, 640, 640);
+    // Extends above the top letterbox edge (y < pad_y=140) and beyond right edge (x > 640).
+    let clamped = lb.unmap_xyxy(580.0, 130.0, 660.0, 180.0);
+    assert!(clamped.x >= 0.0 && clamped.x <= 1.0);
+    assert!(clamped.y >= 0.0 && clamped.y <= 1.0);
+    assert!(approx_eq(clamped.y, 0.0, 1e-9));
+    assert!(approx_eq(clamped.x + clamped.width, 1.0, 1e-9));
+    assert!(clamped.y + clamped.height <= 1.0 + 1e-9);
+    assert!(clamped.width > 0.0 && clamped.height > 0.0);
+
+    // Entirely outside the active image yields zero-area clamped box.
+    let outside = lb.unmap_xyxy(0.0, 0.0, 100.0, 100.0);
+    assert!(approx_eq(outside.y, 0.0, 1e-9));
+    assert!(approx_eq(outside.height, 0.0, 1e-9));
+}
+
+#[test]
 fn parse_yolo_raw_1_8_8400_and_post_nms_1_n_6_with_class_aware_nms() {
     let lb = LetterboxParams::compute(640, 640, None, 640, 640);
     let cfg = InferenceConfig::default();

@@ -2155,6 +2155,8 @@ fn run_analyze_inner(
     }
 
     let reporter_cell = std::cell::RefCell::new(reporter);
+    let last_progress_ts = std::cell::Cell::new(args.start.unwrap_or(0.0));
+    let mut initial_calibrated_logged = false;
     let mut live_event_idx = 0usize;
     let pipeline_out = GoalAnalysisPipeline::run(
         &mut source,
@@ -2165,6 +2167,7 @@ fn run_analyze_inner(
             cancel_token: None,
         },
         |prog| {
+            last_progress_ts.set(prog.timestamp);
             if let Some(rep) = reporter_cell.borrow_mut().as_deref_mut() {
                 rep.update_pipeline_progress(
                     prog.frames_read,
@@ -2178,13 +2181,32 @@ fn run_analyze_inner(
             if let Some(rep) = reporter_cell.borrow_mut().as_deref_mut() {
                 match ev {
                     AnalysisEvent::Calibrated { box_rect } => {
-                        rep.append_log(
-                            "calibrating",
-                            &format!(
+                        let msg = if !initial_calibrated_logged {
+                            initial_calibrated_logged = true;
+                            format!(
                                 "rim calibrated x={:.3} y={:.3} w={:.3} h={:.3}",
                                 box_rect.x, box_rect.y, box_rect.width, box_rect.height
-                            ),
-                        );
+                            )
+                        } else if camera_mode == CameraMode::Dynamic {
+                            format!(
+                                "dynamic rim snap t~{:.1}s x={:.3} y={:.3} w={:.3} h={:.3}",
+                                last_progress_ts.get(),
+                                box_rect.x,
+                                box_rect.y,
+                                box_rect.width,
+                                box_rect.height
+                            )
+                        } else {
+                            format!(
+                                "rim recalibrated t~{:.1}s x={:.3} y={:.3} w={:.3} h={:.3}",
+                                last_progress_ts.get(),
+                                box_rect.x,
+                                box_rect.y,
+                                box_rect.width,
+                                box_rect.height
+                            )
+                        };
+                        rep.append_log("calibrating", &msg);
                     }
                     AnalysisEvent::EventDetected {
                         timestamp, verdict, ..

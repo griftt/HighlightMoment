@@ -133,7 +133,7 @@ final class DynamicRimTrackingTests: XCTestCase {
         XCTAssertFalse(service.didSnapDynamicRim)
     }
 
-    func testLargeJumpRequiresTwoFramesAndResetsPendingGoal() {
+    func testLargeJumpRequiresSustainedConfirmationAndResetsPendingGoal() {
         let initial = CGRect(x: 0.40, y: 0.20, width: 0.20, height: 0.05)
         let service = AnalysisLogicService(config: makeConfig(initialRim: initial))
 
@@ -146,8 +146,12 @@ final class DynamicRimTrackingTests: XCTestCase {
         _ = service.processFrame(objects: [obj("hoop", rect: jumpedHoop)], timestamp: 0.2)
         XCTAssertFalse(service.didSnapDynamicRim)
 
-        // 连续第 2 帧确认同一远处 hoop：立即切换并清理旧候选
-        let emitted = service.processFrame(objects: [obj("hoop", rect: jumpedHoop)], timestamp: 0.3)
+        // 0.1s 短确认仍被忽略，避免短遮挡导致来回跳变
+        _ = service.processFrame(objects: [obj("hoop", rect: jumpedHoop)], timestamp: 0.3)
+        XCTAssertFalse(service.didSnapDynamicRim)
+
+        // 持续 >= 0.25s 确认同一远处 hoop：立即切换并清理旧候选
+        let emitted = service.processFrame(objects: [obj("hoop", rect: jumpedHoop)], timestamp: 0.45)
         XCTAssertNil(emitted)
         XCTAssertTrue(service.didSnapDynamicRim)
         XCTAssertEqual(service.lastRimSource, .hoop)
@@ -157,18 +161,52 @@ final class DynamicRimTrackingTests: XCTestCase {
         XCTAssertNil(service.processFrame(objects: [], timestamp: 2.0))
     }
 
+    func testDualHoopFrameStaysLockedWhenFarHoopHasHigherConfidence() {
+        let mainHoop = CGRect(x: 0.424, y: 0.240, width: 0.025, height: 0.047)
+        let farHoop = CGRect(x: 0.728, y: 0.310, width: 0.023, height: 0.047)
+        let initialRim = AnalysisLogicService.estimateRimBox(fromHoop: mainHoop)
+        let service = AnalysisLogicService(config: makeConfig(cameraMode: .dynamic, initialRim: initialRim))
+
+        for i in 1...10 {
+            let t = Double(i) * 0.1
+            _ = service.processFrame(
+                objects: [obj("hoop", rect: mainHoop, conf: 0.35), obj("hoop", rect: farHoop, conf: 0.90)],
+                timestamp: t
+            )
+            XCTAssertFalse(service.didSnapDynamicRim)
+            XCTAssertLessThan(try! XCTUnwrap(service.lockedRimBox).midX, 0.50)
+        }
+    }
+
     func testLargeJumpSnapsImmediatelyAfterLongTotalLoss() {
         let initial = CGRect(x: 0.40, y: 0.20, width: 0.20, height: 0.05)
         let service = AnalysisLogicService(config: makeConfig(initialRim: initial))
 
-        for t in [0.1, 0.2, 0.3, 0.4] {
-            _ = service.processFrame(objects: [], timestamp: t)
+        // 短时全丢（4 帧）不能绕过跳变确认
+        for i in 1...4 {
+            _ = service.processFrame(objects: [], timestamp: Double(i) * 0.05)
         }
-
         let newSceneHoop = CGRect(x: 0.12, y: 0.28, width: 0.16, height: 0.12)
-        _ = service.processFrame(objects: [obj("hoop", rect: newSceneHoop)], timestamp: 0.5)
+        _ = service.processFrame(objects: [obj("hoop", rect: newSceneHoop)], timestamp: 0.25)
+        XCTAssertFalse(service.didSnapDynamicRim)
+
+        // 连续全丢 15 帧后允许立即切换
+        for i in 1...15 {
+            _ = service.processFrame(objects: [], timestamp: 0.30 + Double(i) * 0.05)
+        }
+        _ = service.processFrame(objects: [obj("hoop", rect: newSceneHoop)], timestamp: 1.10)
         XCTAssertTrue(service.didSnapDynamicRim)
         XCTAssertEqual(try! XCTUnwrap(service.lockedRimBox).origin.x, newSceneHoop.origin.x, accuracy: 1e-4)
+    }
+
+    func testClampNormalizedBoundingBoxClampsOutOfBoundsCoordinates() {
+        let clamped = CoreMLInferenceService.clampNormalizedBoundingBox(
+            BoundingBox(x: -0.008, y: -0.006, width: 1.05, height: 0.05)
+        )
+        XCTAssertEqual(clamped.x, 0.0, accuracy: 1e-9)
+        XCTAssertEqual(clamped.y, 0.0, accuracy: 1e-9)
+        XCTAssertEqual(clamped.x + clamped.width, 1.0, accuracy: 1e-9)
+        XCTAssertEqual(clamped.height, 0.044, accuracy: 1e-9)
     }
 
     func testFixedModeIgnoresHoopAndRimChangesDuringDetection() {
@@ -234,11 +272,13 @@ final class DynamicRimTrackingTests: XCTestCase {
         XCTAssertNotNil(locked)
         XCTAssertEqual(try! XCTUnwrap(locked).origin.x, h1.origin.x, accuracy: 1e-4)
 
-        // 切镜到另一侧连续 2 帧后立刻切换
+        // 切镜到另一侧并持续 >= 0.25s 后立刻切换
         let h2 = CGRect(x: 0.65, y: 0.22, width: 0.16, height: 0.14)
         _ = service.updateDynamicRimForExternalScan(objects: [obj("hoop", rect: h2)], timestamp: 0.500)
         XCTAssertFalse(service.didSnapDynamicRim)
-        let snapped = service.updateDynamicRimForExternalScan(objects: [obj("hoop", rect: h2)], timestamp: 0.625)
+        _ = service.updateDynamicRimForExternalScan(objects: [obj("hoop", rect: h2)], timestamp: 0.625)
+        XCTAssertFalse(service.didSnapDynamicRim)
+        let snapped = service.updateDynamicRimForExternalScan(objects: [obj("hoop", rect: h2)], timestamp: 0.750)
         XCTAssertTrue(service.didSnapDynamicRim)
         XCTAssertEqual(try! XCTUnwrap(snapped).origin.x, h2.origin.x, accuracy: 1e-4)
     }
