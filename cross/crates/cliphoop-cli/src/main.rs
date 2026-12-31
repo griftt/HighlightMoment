@@ -1572,89 +1572,304 @@ fn run_review_ui(args: ReviewUiArgs) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .replace('<', "\\u003c");
 
-    let template = r####"<!DOCTYPE html>
+    let logo_uri = jobs::brand_logo_data_uri();
+    let template = r#####"<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="__LOGO_DATA_URI__" />
 <title>__TITLE__</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
-:root { color-scheme: dark; --bg:#0f1115; --panel:#171a21; --panel2:#1f2430; --line:#2b3240; --text:#e8edf5; --muted:#94a3b8; --accent:#f59e0b; --ok:#22c55e; --bad:#ef4444; --warn:#facc15; }
+:root {
+  --ground: #f4f6f8;
+  --surface: #ffffff;
+  --raised: #f7f8fa;
+  --active: #e9ecef;
+  --border: #e8eaec;
+  --rule: #f0f1f2;
+  --control: #cdced1;
+  --text: #131416;
+  --muted: #52575e;
+  --subtle: #5f666d;
+  --accent: #1b6c80;
+  --accent-soft: #e8f2f5;
+  --positive: #1e7b4f;
+  --negative: #c4242a;
+  --pill-pos-bg: #dcfae5; --pill-pos-ink: #04250e;
+  --pill-neg-bg: #ffedea; --pill-neg-ink: #831c1e;
+  --pill-neutral-bg: #ebedee; --pill-neutral-ink: #353736;
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-sheet: 14px;
+  --sidebar-w: 224px;
+  --topbar-h: 48px;
+  --font-sans: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 * { box-sizing: border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; }
-header { position:sticky; top:0; z-index:10; background:rgba(15,17,21,.94); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); padding:14px 20px; }
-h1 { margin:0 0 4px; font-size:18px; }
-.manifest { color:var(--muted); font-size:12px; word-break:break-all; }
-.stats { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
-.stat { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px 10px; min-width:80px; }
-.stat b { display:block; font-size:16px; }
-.stat span { color:var(--muted); font-size:11px; }
-.toolbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
-input, select, button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:6px 9px; }
-button { cursor:pointer; }
-button:hover { border-color:#4b5563; }
-button.primary { background:var(--accent); border-color:var(--accent); color:#1a1205; font-weight:700; }
-button.ok.active { background:rgba(34,197,94,.18); border-color:var(--ok); color:#86efac; }
-button.bad.active { background:rgba(239,68,68,.18); border-color:var(--bad); color:#fca5a5; }
-button.unset.active { background:rgba(148,163,184,.16); border-color:#94a3b8; color:#e2e8f0; }
-.hint { color:var(--muted); font-size:12px; }
-main { padding:16px 20px 40px; }
-.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:14px; }
-.card { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; display:flex; flex-direction:column; }
-.card.correct { border-color:rgba(34,197,94,.7); box-shadow:0 0 0 1px rgba(34,197,94,.2); }
-.card.wrong { border-color:rgba(239,68,68,.7); box-shadow:0 0 0 1px rgba(239,68,68,.2); }
-.video-wrap { position:relative; background:#000; aspect-ratio:16/9; }
-.video-wrap video { width:100%; height:100%; object-fit:contain; display:block; }
-.video-error { position:absolute; inset:0; display:none; align-items:center; justify-content:center; color:#fca5a5; background:rgba(0,0,0,.7); text-align:center; padding:12px; }
-.badge { position:absolute; left:8px; top:8px; border-radius:999px; padding:3px 8px; font-size:11px; font-weight:700; background:rgba(0,0,0,.6); }
-.card.correct .badge { color:#86efac; }
-.card.wrong .badge { color:#fca5a5; }
-.card-body { padding:10px; display:flex; flex-direction:column; gap:8px; }
-.meta { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline; }
-.meta strong { color:var(--accent); }
-.meta span { color:var(--muted); font-size:12px; }
-.row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-.row .label { color:var(--muted); font-size:12px; min-width:30px; }
-.verdict-row button { padding:4px 8px; font-size:12px; }
-.tags-row { align-items:flex-start; }
-.tag-list { display:flex; flex-wrap:wrap; gap:4px; }
-.tag { display:inline-flex; align-items:center; gap:4px; background:rgba(245,158,11,.14); border:1px solid rgba(245,158,11,.4); color:#fcd34d; border-radius:999px; padding:2px 6px; font-size:12px; }
-.tag button { background:none; border:none; color:inherit; padding:0 2px; line-height:1; }
-.group-input, .tag-input { flex:1; min-width:110px; padding:4px 7px; font-size:12px; }
-.path { color:#64748b; font-size:11px; word-break:break-all; }
-.empty { color:var(--muted); padding:40px 0; text-align:center; grid-column:1/-1; }
+html, body { margin: 0; padding: 0; min-height: 100%; background: var(--ground); color: var(--text); font: 14px/1.45 var(--font-sans); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; }
+.hidden { display: none !important; }
+
+.app-shell { display: grid; grid-template-columns: var(--sidebar-w) 1fr; grid-template-rows: var(--topbar-h) 1fr; min-height: 100vh; }
+.brand-bar { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 8px; padding: 0 16px; background: var(--ground); }
+.brand-mark { width: 28px; height: 28px; flex: none; display: block; }
+.mobile-logo { display: none; width: 24px; height: 24px; flex: none; }
+.brand-name { font-weight: 600; font-size: 14px; letter-spacing: -0.01em; }
+.topbar { grid-column: 2; grid-row: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px 0 6px; background: var(--ground); min-width: 0; }
+.breadcrumb { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--muted); }
+.breadcrumb > span:first-of-type { white-space: nowrap; flex: none; }
+.breadcrumb-file { color: var(--text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+
+.sidebar { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; padding: 10px 10px 16px; background: var(--ground); gap: 2px; }
+.nav-group-label { font-size: 12px; color: var(--subtle); padding: 10px 10px 6px; font-weight: 500; }
+.nav-item { display: flex; align-items: center; gap: 9px; height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; text-align: left; width: 100%; }
+.nav-item.active { background: var(--active); color: var(--text); font-weight: 500; }
+.nav-item svg { width: 15px; height: 15px; flex: none; }
+.nav-count { margin-left: auto; font-size: 12px; color: var(--text); font-variant-numeric: tabular-nums; }
+.sidebar-foot { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--subtle); }
+.kbd-row { display: flex; justify-content: space-between; }
+kbd { font-family: var(--font-mono); font-size: 11px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+
+.sheet { grid-column: 2; grid-row: 2; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sheet); margin: 0 8px 8px 0; padding: 18px 26px 32px; min-width: 0; overflow-x: hidden; }
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.25; }
+.manifest { margin: 3px 0 0; font-size: 12px; color: var(--muted); font-family: var(--font-mono); overflow-wrap: anywhere; }
+.page-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: var(--radius-control); border: 1px solid var(--control); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--raised); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn-primary { background: var(--text); border-color: var(--text); color: #ffffff; }
+.btn-primary:hover { background: #26282c; }
+.btn-ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 0 8px; }
+.btn-ghost:hover { background: var(--raised); color: var(--text); }
+.btn-sm { height: 28px; padding: 0 9px; font-size: 12px; }
+.btn-pos.active { background: var(--pill-pos-bg); border-color: #93d6ac; color: var(--pill-pos-ink); }
+.btn-neg.active { background: var(--pill-neg-bg); border-color: #f3b5b2; color: var(--pill-neg-ink); }
+.btn-neutral.active { background: var(--active); border-color: var(--control); color: var(--text); }
+
+.top-summary { background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 6px; margin-bottom: 14px; }
+.kpi-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.kpi-cell { padding: 11px 16px; border-right: 1px solid var(--rule); min-width: 0; }
+.kpi-cell:last-child { border-right: 0; }
+.kpi-label { font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
+.kpi-value { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.kpi-value.accent { color: var(--accent); }
+
+/* Signature: Group distribution strip + review progress bar pinned at top */
+.dist-bar-wrap { margin-top: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 14px; display: flex; flex-direction: column; gap: 7px; }
+.dist-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.dist-head strong { color: var(--text); font-weight: 600; }
+.dist-track { display: flex; height: 10px; border-radius: 4px; overflow: hidden; background: var(--active); gap: 1px; }
+.dist-seg { height: 100%; border: 0; padding: 0; cursor: pointer; background: var(--accent); }
+.dist-seg:hover { opacity: 0.85; }
+.dist-legend { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+.dist-chip { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; padding: 0; color: var(--muted); font-size: 11px; cursor: pointer; }
+.dist-chip:hover { color: var(--text); }
+.dist-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+
+.utabs { display: flex; align-items: center; gap: 20px; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; }
+.utab { position: relative; padding: 0 0 10px; border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.utab:hover { color: var(--text); }
+.utab.active { color: var(--text); }
+.utab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); }
+.utab-count { font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; }
+.utab.active .utab-count { color: var(--accent); }
+
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.input, .select { height: 32px; padding: 0 10px; border: 1px solid var(--control); border-radius: var(--radius-control); background: var(--surface); font-size: 13px; }
+.search-input { width: 256px; }
+.seg { display: inline-flex; border: 1px solid var(--control); border-radius: var(--radius-control); overflow: hidden; height: 32px; }
+.seg button { border: 0; background: var(--surface); padding: 0 10px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.active { background: var(--active); color: var(--text); font-weight: 500; }
+
+.pill { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; flex: none; }
+.pill-ok { background: var(--pill-pos-bg); color: var(--pill-pos-ink); }
+.pill-bad { background: var(--pill-neg-bg); color: var(--pill-neg-ink); }
+.pill-neutral { background: var(--pill-neutral-bg); color: var(--pill-neutral-ink); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(316px, 1fr)); gap: 16px; }
+.card { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.card.selected { border-color: var(--accent); }
+.card.correct { border-color: #93d6ac; }
+.card.wrong { border-color: #f3b5b2; }
+.video-wrap { position: relative; aspect-ratio: 16 / 9; background: #131416; }
+.video-wrap video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.video-wrap.is-error { background: var(--raised); border-bottom: 1px solid var(--border); }
+.video-wrap.is-error video { display: none; }
+.video-error { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 12px; font-size: 12px; color: var(--muted); background: var(--raised); line-height: 1.45; }
+.video-wrap.is-error .video-error { display: flex; }
+.video-error svg { width: 22px; height: 22px; color: var(--subtle); }
+.video-err-title { font-weight: 500; color: var(--text); font-size: 12px; }
+.video-err-sub { font-size: 11px; color: var(--subtle); max-width: 90%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-body { padding: 11px 13px 12px; display: flex; flex-direction: column; gap: 8px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.card-title { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 13px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-submeta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-submeta-left { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.verdict-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.r-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.group-input, .tag-input { height: 28px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); width: 100%; min-width: 0; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.tag { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; font-size: 12px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
+.tag button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0; line-height: 1; font-size: 13px; }
+.path { color: var(--subtle); font-size: 11px; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-card); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-size: 12px; font-weight: 500; color: var(--muted); padding: 7px 12px; background: var(--raised); white-space: nowrap; }
+td { padding: 7px 12px; border-top: 1px solid var(--rule); vertical-align: middle; }
+.td-ellipsis { max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr { text-align: right; }
+
+.handoff-bar { margin: 0 0 14px; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 9px 12px; background: var(--raised); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.handoff-copy { flex: 1; min-width: 220px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.handoff-title { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; flex: none; }
+.cmd-hint { font-family: var(--font-mono); font-size: 12px; color: var(--muted); word-break: break-all; line-height: 1.4; }
+.empty { border: 1px dashed var(--control); border-radius: var(--radius-card); padding: 36px 20px; text-align: center; color: var(--muted); font-size: 13px; }
+.toast { position: fixed; right: 20px; bottom: 20px; background: var(--text); color: #ffffff; padding: 9px 14px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.18s; }
+.toast.show { opacity: 1; }
+
+@media (max-width: 900px) {
+  .app-shell { grid-template-columns: 1fr; grid-template-rows: var(--topbar-h) 1fr; }
+  .brand-bar, .sidebar { display: none; }
+  .mobile-logo { display: block; }
+  .breadcrumb > span:not(.breadcrumb-file) { display: none; }
+  .topbar { grid-column: 1; padding: 0 16px; }
+  .sheet { grid-column: 1; margin: 0; border-radius: 0; border-left: 0; border-right: 0; padding: 18px 16px 32px; }
+  .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-cell { border-bottom: 1px solid var(--rule); }
+  .kpi-cell:nth-child(2n) { border-right: 0; }
+  .kpi-cell:last-child { grid-column: 1 / -1; border-right: 0; border-bottom: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .kpi-cell:last-child .kpi-label { margin-bottom: 0; }
+  .search-input { width: 100%; }
+  .toolbar-left, .toolbar-right { width: 100%; }
+  .r-fields { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
-<header>
-  <h1 id="page-title"></h1>
-  <div class="manifest" id="manifest-path"></div>
-  <div class="stats">
-    <div class="stat"><b id="stat-total">0</b><span>片段总数</span></div>
-    <div class="stat"><b id="stat-correct">0</b><span>正确</span></div>
-    <div class="stat"><b id="stat-wrong">0</b><span>错误</span></div>
-    <div class="stat"><b id="stat-unset">0</b><span>未判定</span></div>
-    <div class="stat"><b id="stat-groups">0</b><span>分组数</span></div>
+<div class="app-shell">
+  <div class="brand-bar">
+    <img class="brand-mark" src="__LOGO_DATA_URI__" alt="ClipHoop" />
+    <span class="brand-name">ClipHoop</span>
   </div>
-  <div class="toolbar">
-    <input id="search" type="search" placeholder="搜索文件名 / 标签 / 分组">
-    <select id="status-filter">
-      <option value="all">全部判定</option>
-      <option value="correct">仅正确</option>
-      <option value="wrong">仅错误</option>
-      <option value="unset">仅未判定</option>
-    </select>
-    <select id="group-filter"><option value="all">全部分组</option></select>
-    <button class="primary" id="export-btn">导出更新后的 manifest</button>
-    <label class="hint">导入标注 <input id="import-input" type="file" accept="application/json" style="max-width:210px"></label>
-    <button id="reset-btn">重置</button>
-    <span class="hint">修改会自动保存在本浏览器；导出后覆盖原 clips_manifest.json，供后续命令继续使用。</span>
-  </div>
-  <datalist id="group-options"></datalist>
-</header>
-<main>
-  <div class="grid" id="grid"></div>
-</main>
+  <header class="topbar">
+    <div class="breadcrumb">
+      <img class="mobile-logo" src="__LOGO_DATA_URI__" alt="ClipHoop" />
+      <span>审片工作台</span>
+      <span>/</span>
+      <span class="breadcrumb-file" id="topbar-title">片段</span>
+    </div>
+    <div class="topbar-actions">
+      <span class="pill pill-neutral" id="top-queue-pill">待审 0</span>
+    </div>
+  </header>
+  <aside class="sidebar">
+    <div class="nav-group-label">工作区</div>
+    <div class="nav-item active">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M10 9l5 2.5-5 2.5V9z"/></svg>
+      <span>全部片段</span>
+      <span class="nav-count" id="nav-count">0</span>
+    </div>
+    <div class="sidebar-foot">
+      <div class="kbd-row"><span>切换片段</span><span><kbd>J</kbd> <kbd>K</kbd></span></div>
+      <div class="kbd-row"><span>播放 / 暂停</span><span><kbd>Space</kbd></span></div>
+      <div class="kbd-row"><span>正确 / 错误</span><span><kbd>Y</kbd> <kbd>N</kbd></span></div>
+      <div class="kbd-row"><span>跳到进球点</span><span><kbd>R</kbd></span></div>
+    </div>
+  </aside>
+  <main class="sheet">
+    <div class="page-head">
+      <div>
+        <h1 id="page-title"></h1>
+        <p class="manifest" id="manifest-path"></p>
+      </div>
+      <div class="page-head-actions">
+        <button type="button" class="btn" id="export-ai-btn">导出 AI 复核数据 JSON</button>
+        <button type="button" class="btn btn-primary" id="export-btn">导出更新后的 manifest</button>
+      </div>
+    </div>
+
+    <div class="top-summary">
+      <div class="kpi-strip">
+        <div class="kpi-cell"><div class="kpi-label">待审核</div><div class="kpi-value accent" id="stat-unset">0</div></div>
+        <div class="kpi-cell"><div class="kpi-label">正确</div><div class="kpi-value" id="stat-correct">0</div></div>
+        <div class="kpi-cell"><div class="kpi-label">错误</div><div class="kpi-value" id="stat-wrong">0</div></div>
+        <div class="kpi-cell"><div class="kpi-label">片段总数</div><div class="kpi-value" id="stat-total">0</div></div>
+        <div class="kpi-cell"><div class="kpi-label">分组数</div><div class="kpi-value" id="stat-groups">0</div></div>
+      </div>
+      <div class="dist-bar-wrap" id="group-dist-wrap">
+        <div class="dist-head">
+          <span><strong>分组分布</strong> · 点击色块可筛选</span>
+          <span class="num" id="reviewed-progress-label">已复核 0 / 0</span>
+        </div>
+        <div class="dist-track" id="group-dist-track"></div>
+        <div class="dist-legend" id="group-dist-legend"></div>
+      </div>
+    </div>
+
+    <div class="handoff-bar">
+      <div class="handoff-copy">
+        <span class="handoff-title">AI 复核命令</span>
+        <span class="cmd-hint" id="cmd-hint"></span>
+      </div>
+      <button type="button" class="btn btn-sm" id="copy-cmd-btn">复制命令</button>
+    </div>
+
+    <div class="utabs" role="tablist">
+      <button type="button" class="utab active" data-filter="all">全部 <span class="utab-count" id="c-all">0</span></button>
+      <button type="button" class="utab" data-filter="correct">正确 <span class="utab-count" id="c-correct">0</span></button>
+      <button type="button" class="utab" data-filter="wrong">错误 <span class="utab-count" id="c-wrong">0</span></button>
+      <button type="button" class="utab" data-filter="unset">未判定 <span class="utab-count" id="c-unset">0</span></button>
+    </div>
+
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <input id="search" class="input search-input" type="search" placeholder="搜索文件名、标签或分组" />
+        <select id="group-filter" class="select"><option value="all">全部分组</option></select>
+      </div>
+      <div class="toolbar-right">
+        <div class="seg" role="group" aria-label="视图模式">
+          <button type="button" class="active" id="mode-grid">网格</button>
+          <button type="button" id="mode-list">列表</button>
+        </div>
+        <label class="btn" style="cursor:pointer;">导入标注<input id="import-input" type="file" accept="application/json" style="display:none" /></label>
+        <button type="button" class="btn btn-ghost" id="reset-btn">重置</button>
+      </div>
+    </div>
+
+    <datalist id="group-options"></datalist>
+    <div id="empty-hint" class="empty hidden">没有符合筛选条件的片段</div>
+    <div class="grid" id="grid"></div>
+    <div class="table-wrap hidden" id="list-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>文件名</th>
+            <th>目录</th>
+            <th>判定</th>
+            <th>分组</th>
+            <th class="tr">进球点</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="list-tbody"></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
 <script id="clip-data" type="application/json">__DATA_JSON__</script>
 <script>
 (function () {
@@ -1669,11 +1884,21 @@ main { padding:16px 20px 40px; }
   const storageKey = 'cliphoop-review-ui:' + DATA.manifest + ':' + clips.length;
   const clipKey = c => String(c.clipId || c.fileName || ('clip_' + c._index));
   const grid = document.getElementById('grid');
+  const tbody = document.getElementById('list-tbody');
   const groupOptions = document.getElementById('group-options');
   const groupFilter = document.getElementById('group-filter');
   const searchInput = document.getElementById('search');
-  const statusFilter = document.getElementById('status-filter');
+  let statusFilter = 'all';
+  let layoutMode = 'grid';
+  let selectedIdx = 0;
 
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove('show'), 2000);
+  }
   function loadOverrides() {
     try {
       const raw = localStorage.getItem(storageKey);
@@ -1681,11 +1906,10 @@ main { padding:16px 20px 40px; }
       const map = JSON.parse(raw);
       clips.forEach(c => {
         const o = map[clipKey(c)];
-        if (o) {
-          if (o.reviewVerdict === 'correct' || o.reviewVerdict === 'wrong' || o.reviewVerdict === 'unset') c.reviewVerdict = o.reviewVerdict;
-          if (Array.isArray(o.tags)) c.tags = o.tags.filter(t => typeof t === 'string' && t.trim());
-          if (typeof o.groupId === 'string') c.groupId = o.groupId;
-        }
+        if (!o) return;
+        if (o.reviewVerdict === 'correct' || o.reviewVerdict === 'wrong' || o.reviewVerdict === 'unset') c.reviewVerdict = o.reviewVerdict;
+        if (Array.isArray(o.tags)) c.tags = o.tags.filter(t => typeof t === 'string' && t.trim());
+        if (typeof o.groupId === 'string') c.groupId = o.groupId;
       });
     } catch (_) {}
   }
@@ -1701,7 +1925,11 @@ main { padding:16px 20px 40px; }
     if (!c._src) return '';
     return c._src.split('/').map(seg => seg === '..' || seg === '.' ? seg : encodeURIComponent(seg)).join('/');
   }
-  function verdictLabel(v) { return v === 'correct' ? '正确' : v === 'wrong' ? '错误' : '未判定'; }
+  function verdictPill(v) {
+    if (v === 'correct') return '<span class="pill pill-ok">正确</span>';
+    if (v === 'wrong') return '<span class="pill pill-bad">错误</span>';
+    return '<span class="pill pill-neutral">未判定</span>';
+  }
   function groupList() {
     const seen = new Set();
     clips.forEach(c => { if (c.groupId && c.groupId.trim()) seen.add(c.groupId.trim()); });
@@ -1714,175 +1942,319 @@ main { padding:16px 20px 40px; }
     groupFilter.innerHTML = '<option value="all">全部分组</option>' + groups.map(g => '<option value="' + escapeHtml(g) + '">' + escapeHtml(g) + '</option>').join('');
     groupFilter.value = groups.includes(current) ? current : 'all';
   }
+  function renderGroupDist() {
+    const wrap = document.getElementById('group-dist-wrap');
+    const track = document.getElementById('group-dist-track');
+    const legend = document.getElementById('group-dist-legend');
+    const countsByGroup = {};
+    clips.forEach(c => {
+      const k = (c.groupId && c.groupId.trim()) ? c.groupId.trim() : '未分组';
+      countsByGroup[k] = (countsByGroup[k] || 0) + 1;
+    });
+    const entries = Object.entries(countsByGroup).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'));
+    if (!clips.length) { wrap.classList.add('hidden'); return; }
+    wrap.classList.remove('hidden');
+    const shades = ['#1b6c80', '#2c8296', '#4697a9', '#64adbd', '#84c2cf', '#a6d5df', '#c6e5ec'];
+    track.innerHTML = '';
+    legend.innerHTML = '';
+    entries.forEach(([name, count], i) => {
+      const col = shades[Math.min(i, shades.length - 1)];
+      const seg = document.createElement('button');
+      seg.type = 'button';
+      seg.className = 'dist-seg';
+      seg.style.flexGrow = String(count);
+      seg.style.background = col;
+      seg.title = name + ' (' + count + ' 条)';
+      seg.addEventListener('click', () => {
+        if (name !== '未分组') { groupFilter.value = groupFilter.value === name ? 'all' : name; applyFilters(); }
+      });
+      track.appendChild(seg);
+      if (i < 8) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'dist-chip';
+        chip.innerHTML = '<i style="background:' + col + '"></i><span>' + escapeHtml(name) + ' ' + count + '</span>';
+        chip.addEventListener('click', () => {
+          if (name !== '未分组') { groupFilter.value = groupFilter.value === name ? 'all' : name; applyFilters(); }
+        });
+        legend.appendChild(chip);
+      }
+    });
+  }
   function updateStats() {
     const counts = { correct: 0, wrong: 0, unset: 0 };
     clips.forEach(c => counts[c.reviewVerdict]++);
+    const reviewed = counts.correct + counts.wrong;
     document.getElementById('stat-total').textContent = clips.length;
     document.getElementById('stat-correct').textContent = counts.correct;
     document.getElementById('stat-wrong').textContent = counts.wrong;
     document.getElementById('stat-unset').textContent = counts.unset;
     document.getElementById('stat-groups').textContent = groupList().length;
+    document.getElementById('nav-count').textContent = clips.length;
+    document.getElementById('top-queue-pill').textContent = '待审 ' + counts.unset;
+    document.getElementById('reviewed-progress-label').textContent = '已复核 ' + reviewed + ' / ' + clips.length;
+    document.getElementById('c-all').textContent = clips.length;
+    document.getElementById('c-correct').textContent = counts.correct;
+    document.getElementById('c-wrong').textContent = counts.wrong;
+    document.getElementById('c-unset').textContent = counts.unset;
+    renderGroupDist();
+  }
+  function filteredIndices() {
+    const q = (searchInput.value || '').trim().toLowerCase();
+    const group = groupFilter.value || 'all';
+    const out = [];
+    clips.forEach((c, idx) => {
+      const hay = [c.clipId, c.fileName, c.groupId, c.clipPath, ...c.tags].filter(Boolean).join(' ').toLowerCase();
+      if ((statusFilter === 'all' || c.reviewVerdict === statusFilter) && (group === 'all' || c.groupId === group) && (!q || hay.includes(q))) out.push(idx);
+    });
+    return out;
   }
   function applyFilters() {
-    const q = (searchInput.value || '').trim().toLowerCase();
-    const status = statusFilter.value || 'all';
-    const group = groupFilter.value || 'all';
-    let visible = 0;
-    clips.forEach((c, idx) => {
-      const card = grid.querySelector('.card[data-index="' + idx + '"]');
-      if (!card) return;
-      const haystack = [c.clipId, c.fileName, c.groupId, c.clipPath, ...c.tags].filter(Boolean).join(' ').toLowerCase();
-      const show = (status === 'all' || c.reviewVerdict === status)
-        && (group === 'all' || c.groupId === group)
-        && (!q || haystack.includes(q));
-      card.style.display = show ? '' : 'none';
-      if (show) visible++;
-    });
-    const empty = document.getElementById('empty-hint');
-    if (empty) empty.style.display = visible === 0 ? '' : 'none';
+    const vis = filteredIndices();
+    const set = new Set(vis);
+    grid.querySelectorAll('.card').forEach(el => el.style.display = set.has(Number(el.dataset.index)) ? '' : 'none');
+    tbody.querySelectorAll('tr').forEach(el => el.style.display = set.has(Number(el.dataset.index)) ? '' : 'none');
+    document.getElementById('empty-hint').classList.toggle('hidden', vis.length > 0);
+    grid.classList.toggle('hidden', layoutMode !== 'grid' || !vis.length);
+    document.getElementById('list-wrap').classList.toggle('hidden', layoutMode !== 'list' || !vis.length);
+  }
+  function selectIdx(idx, scroll) {
+    selectedIdx = idx;
+    grid.querySelectorAll('.card').forEach(el => el.classList.toggle('selected', Number(el.dataset.index) === idx));
+    tbody.querySelectorAll('tr').forEach(el => el.style.background = Number(el.dataset.index) === idx ? 'var(--raised)' : '');
+    const el = document.querySelector((layoutMode === 'grid' ? '#grid .card' : '#list-tbody tr') + '[data-index="' + idx + '"]');
+    if (el && scroll) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function setVerdict(idx, v) {
+    const c = clips[idx];
+    if (!c) return;
+    c.reviewVerdict = v;
+    const card = grid.querySelector('.card[data-index="' + idx + '"]');
+    if (card) {
+      card.classList.remove('correct', 'wrong');
+      if (v === 'correct' || v === 'wrong') card.classList.add(v);
+      card.querySelector('.verdict-slot').innerHTML = verdictPill(v);
+      card.querySelectorAll('[data-verdict]').forEach(b => b.classList.toggle('active', b.dataset.verdict === v));
+    }
+    const row = tbody.querySelector('tr[data-index="' + idx + '"]');
+    if (row) {
+      row.querySelector('.verdict-slot').innerHTML = verdictPill(v);
+      row.querySelectorAll('[data-verdict]').forEach(b => b.classList.toggle('active', b.dataset.verdict === v));
+    }
+    saveOverrides();
+    updateStats();
+    applyFilters();
+  }
+  function seekClip(idx) {
+    const c = clips[idx];
+    if (layoutMode !== 'grid') setLayout('grid');
+    const el = grid.querySelector('.card[data-index="' + idx + '"] video');
+    if (el) {
+      try { el.currentTime = c && c.shotInClip != null ? Math.max(0, Number(c.shotInClip) - 2.0) : 0; el.play().catch(() => {}); } catch (_) {}
+    }
+    selectIdx(idx, true);
+  }
+  function setLayout(mode) {
+    layoutMode = mode;
+    document.getElementById('mode-grid').classList.toggle('active', mode === 'grid');
+    document.getElementById('mode-list').classList.toggle('active', mode === 'list');
+    applyFilters();
   }
   function renderTags(card, c) {
-    const list = card.querySelector('.tag-list');
-    list.innerHTML = c.tags.map((t, i) =>
-      '<span class="tag">' + escapeHtml(t) + '<button type="button" title="移除标签" data-remove-tag="' + i + '">×</button></span>'
+    card.querySelector('.tag-list').innerHTML = c.tags.map((t, i) =>
+      '<span class="tag">' + escapeHtml(t) + '<button type="button" aria-label="移除标签" data-remove-tag="' + i + '">×</button></span>'
     ).join('');
-  }
-  function updateCardVerdict(card, c) {
-    card.classList.remove('correct', 'wrong');
-    if (c.reviewVerdict === 'correct') card.classList.add('correct');
-    if (c.reviewVerdict === 'wrong') card.classList.add('wrong');
-    card.querySelector('.badge').textContent = verdictLabel(c.reviewVerdict);
-    card.querySelectorAll('[data-verdict]').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.verdict === c.reviewVerdict);
-    });
-  }
-  function buildCard(c, idx) {
-    const card = document.createElement('article');
-    card.className = 'card';
-    card.dataset.index = String(idx);
-    card.innerHTML =
-      '<div class="video-wrap">' +
-        '<video controls preload="metadata" playsinline></video>' +
-        '<div class="video-error">无法加载片段预览<br>请检查 clipPath 文件是否仍存在</div>' +
-        '<div class="badge"></div>' +
-      '</div>' +
-      '<div class="card-body">' +
-        '<div class="meta">' +
-          '<strong>#' + (idx + 1) + ' ' + escapeHtml(c.clipId || c.fileName || 'clip') + '</strong>' +
-          (c.fileName ? '<span>' + escapeHtml(c.fileName) + '</span>' : '') +
-          (c.shotInClip != null ? '<span>进球点 ' + Number(c.shotInClip).toFixed(2) + 's</span>' : '') +
-          '<span class="duration"></span>' +
-        '</div>' +
-        '<div class="row verdict-row">' +
-          '<button type="button" class="ok" data-verdict="correct">✓ 正确</button>' +
-          '<button type="button" class="bad" data-verdict="wrong">✕ 错误</button>' +
-          '<button type="button" class="unset" data-verdict="unset">未判定</button>' +
-        '</div>' +
-        '<div class="row tags-row"><span class="label">标签</span><span class="tag-list"></span><input class="tag-input" maxlength="40" placeholder="标签 + 回车"></div>' +
-        '<div class="row group-row"><span class="label">分组</span><input class="group-input" list="group-options" maxlength="80" placeholder="选择或输入分组"></div>' +
-        '<div class="path" title="' + escapeHtml(c.clipPath) + '">' + escapeHtml(c.clipPath) + '</div>' +
-      '</div>';
-    const video = card.querySelector('video');
-    video.src = clipSrc(c);
-    video.addEventListener('loadedmetadata', () => {
-      if (Number.isFinite(video.duration)) card.querySelector('.duration').textContent = video.duration.toFixed(1) + 's';
-    });
-    video.addEventListener('error', () => {
-      card.querySelector('.video-error').style.display = 'flex';
-    });
-    card.querySelectorAll('[data-verdict]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        c.reviewVerdict = btn.dataset.verdict;
-        updateCardVerdict(card, c);
-        saveOverrides();
-        updateStats();
-        applyFilters();
-      });
-    });
-    const tagList = card.querySelector('.tag-list');
-    tagList.addEventListener('click', (ev) => {
-      const btn = ev.target.closest('[data-remove-tag]');
-      if (!btn) return;
-      c.tags.splice(Number(btn.dataset.removeTag), 1);
-      renderTags(card, c);
-      saveOverrides();
-      applyFilters();
-    });
-    const tagInput = card.querySelector('.tag-input');
-    tagInput.addEventListener('keydown', (ev) => {
-      if (ev.key !== 'Enter') return;
-      ev.preventDefault();
-      const value = tagInput.value.trim();
-      if (!value) return;
-      if (!c.tags.includes(value)) c.tags.push(value);
-      tagInput.value = '';
-      renderTags(card, c);
-      saveOverrides();
-      applyFilters();
-    });
-    const groupInput = card.querySelector('.group-input');
-    groupInput.value = c.groupId || '';
-    groupInput.addEventListener('change', () => {
-      c.groupId = groupInput.value.trim();
-      saveOverrides();
-      refreshGroupOptions();
-      updateStats();
-      applyFilters();
-    });
-    renderTags(card, c);
-    updateCardVerdict(card, c);
-    return card;
   }
   function render() {
     grid.innerHTML = '';
-    clips.forEach((c, idx) => grid.appendChild(buildCard(c, idx)));
-    const empty = document.createElement('div');
-    empty.className = 'empty';
-    empty.id = 'empty-hint';
-    empty.textContent = '没有符合筛选条件的片段';
-    empty.style.display = 'none';
-    grid.appendChild(empty);
+    tbody.innerHTML = '';
+    clips.forEach((c, idx) => {
+      const card = document.createElement('article');
+      card.className = 'card' + (c.reviewVerdict === 'correct' || c.reviewVerdict === 'wrong' ? ' ' + c.reviewVerdict : '') + (idx === selectedIdx ? ' selected' : '');
+      card.dataset.index = String(idx);
+      const displayName = c.fileName || (c.clipId ? c.clipId.split('/').pop() : ('clip_' + (idx + 1)));
+      card.innerHTML =
+        '<div class="video-wrap">' +
+          '<video controls preload="metadata" playsinline></video>' +
+          '<div class="video-error">' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 9l5 3-5 3V9z"/></svg>' +
+            '<div class="video-err-title">浏览器暂不支持预览该编码</div>' +
+            '<div class="video-err-sub">' + escapeHtml(displayName) + '</div>' +
+            '<button type="button" class="btn btn-sm" data-copy-path="1">复制路径</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card-body">' +
+          '<div class="card-head">' +
+            '<strong class="card-title" title="' + escapeHtml(c.clipId || c.clipPath || displayName) + '">' + escapeHtml(displayName) + '</strong>' +
+            '<span class="verdict-slot">' + verdictPill(c.reviewVerdict) + '</span>' +
+          '</div>' +
+          '<div class="card-submeta">' +
+            '<div class="card-submeta-left">' +
+              (c.shotInClip != null ? '<span>进球点 ' + Number(c.shotInClip).toFixed(2) + 's</span>' : '<span>–</span>') +
+              '<span class="duration"></span>' +
+            '</div>' +
+            '<button type="button" class="btn btn-sm btn-ghost" data-seek="1" style="height:24px;padding:0 6px;">跳到进球</button>' +
+          '</div>' +
+          '<div class="verdict-row">' +
+            '<button type="button" class="btn btn-sm btn-pos' + (c.reviewVerdict === 'correct' ? ' active' : '') + '" data-verdict="correct">正确</button>' +
+            '<button type="button" class="btn btn-sm btn-neg' + (c.reviewVerdict === 'wrong' ? ' active' : '') + '" data-verdict="wrong">错误</button>' +
+            '<button type="button" class="btn btn-sm btn-neutral' + (c.reviewVerdict === 'unset' ? ' active' : '') + '" data-verdict="unset">未定</button>' +
+          '</div>' +
+          '<div class="r-fields">' +
+            '<input class="tag-input" maxlength="40" placeholder="添加标签后回车" />' +
+            '<input class="group-input" list="group-options" maxlength="80" placeholder="分组名称" />' +
+          '</div>' +
+          '<div class="tag-list"></div>' +
+        '</div>';
+      const video = card.querySelector('video');
+      video.src = clipSrc(c);
+      video.addEventListener('loadedmetadata', () => {
+        if (Number.isFinite(video.duration)) card.querySelector('.duration').textContent = '· ' + video.duration.toFixed(1) + 's';
+      });
+      video.addEventListener('error', () => { card.querySelector('.video-wrap').classList.add('is-error'); });
+      card.querySelector('[data-copy-path]').addEventListener('click', ev => {
+        ev.stopPropagation();
+        const p = c.clipPath || c.fileName || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(p).then(() => toast('已复制路径')).catch(() => toast(p));
+        } else toast(p);
+      });
+      card.addEventListener('click', () => selectIdx(idx, false));
+      card.querySelector('[data-seek]').addEventListener('click', () => seekClip(idx));
+      card.querySelectorAll('[data-verdict]').forEach(btn => btn.addEventListener('click', () => setVerdict(idx, btn.dataset.verdict)));
+      const tagInput = card.querySelector('.tag-input');
+      tagInput.addEventListener('keydown', ev => {
+        if (ev.key !== 'Enter') return;
+        ev.preventDefault();
+        const val = tagInput.value.trim();
+        if (!val) return;
+        if (!c.tags.includes(val)) c.tags.push(val);
+        tagInput.value = '';
+        renderTags(card, c);
+        saveOverrides();
+        applyFilters();
+      });
+      card.querySelector('.tag-list').addEventListener('click', ev => {
+        const btn = ev.target.closest('[data-remove-tag]');
+        if (!btn) return;
+        c.tags.splice(Number(btn.dataset.removeTag), 1);
+        renderTags(card, c);
+        saveOverrides();
+        applyFilters();
+      });
+      const groupInput = card.querySelector('.group-input');
+      groupInput.value = c.groupId || '';
+      groupInput.addEventListener('change', () => {
+        c.groupId = groupInput.value.trim();
+        saveOverrides();
+        refreshGroupOptions();
+        updateStats();
+        applyFilters();
+      });
+      renderTags(card, c);
+      grid.appendChild(card);
+
+      const tr = document.createElement('tr');
+      tr.dataset.index = String(idx);
+      tr.innerHTML =
+        '<td class="mono td-ellipsis" title="' + escapeHtml(c.clipId || '') + '">' + escapeHtml(c.fileName || c.clipId || ('#' + (idx + 1))) + '</td>' +
+        '<td class="td-ellipsis" title="' + escapeHtml(c.clipPath || '') + '">' + escapeHtml(c.clipPath ? c.clipPath.split('/').slice(-2, -1)[0] || '–' : '–') + '</td>' +
+        '<td><span class="verdict-slot">' + verdictPill(c.reviewVerdict) + '</span></td>' +
+        '<td>' + escapeHtml(c.groupId || '–') + '</td>' +
+        '<td class="tr mono">' + (c.shotInClip != null ? Number(c.shotInClip).toFixed(2) + 's' : '–') + '</td>' +
+        '<td><div class="verdict-row">' +
+          '<button type="button" class="btn btn-sm btn-pos' + (c.reviewVerdict === 'correct' ? ' active' : '') + '" data-verdict="correct">正确</button>' +
+          '<button type="button" class="btn btn-sm btn-neg' + (c.reviewVerdict === 'wrong' ? ' active' : '') + '" data-verdict="wrong">错误</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-seek="1">定位</button>' +
+        '</div></td>';
+      tr.querySelectorAll('[data-verdict]').forEach(btn => btn.addEventListener('click', () => setVerdict(idx, btn.dataset.verdict)));
+      tr.querySelector('[data-seek]').addEventListener('click', () => seekClip(idx));
+      tbody.appendChild(tr);
+    });
     refreshGroupOptions();
     updateStats();
     applyFilters();
   }
-  function exportManifest() {
-    const out = clips.map(c => {
-      const o = {};
-      Object.keys(c).forEach(k => { if (!k.startsWith('_')) o[k] = c[k]; });
-      return o;
-    });
-    const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+  function downloadJson(obj, name) {
+    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'clips_manifest_reviewed.json';
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
+  function exportManifest() {
+    downloadJson(clips.map(c => { const o = {}; Object.keys(c).forEach(k => { if (!k.startsWith('_')) o[k] = c[k]; }); return o; }), 'clips_manifest_reviewed.json');
+    toast('已导出 clips_manifest_reviewed.json');
+  }
+  function exportAiReview() {
+    const counts = { total: clips.length, correct: 0, wrong: 0, unset: 0 };
+    const items = clips.map(c => { counts[c.reviewVerdict]++; const o = {}; Object.keys(c).forEach(k => { if (!k.startsWith('_')) o[k] = c[k]; }); return o; });
+    downloadJson({
+      schemaVersion: 1,
+      manifest: DATA.manifest || '',
+      exportedAt: new Date().toISOString(),
+      summary: counts,
+      promptHint: '请基于 clipPath/shotInClip/localVerdict 逐条复核进球真伪（排查砸筐弹飞、擦板未进、三不沾误检），并回填 reviewVerdict (correct|wrong)。',
+      items,
+    }, 'ai_review_manifest.json');
+    toast('已导出 ai_review_manifest.json');
+  }
+  const cmdHintText = 'cliphoop review --manifest "' + (DATA.manifest || 'clips_manifest.json') + '" --json';
+  document.getElementById('cmd-hint').textContent = cmdHintText;
   document.getElementById('page-title').textContent = DATA.title || 'ClipHoop 审片工作台';
+  document.getElementById('topbar-title').textContent = DATA.title || '审片工作台';
   document.getElementById('manifest-path').textContent = DATA.manifest || '';
   document.getElementById('export-btn').addEventListener('click', exportManifest);
+  document.getElementById('export-ai-btn').addEventListener('click', exportAiReview);
+  document.getElementById('copy-cmd-btn').addEventListener('click', () => {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(cmdHintText).then(() => toast('已复制命令')).catch(() => toast('请手动复制'));
+    }
+  });
+  document.getElementById('mode-grid').addEventListener('click', () => setLayout('grid'));
+  document.getElementById('mode-list').addEventListener('click', () => setLayout('list'));
+  document.querySelectorAll('.utabs .utab[data-filter]').forEach(tab => {
+    tab.addEventListener('click', () => {
+      statusFilter = tab.dataset.filter;
+      document.querySelectorAll('.utabs .utab[data-filter]').forEach(t => t.classList.toggle('active', t === tab));
+      applyFilters();
+    });
+  });
+  document.addEventListener('keydown', e => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    const vis = filteredIndices();
+    if (!vis.length) return;
+    if (e.key === 'ArrowRight' || e.key === 'j' || e.key === 'J') { e.preventDefault(); selectIdx(vis[(vis.indexOf(selectedIdx) + 1) % vis.length], true); }
+    else if (e.key === 'ArrowLeft' || e.key === 'k' || e.key === 'K') { e.preventDefault(); selectIdx(vis[(vis.indexOf(selectedIdx) - 1 + vis.length) % vis.length], true); }
+    else if (e.key === ' ') {
+      e.preventDefault();
+      const el = grid.querySelector('.card[data-index="' + selectedIdx + '"] video');
+      if (el) { if (el.paused) el.play().catch(() => {}); else el.pause(); }
+    }
+    else if (e.key === '1' || e.key === 'y' || e.key === 'Y') { e.preventDefault(); setVerdict(selectedIdx, 'correct'); }
+    else if (e.key === '2' || e.key === 'n' || e.key === 'N') { e.preventDefault(); setVerdict(selectedIdx, 'wrong'); }
+    else if (e.key === '0') { e.preventDefault(); setVerdict(selectedIdx, 'unset'); }
+    else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); seekClip(selectedIdx); }
+  });
   searchInput.addEventListener('input', applyFilters);
-  statusFilter.addEventListener('change', applyFilters);
   groupFilter.addEventListener('change', applyFilters);
   document.getElementById('reset-btn').addEventListener('click', () => {
     if (!window.confirm('确定重置本页所有判定、标签和分组修改吗？')) return;
     try { localStorage.removeItem(storageKey); } catch (_) {}
-    clips.forEach((c, i) => {
-      c.reviewVerdict = original[i].reviewVerdict;
-      c.tags = original[i].tags.slice();
-      c.groupId = original[i].groupId;
-    });
+    clips.forEach((c, i) => { c.reviewVerdict = original[i].reviewVerdict; c.tags = original[i].tags.slice(); c.groupId = original[i].groupId; });
     render();
+    toast('已重置标注');
   });
-  document.getElementById('import-input').addEventListener('change', async (ev) => {
+  document.getElementById('import-input').addEventListener('change', async ev => {
     const file = ev.target.files && ev.target.files[0];
     if (!file) return;
     try {
       const parsed = JSON.parse(await file.text());
-      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.clips) ? parsed.clips : []);
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.clips) ? parsed.clips : (Array.isArray(parsed.items) ? parsed.items : []));
       const byKey = {};
       arr.forEach(item => { if (item && (item.clipId || item.fileName)) byKey[String(item.clipId || item.fileName)] = item; });
       clips.forEach(c => {
@@ -1894,9 +2266,8 @@ main { padding:16px 20px 40px; }
       });
       saveOverrides();
       render();
-    } catch (err) {
-      window.alert('导入失败：' + err.message);
-    }
+      toast('已导入标注');
+    } catch (err) { window.alert('导入失败：' + err.message); }
   });
   loadOverrides();
   render();
@@ -1904,8 +2275,9 @@ main { padding:16px 20px 40px; }
 </script>
 </body>
 </html>
-"####;
+"#####;
     let html = template
+        .replace("__LOGO_DATA_URI__", &logo_uri)
         .replace("__TITLE__", &escape_html_text(&title))
         .replace("__DATA_JSON__", &data_json);
     std::fs::write(&output_path, html)
@@ -2215,11 +2587,14 @@ fn run_analyze_inner(
                         rep.record_event(jobs::ProgressEventItem {
                             index: live_event_idx,
                             timestamp: *timestamp,
+                            start: Some((*timestamp - 4.0).max(0.0)),
+                            end: Some(*timestamp + 2.0),
                             status: local_status_str(*verdict).to_string(),
                             verdict: Some(format!("{verdict:?}").to_lowercase()),
                             probability: None,
                             outcome: None,
                             clip: None,
+                            evidence: None,
                         });
                     }
                     _ => {}
@@ -2379,6 +2754,8 @@ fn run_analyze_inner(
             .map(|e| jobs::ProgressEventItem {
                 index: e.index,
                 timestamp: e.timestamp,
+                start: Some(e.start),
+                end: Some(e.end),
                 status: e.status.to_string(),
                 verdict: Some(format!("{:?}", e.verdict).to_lowercase()),
                 probability: e.ai_decision.as_ref().and_then(|a| a.probability),
@@ -2388,6 +2765,10 @@ fn run_analyze_inner(
                     .and_then(|a| a.outcome)
                     .map(|o| format!("{o:?}")),
                 clip: None,
+                evidence: e
+                    .evidence
+                    .as_ref()
+                    .and_then(|v| serde_json::to_value(v).ok()),
             })
             .collect();
         let ai_counters = ai_decision_report
@@ -2840,6 +3221,8 @@ fn run_analyze_scan_mode(
             .map(|e| jobs::ProgressEventItem {
                 index: e.index,
                 timestamp: e.timestamp,
+                start: Some(e.start),
+                end: Some(e.end),
                 status: e.status.to_string(),
                 verdict: Some(format!("{:?}", e.verdict).to_lowercase()),
                 probability: e.ai_decision.as_ref().and_then(|a| a.probability),
@@ -2849,6 +3232,10 @@ fn run_analyze_scan_mode(
                     .and_then(|a| a.outcome)
                     .map(|o| format!("{o:?}")),
                 clip: None,
+                evidence: e
+                    .evidence
+                    .as_ref()
+                    .and_then(|v| serde_json::to_value(v).ok()),
             })
             .collect();
         let ai_counters = Some(jobs::ProgressAiCounters {
@@ -3907,6 +4294,8 @@ mod tests {
         assert!(html.contains("group_B"));
         assert!(html.contains("误检"));
         assert!(html.contains("clips_manifest_reviewed.json"));
+        assert!(html.contains("ai_review_manifest.json"));
+        assert!(html.contains("export-ai-btn"));
 
         let bad_manifest = tmp.join("bad_manifest.json");
         std::fs::write(
