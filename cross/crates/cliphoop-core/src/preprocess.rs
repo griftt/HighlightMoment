@@ -64,20 +64,19 @@ impl LetterboxParams {
 
     /// Maps model-space `(x1, y1, x2, y2)` in `0..dst_w x 0..dst_h` back to full-frame normalized `[0, 1]` bbox.
     pub fn unmap_xyxy(&self, x1: f64, y1: f64, x2: f64, y2: f64) -> BoundingBox {
-        let nx1 = (x1 - self.pad_x) / self.scaled_w;
-        let ny1 = (y1 - self.pad_y) / self.scaled_h;
-        let nx2 = (x2 - self.pad_x) / self.scaled_w;
-        let ny2 = (y2 - self.pad_y) / self.scaled_h;
+        let nx1 = ((x1 - self.pad_x) / self.scaled_w).clamp(0.0, 1.0);
+        let ny1 = ((y1 - self.pad_y) / self.scaled_h).clamp(0.0, 1.0);
+        let nx2 = ((x2 - self.pad_x) / self.scaled_w).clamp(0.0, 1.0);
+        let ny2 = ((y2 - self.pad_y) / self.scaled_h).clamp(0.0, 1.0);
         let nw = (nx2 - nx1).max(0.0);
         let nh = (ny2 - ny1).max(0.0);
 
         if let Some(roi) = self.roi {
-            BoundingBox::new(
-                roi.min_x() + nx1 * roi.width,
-                roi.min_y() + ny1 * roi.height,
-                nw * roi.width,
-                nh * roi.height,
-            )
+            let fx1 = (roi.min_x() + nx1 * roi.width).clamp(0.0, 1.0);
+            let fy1 = (roi.min_y() + ny1 * roi.height).clamp(0.0, 1.0);
+            let fx2 = (roi.min_x() + (nx1 + nw) * roi.width).clamp(0.0, 1.0);
+            let fy2 = (roi.min_y() + (ny1 + nh) * roi.height).clamp(0.0, 1.0);
+            BoundingBox::new(fx1, fy1, (fx2 - fx1).max(0.0), (fy2 - fy1).max(0.0))
         } else {
             BoundingBox::new(nx1, ny1, nw, nh)
         }

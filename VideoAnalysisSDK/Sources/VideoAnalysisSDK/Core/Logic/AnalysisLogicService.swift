@@ -75,10 +75,14 @@ public class AnalysisLogicService {
     private var consecutiveTotalMisses: Int = 0
     private var pendingJumpBox: CGRect?
     private var pendingJumpTimestamp: TimeInterval = -10.0
+    private var pendingJumpLastSeen: TimeInterval = -10.0
+    private var pendingJumpCount: Int = 0
     private let rimFallbackMissThreshold = 3
-    private let dynamicSnapAfterMisses = 4
+    private let dynamicSnapAfterMisses = 15
     private let dynamicJumpThreshold: CGFloat = 0.12
     private let dynamicJumpConfirmRadius: CGFloat = 0.06
+    private let dynamicJumpConfirmFrames = 2
+    private let dynamicJumpConfirmDuration: TimeInterval = 0.25
     private let dynamicJumpPendingExpiry: TimeInterval = 0.60
     private let dynamicHoopEMAAlpha: CGFloat = 0.35
     private let dynamicRimEMAAlpha: CGFloat = 0.30
@@ -500,8 +504,9 @@ public class AnalysisLogicService {
         guard isCalibrated, let currentRim = self.targetBox else { return }
 
         // 清理超时的跳变候选，避免相隔很久的两次单帧误检凑成一次跳变
-        if pendingJumpBox != nil && (timestamp - pendingJumpTimestamp > dynamicJumpPendingExpiry) {
+        if pendingJumpBox != nil && (timestamp - pendingJumpLastSeen > dynamicJumpPendingExpiry) {
             pendingJumpBox = nil
+            pendingJumpCount = 0
         }
 
         let hoopMinConf = max(config.inferenceConfig.confidenceThreshold, 0.25)
@@ -552,6 +557,7 @@ public class AnalysisLogicService {
         // hoop 与 rim 均未命中：累计全丢帧数并清空未确认的跳变候选
         consecutiveTotalMisses += 1
         pendingJumpBox = nil
+        pendingJumpCount = 0
     }
 
     private func selectBestDynamicCandidate(
@@ -566,12 +572,8 @@ public class AnalysisLogicService {
             return hypot(rect.midX - currentRim.midX, rect.midY - currentRim.midY) < dynamicJumpThreshold
         }
         let bestOverall = candidates.max(by: { $0.confidence < $1.confidence })
+        // 当前篮筐仍可见时保持锁定，避免同画幅邻场篮筐因短暂置信度波动抢锁横跳
         if let bestNear = near.max(by: { $0.confidence < $1.confidence }) {
-            // 仅当远处的检测置信度显著更高（如切镜后新篮筐很清晰）时才允许考虑跳变
-            if let overall = bestOverall,
-               overall.confidence > bestNear.confidence + 0.18 {
-                return overall
-            }
             return bestNear
         }
         return bestOverall
@@ -597,6 +599,7 @@ public class AnalysisLogicService {
             )
             updateZones(forHoop: smoothedHoop)
             pendingJumpBox = nil
+            pendingJumpCount = 0
             lastRimSource = .hoop
             return
         }
@@ -626,6 +629,7 @@ public class AnalysisLogicService {
             )
             updateZones(for: smoothed)
             pendingJumpBox = nil
+            pendingJumpCount = 0
             lastRimSource = .rimFallback
             return
         }
@@ -646,17 +650,23 @@ public class AnalysisLogicService {
             return true
         }
         if let pending = pendingJumpBox,
-           timestamp - pendingJumpTimestamp <= dynamicJumpPendingExpiry,
+           timestamp - pendingJumpLastSeen <= dynamicJumpPendingExpiry,
            hypot(rimAnchor.midX - pending.midX, rimAnchor.midY - pending.midY) <= dynamicJumpConfirmRadius {
-            return true
+            pendingJumpCount += 1
+            pendingJumpLastSeen = timestamp
+            return pendingJumpCount >= dynamicJumpConfirmFrames
+                && timestamp - pendingJumpTimestamp >= dynamicJumpConfirmDuration
         }
         pendingJumpBox = rimAnchor
         pendingJumpTimestamp = timestamp
+        pendingJumpLastSeen = timestamp
+        pendingJumpCount = 1
         return false
     }
 
     private func finalizeDynamicSnap(to rimBox: CGRect, sourceLabel: String, timestamp: TimeInterval) {
         pendingJumpBox = nil
+        pendingJumpCount = 0
         didSnapDynamicRim = true
         // 切镜/大幅跳变后清掉旧的穿框候选与球轨迹，避免跨镜头误判进球
         resetStageTwoState()

@@ -468,7 +468,7 @@ fn stale_pending_jump_expires_after_timeout() {
 }
 
 #[test]
-fn large_jump_requires_two_frames_and_resets_pending_goal() {
+fn large_jump_requires_sustained_confirmation_and_resets_pending_goal() {
     let initial = Rect::new(0.40, 0.20, 0.20, 0.05);
     let mut service =
         AnalysisLogicService::new(dynamic_config(CameraMode::Dynamic, Some(initial)));
@@ -481,7 +481,11 @@ fn large_jump_requires_two_frames_and_resets_pending_goal() {
     let _ = service.process_frame(&[obj("hoop", jumped, 0.85)], 0.2);
     assert!(!service.did_snap_dynamic_rim());
 
-    let emitted = service.process_frame(&[obj("hoop", jumped, 0.85)], 0.3);
+    // Brief 0.1s confirmation is still ignored so short occlusions cannot ping-pong.
+    let _ = service.process_frame(&[obj("hoop", jumped, 0.85)], 0.3);
+    assert!(!service.did_snap_dynamic_rim());
+
+    let emitted = service.process_frame(&[obj("hoop", jumped, 0.85)], 0.45);
     assert!(emitted.is_none());
     assert!(service.did_snap_dynamic_rim());
     assert_eq!(service.last_rim_source(), RimSource::Hoop);
@@ -494,16 +498,45 @@ fn large_jump_requires_two_frames_and_resets_pending_goal() {
 }
 
 #[test]
+fn dual_hoop_frame_stays_locked_when_far_hoop_has_higher_confidence() {
+    let main_hoop = Rect::new(0.424, 0.240, 0.025, 0.047);
+    let far_hoop = Rect::new(0.728, 0.310, 0.023, 0.047);
+    let mut service = AnalysisLogicService::new(dynamic_config(
+        CameraMode::Dynamic,
+        Some(AnalysisLogicService::estimate_rim_box_from_hoop(main_hoop)),
+    ));
+
+    // Even when the adjacent court hoop has much higher confidence across many frames,
+    // keep tracking the currently visible main hoop instead of ping-ponging.
+    for i in 1..=10 {
+        let t = i as f64 * 0.1;
+        let _ = service.process_frame(
+            &[obj("hoop", main_hoop, 0.35), obj("hoop", far_hoop, 0.90)],
+            t,
+        );
+        assert!(!service.did_snap_dynamic_rim());
+        assert!(service.locked_rim_box().expect("rim").mid_x() < 0.50);
+    }
+}
+
+#[test]
 fn large_jump_snaps_immediately_after_long_total_loss() {
     let initial = Rect::new(0.40, 0.20, 0.20, 0.05);
     let mut service =
         AnalysisLogicService::new(dynamic_config(CameraMode::Dynamic, Some(initial)));
-    for t in [0.1, 0.2, 0.3, 0.4] {
-        let _ = service.process_frame(&[], t);
+    // Short loss (4 frames) must NOT bypass confirmation.
+    for i in 1..=4 {
+        let _ = service.process_frame(&[], i as f64 * 0.05);
     }
-
     let new_scene = Rect::new(0.12, 0.28, 0.16, 0.12);
-    let _ = service.process_frame(&[obj("hoop", new_scene, 0.85)], 0.5);
+    let _ = service.process_frame(&[obj("hoop", new_scene, 0.85)], 0.25);
+    assert!(!service.did_snap_dynamic_rim());
+
+    // Long total loss (15 frames) allows instant snap on the new scene.
+    for i in 1..=15 {
+        let _ = service.process_frame(&[], 0.30 + i as f64 * 0.05);
+    }
+    let _ = service.process_frame(&[obj("hoop", new_scene, 0.85)], 1.10);
     assert!(service.did_snap_dynamic_rim());
     assert!(approx_eq(
         service.locked_rim_box().expect("rim").x,
@@ -557,8 +590,10 @@ fn external_dynamic_scan_locks_late_and_follows_cut() {
     let h2 = Rect::new(0.65, 0.22, 0.16, 0.14);
     let _ = service.update_dynamic_rim_for_external_scan(&[obj("hoop", h2, 0.85)], 0.500);
     assert!(!service.did_snap_dynamic_rim());
+    let _ = service.update_dynamic_rim_for_external_scan(&[obj("hoop", h2, 0.85)], 0.625);
+    assert!(!service.did_snap_dynamic_rim());
     let snapped = service
-        .update_dynamic_rim_for_external_scan(&[obj("hoop", h2, 0.85)], 0.625)
+        .update_dynamic_rim_for_external_scan(&[obj("hoop", h2, 0.85)], 0.750)
         .expect("snapped");
     assert!(service.did_snap_dynamic_rim());
     assert!(approx_eq(snapped.x, h2.x, 1e-4));
