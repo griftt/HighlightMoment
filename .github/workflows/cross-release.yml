@@ -276,7 +276,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cliphoop-android-arm64-release-apk
-          path: dist/ClipHoop_*-arm64-release.apk
+          path: dist/ClipHoop_*_arm64-release.apk
           if-no-files-found: error
 
       - name: Clean up Android signing keystore
