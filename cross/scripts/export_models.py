@@ -58,9 +58,9 @@ FORBIDDEN_OPS = frozenset({"NonZero", "NonMaxSuppression", "GatherND", "ScatterN
 OSNET_MSMT17_GDRIVE_URL = "https://drive.google.com/uc?id=112EMUfBPYeYg70w-syK6V6Mx8-Qb9Q1M"
 
 DEFAULT_SAMPLE_VIDEOS = [
-    Path.home() / "Documents/HighlightClips/TC01_far_front_1080p_0211/clip_10_301s.mp4",
+    Path.home() / "HighlightMomentData/clips/TC01_far_front_1080p_0211/clip_10_301s.mp4",
     Path.home() / "IdeaProjects/HighlightMoment/VideoAnalysisSDK/Benchmarks/ShooterGrouping1124/clips/clip_1_6s.mp4",
-    Path.home() / "Desktop/篮球/mine-核对/clips/ev01_22.94.mp4",
+    Path.home() / "HighlightMomentData/goal-regression/mine-核对/clips/ev01_22.94.mp4",
 ]
 
 DEFAULT_SEG_IMGSZ = 384
