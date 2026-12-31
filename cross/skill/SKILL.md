@@ -14,13 +14,13 @@ description: 免 Python 单文件 Rust 篮球进球检测、端侧球员分组�
   1. **本地离线检测**（`analyze`，不传 `--ai-decision`）：全程端侧状态机检测，免费、零上传。
   2. **决策模型复核**（独立 `cliphoop review --manifest clips_manifest.json`）：**必须基于当前已有视频片段**，逐个读取 `clipPath` 存在的片段并生成慢放静音复核媒体送云端裁决；不再从原视频重切，也不再重新跑检测。`analyze --ai-decision --ai-mode review` 仍保留为端侧检测 + 云端复核一体用法，但 Skill 优先走独立 `review`。
   3. **宽召回扫球 → 云端裁决**（`analyze --ai-decision --ai-mode scan`）：自动定位篮筐（固定机位）或逐帧追踪篮筐（动态机位），以 8fps 宽召回扫描篮球进入篮筐触发区的帧并聚类，**全部候选直接交云端模型裁决**，不做端侧进球状态机、无本地回退（等价旧版 `--decision-model gemini-decision-2` 流程）。
-- **HTML 片段审片页（`cliphoop review-ui`）**：基于已有 `clips_manifest.json` 生成自包含离线 HTML，支持片段视频预览、打标签、标正确/错误、修改分组；修改自动保存在浏览器，导出更新后的 `clips_manifest.json`（含 `groupId` / `reviewVerdict` / `tags`）。
+- **HTML 片段审片页（`cliphoop review-ui`）**：基于已有 `clips_manifest.json` 生成自包含离线 HTML（内嵌官方 ClipHoop Logo），顶部置顶核心统计、可点击筛选的分组分布条与 AI 复核命令；支持片段视频预览、打标签、标正确/错误、修改分组，并导出 `clips_manifest_reviewed.json` 或 `ai_review_manifest.json`（含 `promptHint`）。
 - **云端模型**：Google Gemini Decision 2（`--ai-provider gemini`，推荐）或兼容 OpenAI 多帧 VLM（`--ai-provider openai`）。
-- **原比例无损直切与 9:16 竖屏合并（`cliphoop clip` / `cliphoop merge`）**：
+- **无损直切与合并导出（`cliphoop clip` / `cliphoop merge`）**：
   - `cliphoop clip` 使用 `-c copy` 原比例无损直切（支持 `--rotate180` 无重编码写入旋转元数据）；
-  - `cliphoop merge` 自动合并重叠区间防重复镜头，支持 `--aspect original` 原比例与 `--aspect vertical-9x16` 篮筐居中竖屏合并（自动探测 VideoToolbox / NVENC / QSV / AMF 硬件编码器并回退 `libx264`）。
+  - `cliphoop merge` 自动合并重叠区间防重复镜头，支持 `--aspect original` 原比例与可选 `--aspect vertical-9x16` 篮筐居中竖屏合并（自动探测 VideoToolbox / NVENC / QSV / AMF 硬件编码器并回退 `libx264`）。
 - **端侧球员分组（`cliphoop group`）**：本地串行运行 5 个 FP16 静态图 ONNX 模型（约 75.3 MB），按投篮球员自动聚类分组，不上传视频或人脸。
-- **实时进度页与后台任务**：`analyze --out-dir <dir> --background` 持续写入 `state.json`、`analyze.log`、`progress.html` 与 `result.json`，通过 `status` / `wait` / `cancel` 管理。
+- **进度→审核一体化 HTML 与后台任务**：`analyze --out-dir <dir> --background` 持续写入 `state.json`、`analyze.log`、`progress.html` 与 `result.json`，通过 `status` / `wait` / `cancel` 管理；`progress.html` 运行时展示进度、KPI、单行云端复核汇总与进球时间分布，完成后自动停刷并切到页内「审核台」，支持导出 `ai_review_manifest.json`（含 `evidence` 与 `promptHint`）。
 
 ## 三种检测模式怎么选
 
@@ -82,7 +82,23 @@ cliphoop models verify --json
 
 ## 标准工作流（每步简短向用户汇报）
 
-**总原则：每进入或完成一步，用 1–2 句中文向用户说明“正在做什么、看到什么、下一步做什么”。分析前必须先运行 `cliphoop estimate` 汇报预估耗时；分析启动后只需将 `<out-dir>/progress.html` 路径交给用户，不要读取 HTML 内容。**
+**总原则：分析前必须先运行 `cliphoop estimate` 汇报预估耗时；分析启动后只需将 `<out-dir>/progress.html` 路径交给用户，不要读取 HTML 正文（进度读取 `state.json` / `status --json` / `result.json`）。**
+
+### 状态播报与用户确认规则
+
+| 级别 | 触发状态 / 时机 | 必须告诉用户的内容 | 是否等确认 |
+|---|---|---|---|
+| **硬卡点（停下等回复）** | 缺 `ffmpeg` / `ffprobe` 或模型校验失败 | 具体缺失项或损坏模型 | **是**，确认安装/重下 |
+| **硬卡点（停下等回复）** | 抽帧完成（`frame`） | 画面是否正立（是否需 `--rotate180`）、是否固定/移动机位、篮筐是否清晰 | **是**，确认方向与机位 |
+| **硬卡点（停下等回复）** | 开跑检测前（`estimate`） | 1/2/3 三种模式、上传差异与 API Key 要求、预估耗时与预计候选数 | **是**，未经同意严禁开云端 |
+| **硬卡点（停下等回复）** | 选择模式 2（`review`）且未知是否已有片段 | 问清是否已有切好的片段和 `clips_manifest.json` | **是**，确认路径或先跑本地检测+切片 |
+| **硬卡点（停下等回复）** | 自动校准失败（`calibrated == false` 或 `scan` 找不到框） | 明确未定位到篮筐，**禁止把 0 进球当结论**，提供 `frame-marked.jpg` / `frame-multi-grid.jpg` | **是**，确认红框后再重跑 |
+| **简短同步** | 后台任务启动（`running`） | 已切后台 + 预估耗时 + **`progress.html` 路径** | 否 |
+| **简短同步** | 阶段切换（如 `calibrating` → `scanning` → `cutting` → `evaluating`） | 刚进入的新阶段（每阶段只报 1 次） | 否 |
+| **简短同步** | 任务失败 / 异常退出 / 取消（`failed` / `cancelled`） | 失败阶段、关键报错、`analyze.log` 路径、是否已回退或排除 | 否 |
+| **简短同步** | 分析完成（`completed`） | 确认进球数 / 存疑数 / 实际耗时 + `result.json` 与 `progress.html`（已自动切至审核台）路径 + 可导出 `ai_review_manifest.json` | 否 |
+| **简短同步** | 切片 / 合并 / 分组 / 审片页完成 | 片段总数、分组数、输出路径（含 `review.html` 可导出 manifest 或 `ai_review_manifest.json`） | 否 |
+| **静默（不刷屏）** | 后台轮询中间百分比（如 `31% → 32%`） | **不在对话中刷进度条**，引导用户看 `progress.html`；仅在阶段切换、明显超时或终态时发消息 | 否 |
 
 ### 1. 环境与模型检查
 运行 `cliphoop doctor --json` 与 `cliphoop models list --json`；如有缺失模型，执行 `cliphoop models download --json`。汇报平台、可用加速后端（CoreML / DirectML / CPU）、FFmpeg 状态与 5 个 FP16 模型就绪情况。
@@ -129,7 +145,7 @@ cliphoop wait /path/to/out --timeout 600 --json
 # 中途取消
 cliphoop cancel /path/to/out --json
 ```
-把 `<out-dir>/progress.html` 路径交给用户即可（浏览器直接打开查看实时进度）。宽召回模式的进度阶段依次为：校准篮筐（`calibrating`）→ 宽召回扫球（`scanning`）→ 切取复核片段（`cutting`）→ 云端裁决（`evaluating`）→ 保存结果（`finalizing`）。
+把 `<out-dir>/progress.html` 路径交给用户即可（浏览器直接打开查看实时进度、KPI、单行云端复核汇总与进球时间分布；任务完成后自动停刷并切到页内「审核台」，可导出 `ai_review_manifest.json` 交给 AI 复核）。宽召回模式的进度阶段依次为：校准篮筐（`calibrating`）→ 宽召回扫球（`scanning`）→ 切取复核片段（`cutting`）→ 云端裁决（`evaluating`）→ 保存结果（`finalizing`）。
 
 #### 模式 3（`scan`）关键参数与行为
 - **自动定位篮筐**：固定机位下先以 8fps 采样最多 4 个 15 秒窗口自动定位篮筐（`hoop` 优先、`rim` 兜底，至少 6 次稳定聚类检测）；动态机位在扫球同时逐帧追踪篮筐。传 `--rim-box x,y,w,h` 可跳过固定机位自动定位。
@@ -185,8 +201,8 @@ cliphoop review-ui --manifest /path/to/clips_manifest.json \
   --groups /path/to/out/groups.json \
   --output /path/to/out/review.html
 ```
-- 页面支持每个片段视频预览、添加/移除标签、标「正确 / 错误 / 未判定」、修改或新建分组；顶部可按状态/分组/关键词筛选并统计。
-- 修改自动保存在浏览器 localStorage；点击「导出更新后的 manifest」下载 `clips_manifest_reviewed.json`（在原清单字段上更新 `groupId` / `reviewVerdict` / `tags`）。用新清单替换原 `clips_manifest.json` 后可继续跑 `cliphoop group` / `cliphoop review-ui` / `cliphoop review`。
+- 页面顶部置顶核心统计（待审核 / 正确 / 错误 / 总数 / 分组数）、可点击筛选的分组分布条与 `cliphoop review` 复核命令；支持每个片段视频预览（编码不兼容时提供浅灰占位与复制路径）、添加/移除标签、标「正确 / 错误 / 未判定」、修改或新建分组；可按状态/分组/关键词筛选并切换网格/列表视图。
+- 修改自动保存在浏览器 localStorage；点击「导出更新后的 manifest」下载 `clips_manifest_reviewed.json`（更新 `groupId` / `reviewVerdict` / `tags`），点击「导出 AI 复核数据 JSON」下载 `ai_review_manifest.json`（含 `promptHint`）。用新清单替换原 `clips_manifest.json` 后可继续跑 `cliphoop group` / `cliphoop review-ui` / `cliphoop review`。
 - 省略 `--groups` 时沿用清单已有 `groupId`；传入 `groups.json` 时会为未设置分组的片段预填分组。命令 stdout JSON 含 `html`、`manifest`、`clipCount`、`groups`。
 
 ## 交付清单

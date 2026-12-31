@@ -6,12 +6,20 @@ use serde::Serialize;
 
 use crate::ffmpeg::probe_video;
 
-// Empirical throughput baselines aligned with highlightmoment-cli benchmarks
-const HW_INFERENCE_FPS_1080P: f64 = 53.0;
-const HW_INFERENCE_FPS_4K: f64 = 38.0;
+// Empirical CoreML FP16 baselines calibrated across 11 real videos on Apple Silicon
+// (9x 1080p@30 near/far/dynamic + 4K@100 HEVC + short vertical clip):
+// wall_seconds ≈ LOCAL_OVERHEAD_SECS + decode_seconds + infer_seconds
+// - 1080p@30 linear fit: ~0.028s/video-sec decode + ~77.0 fps pure inference throughput
+// - Dense active-tracking windows expand base skip-rate sampling to 1.48x–2.50x
+//   (near-rim ~15.5–17.2 fps, far-rim ~23.9–24.8 fps at frame_skip=3)
+// - 4K@100 (TC05, 439.6s): 4x pixels & 3.33x source fps make decode+downscale dominant (274.1s actual)
+const HW_INFERENCE_FPS_BASE: f64 = 77.0;
+const DECODE_SECS_PER_VIDEO_SEC_1080P_30: f64 = 0.028;
 const CPU_SPEED_MULTIPLIER: f64 = 0.35;
-const DYNAMIC_MODE_TIME_MULTIPLIER: f64 = 1.25;
-const DENSE_WINDOW_OVERHEAD_FACTOR: f64 = 1.12;
+const DYNAMIC_MODE_TIME_MULTIPLIER: f64 = 1.05;
+const DENSE_SAMPLING_LOW_FACTOR: f64 = 1.48;
+const DENSE_SAMPLING_EXPECTED_FACTOR: f64 = 1.90;
+const DENSE_SAMPLING_HIGH_FACTOR: f64 = 2.50;
 
 const DECISION_SCAN_FPS_1080P: f64 = 28.8;
 const DECISION_SCAN_FPS_4K: f64 = 22.0;
@@ -33,10 +41,8 @@ const OPENAI_API_LOW_SECS: f64 = 2.5;
 const OPENAI_API_EXPECTED_SECS: f64 = 6.0;
 const OPENAI_API_HIGH_SECS: f64 = 12.0;
 
-const LOCAL_OVERHEAD_SECS: f64 = 3.0;
+const LOCAL_OVERHEAD_SECS: f64 = 2.5;
 const DECISION_OVERHEAD_SECS: f64 = 12.0;
-const LOCAL_RANGE_LOW: f64 = 0.8;
-const LOCAL_RANGE_HIGH: f64 = 1.25;
 
 /// Selectable detection mode for `cliphoop estimate`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +99,7 @@ pub struct CandidateRangeEstimate {
 #[serde(rename_all = "camelCase")]
 pub struct EstimateBreakdown {
     pub scan_seconds: f64,
+    pub decode_seconds: f64,
     pub clip_seconds: f64,
     pub review_clip_seconds: f64,
     pub final_clip_seconds: f64,
@@ -279,7 +286,6 @@ pub fn compute_estimate(
     let (resolved_ep, hw_accel) = resolve_effective_ep(opts.requested_ep, probed_eps);
     let blend = resolution_blend(meta.width, meta.height);
 
-    let base_infer_fps = interpolate(HW_INFERENCE_FPS_1080P, HW_INFERENCE_FPS_4K, blend);
     let ep_multiplier = match resolved_ep {
         ExecutionProviderKind::CoreMl
         | ExecutionProviderKind::DirectMl
@@ -287,19 +293,39 @@ pub fn compute_estimate(
         ExecutionProviderKind::Xnnpack => 0.55,
         _ => CPU_SPEED_MULTIPLIER,
     };
-    let effective_infer_fps = (base_infer_fps * ep_multiplier).max(4.0);
+    let effective_infer_fps = (HW_INFERENCE_FPS_BASE * ep_multiplier).max(4.0);
 
-    let source_fps = if meta.fps.is_finite() && meta.fps > 1.0 {
-        meta.fps.min(30.0)
+    // Full source frame rate drives decode/downscale cost even when inference skips frames.
+    let raw_source_fps = if meta.fps.is_finite() && meta.fps > 1.0 {
+        meta.fps.clamp(1.0, 240.0)
     } else {
         30.0
     };
-    let sampled_fps = source_fps.min(30.0 / frame_skip as f64) * DENSE_WINDOW_OVERHEAD_FACTOR;
+    let res_ratio_1080p = (((meta.width.max(1) as f64) * (meta.height.max(1) as f64))
+        / (1920.0 * 1080.0))
+        .clamp(0.35, 6.0);
+    let decode_fps_factor = (raw_source_fps / 30.0).max(1.0);
+    let decode_seconds =
+        effective_duration * DECODE_SECS_PER_VIDEO_SEC_1080P_30 * res_ratio_1080p * decode_fps_factor;
+
+    let source_fps = raw_source_fps.min(30.0);
+    let base_skip_fps = source_fps.min(30.0 / frame_skip as f64);
     let mode_multiplier = match opts.camera_mode {
         CameraMode::Fixed => 1.0,
         CameraMode::Dynamic => DYNAMIC_MODE_TIME_MULTIPLIER,
     };
-    let scan_seconds = (effective_duration * sampled_fps / effective_infer_fps) * mode_multiplier;
+    let sampled_low_fps = (base_skip_fps * DENSE_SAMPLING_LOW_FACTOR).min(source_fps);
+    let sampled_expected_fps = (base_skip_fps * DENSE_SAMPLING_EXPECTED_FACTOR).min(source_fps);
+    let sampled_high_fps = (base_skip_fps * DENSE_SAMPLING_HIGH_FACTOR).min(source_fps);
+
+    let local_infer_low = (effective_duration * sampled_low_fps / effective_infer_fps) * mode_multiplier;
+    let local_infer_expected =
+        (effective_duration * sampled_expected_fps / effective_infer_fps) * mode_multiplier;
+    let local_infer_high =
+        (effective_duration * sampled_high_fps / effective_infer_fps) * mode_multiplier;
+    let scan_low_seconds = decode_seconds + local_infer_low;
+    let scan_seconds = decode_seconds + local_infer_expected;
+    let scan_high_seconds = decode_seconds + local_infer_high;
 
     let (low_seconds, expected_seconds, high_seconds, breakdown, mut assumptions) =
         if opts.ai_mode.is_cloud() {
@@ -352,20 +378,33 @@ pub fn compute_estimate(
                     OPENAI_API_HIGH_SECS / concurrency as f64,
                 ),
             };
-            let (overhead, scan_low_mult, scan_high_mult) = if opts.ai_mode.is_scan() {
-                (DECISION_SCAN_OVERHEAD_SECS, 1.0, 1.0)
-            } else {
-                (DECISION_OVERHEAD_SECS, LOCAL_RANGE_LOW, LOCAL_RANGE_HIGH)
-            };
+            let (overhead, cloud_scan_low, cloud_scan_expected, cloud_scan_high, decode_out) =
+                if opts.ai_mode.is_scan() {
+                    (
+                        DECISION_SCAN_OVERHEAD_SECS,
+                        cloud_scan_seconds,
+                        cloud_scan_seconds,
+                        cloud_scan_seconds,
+                        0.0,
+                    )
+                } else {
+                    (
+                        DECISION_OVERHEAD_SECS,
+                        scan_low_seconds,
+                        scan_seconds,
+                        scan_high_seconds,
+                        decode_seconds,
+                    )
+                };
 
             let low = overhead
-                + cloud_scan_seconds * scan_low_mult
+                + cloud_scan_low
                 + cand_low as f64 * (clip_per_cand + api_low);
             let expected = overhead
-                + cloud_scan_seconds
+                + cloud_scan_expected
                 + cand_expected as f64 * (clip_per_cand + api_exp);
             let high = overhead
-                + cloud_scan_seconds * scan_high_mult
+                + cloud_scan_high
                 + cand_high as f64 * (clip_per_cand + api_high);
 
             let review_secs = cand_expected as f64 * review_clip_per_cand;
@@ -374,7 +413,8 @@ pub fn compute_estimate(
             let api_secs = cand_expected as f64 * api_exp;
 
             let breakdown = EstimateBreakdown {
-                scan_seconds: round1(cloud_scan_seconds),
+                scan_seconds: round1(cloud_scan_expected),
+                decode_seconds: round1(decode_out),
                 clip_seconds: round1(review_secs + final_secs),
                 review_clip_seconds: round1(review_secs),
                 final_clip_seconds: round1(final_secs),
@@ -439,11 +479,12 @@ pub fn compute_estimate(
             (low, expected, high, breakdown, assumptions)
         } else {
             let overhead = LOCAL_OVERHEAD_SECS;
-            let low = overhead + scan_seconds * LOCAL_RANGE_LOW;
+            let low = overhead + scan_low_seconds;
             let expected = overhead + scan_seconds;
-            let high = overhead + scan_seconds * LOCAL_RANGE_HIGH;
+            let high = overhead + scan_high_seconds;
             let breakdown = EstimateBreakdown {
                 scan_seconds: round1(scan_seconds),
+                decode_seconds: round1(decode_seconds),
                 clip_seconds: 0.0,
                 review_clip_seconds: 0.0,
                 final_clip_seconds: 0.0,
@@ -453,21 +494,22 @@ pub fn compute_estimate(
             };
             let assumptions = vec![
                 format!(
-                    "本地纯端侧模式按 {}×{} @ {:.1}fps、EP={}（预计吞吐 {:.1} 帧/秒）、frame-skip={} 估算",
+                    "本地纯端侧模式按 {}×{} @ {:.1}fps（解码系数 {:.2}×）、EP={}（推理吞吐 {:.1} 帧/秒）、frame-skip={} 估算",
                     meta.width,
                     meta.height,
-                    source_fps,
+                    raw_source_fps,
+                    decode_fps_factor * res_ratio_1080p,
                     resolved_ep.as_str(),
                     effective_infer_fps,
                     frame_skip
                 ),
-                "实际耗时受硬件算力、解码器加速、篮筐校准与稠密触发比例影响".to_string(),
+                "近机位通常接近区间下界，远机位/小篮筐与高密度回合常接近上界；4K/高帧率源已计入解码与缩放开销".to_string(),
             ];
             (low, expected, high, breakdown, assumptions)
         };
 
     if opts.camera_mode == CameraMode::Dynamic {
-        assumptions.push("动态机位（dynamic）每帧追踪篮筐，扫描耗时按固定机位约 1.25× 估算".to_string());
+        assumptions.push("动态机位（dynamic）每帧追踪篮筐，实测开销约为固定机位同场景的 1.05×".to_string());
     }
 
     Ok(EstimateReport {
@@ -709,6 +751,52 @@ mod tests {
         )
         .unwrap();
         assert!(dynamic.breakdown.scan_seconds > scan.breakdown.scan_seconds);
+    }
+
+    #[test]
+    fn calibrated_estimate_brackets_real_video_benchmarks() {
+        let base_opts = |mode: CameraMode| EstimateOptions {
+            camera_mode: mode,
+            frame_skip: 3,
+            start: None,
+            end: None,
+            requested_ep: ExecutionProviderKind::Auto,
+            ai_mode: AiMode::Local,
+            ai_provider: GoalDecisionProvider::Gemini,
+            ai_concurrency: 4,
+            clip_workers: 4,
+            ai_scan_fps: 8.0,
+        };
+        let cases = [
+            // (label, w, h, fps, dur, mode, actual_s)
+            ("0915_merged", 1920, 1080, 30.0, 600.0, CameraMode::Fixed, 144.32),
+            ("TC06_near_top", 1920, 1080, 30.0, 600.0, CameraMode::Fixed, 150.92),
+            ("TC01_far_front", 1920, 1080, 30.0, 600.0, CameraMode::Fixed, 206.68),
+            ("TC02_far_mid", 1920, 1080, 30.0, 600.0, CameraMode::Fixed, 204.70),
+            ("TC04_far", 1920, 1080, 30.0, 600.0, CameraMode::Fixed, 205.79),
+            ("TC07_dyn", 1920, 1080, 30.0, 600.0, CameraMode::Dynamic, 169.74),
+            ("TC08_dyn", 1920, 1080, 30.0, 600.0, CameraMode::Dynamic, 152.70),
+            ("TC09_dyn", 1920, 1080, 30.0, 600.0, CameraMode::Dynamic, 146.14),
+            ("0216_full", 1920, 1080, 30.0, 870.8, CameraMode::Fixed, 270.30),
+            ("TC05_4k100", 3840, 2160, 100.0, 439.6, CameraMode::Fixed, 274.14),
+            ("Download_short", 576, 894, 29.5, 18.4, CameraMode::Fixed, 6.70),
+        ];
+        for (name, w, h, fps, dur, mode, actual) in cases {
+            let meta = VideoMetadata {
+                width: w,
+                height: h,
+                fps,
+                duration: dur,
+            };
+            let rep = compute_estimate(Path::new(name), &meta, &mock_eps(true), &base_opts(mode))
+                .unwrap();
+            assert!(
+                actual >= rep.estimate.low_seconds && actual <= rep.estimate.high_seconds,
+                "{name}: actual {actual:.1}s outside [{:.1}s, {:.1}s]",
+                rep.estimate.low_seconds,
+                rep.estimate.high_seconds
+            );
+        }
     }
 
     #[test]
