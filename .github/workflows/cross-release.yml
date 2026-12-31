@@ -269,11 +269,14 @@ jobs:
 
           "$APKSIGNER" verify --print-certs "$SIGNED_APK"
 
+          mkdir -p dist
+          cp "$SIGNED_APK" "dist/$(basename "$SIGNED_APK")"
+
       - name: Upload Android Release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: cliphoop-android-arm64-release-apk
-          path: ${{ runner.temp }}/cliphoop-signed/ClipHoop_*-arm64-release.apk
+          path: dist/ClipHoop_*-arm64-release.apk
           if-no-files-found: error
 
       - name: Clean up Android signing keystore
