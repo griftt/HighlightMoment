@@ -143,10 +143,16 @@ jobs:
           java-version: "17"
 
       - name: Setup Android SDK & NDK 28
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android NDK 28
-        run: sdkmanager "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(command -v sdkmanager || ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
       - name: Setup pnpm & Node.js
         uses: pnpm/action-setup@v4
@@ -212,7 +218,7 @@ jobs:
           pnpm install --frozen-lockfile || pnpm install
           pnpm typecheck
           pnpm build
-          pnpm tauri android build --release --target aarch64 --apk
+          pnpm tauri android build --target aarch64 --apk
 
       - name: Upload Android Release APK artifact
         uses: actions/upload-artifact@v4
