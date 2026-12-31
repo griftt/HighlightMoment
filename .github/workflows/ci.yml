@@ -1,13 +1,7 @@
 name: CI
 
 on:
-  # develop 是集成/测试分支，所有功能合入这里时验证
-  # master 只在通过 PR 合入时验证（见 pull_request），直接 push 不再重复跑
-  push:
-    branches: [develop]
-    paths-ignore:
-      - '**.md'
-  pull_request:
+  # 按需手动触发，避免 PR/push 自动消耗 GitHub Actions 分钟数
   workflow_dispatch:
 
 # 同一分支连续推送时，取消上一次还没跑完的，省时间

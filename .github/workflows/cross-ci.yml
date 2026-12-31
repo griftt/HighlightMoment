@@ -1,15 +1,7 @@
 name: ClipHoop Cross-Platform CI
 
 on:
-  push:
-    branches: [main, develop]
-    paths:
-      - "cross/**"
-      - ".github/workflows/cross-ci.yml"
-  pull_request:
-    paths:
-      - "cross/**"
-      - ".github/workflows/cross-ci.yml"
+  # 按需手动触发，避免 PR/push 自动消耗 GitHub Actions 分钟数
   workflow_dispatch:
 
 concurrency:
