@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-构建 4 类多尺度/多角度篮球检测数据集 v2 (~/Desktop/篮球/finetune-4cls-v2)：
+构建 4 类多尺度/多角度篮球检测数据集 v2 (~/HighlightMomentData/train/finetune-4cls-v2)：
   0: basketball
   1: rim         (纯铁圈)
   2: person      (player / referee)
   3: hoop        (铁圈 + 篮网)
 
 数据来源（Download.mp4 与 抖音篮球视频.mp4 严格不进入训练）：
-  1. 底盘：~/Desktop/篮球/finetune-1213-mix              (430 train / 76 val)   [GT: 0,1,2 -> 推导 3]
+  1. 底盘：~/HighlightMomentData/train/finetune-1213-mix              (430 train / 76 val)   [GT: 0,1,2 -> 推导 3]
   2. 开源：E-BARD-detection (全量)                       (1440 train / 180 val) [GT: 0,2,3 -> 推导 1]
   3. 开源：coco-20260416 (1080p 全量)                    (464 train / 96 val)   [GT: 0,1,2 -> 推导 3]
   4. 开源：coco-2025-04-02 (1080p 全量)                  (1140 train / 32 val)  [GT: 0,2,3 -> 推导 1]
@@ -30,9 +30,10 @@ from typing import Dict, List, Optional, Tuple
 
 import cv2
 
-EXT_DIR = Path.home() / "Desktop" / "篮球" / "external"
-BASE_DIR = Path.home() / "Desktop" / "篮球" / "finetune-1213-mix"
-OUT_DIR = Path.home() / "Desktop" / "篮球" / "finetune-4cls-v2"
+TRAIN_ROOT = Path.home() / "HighlightMomentData" / "train"
+EXT_DIR = TRAIN_ROOT / "external"
+BASE_DIR = TRAIN_ROOT / "finetune-1213-mix"
+OUT_DIR = TRAIN_ROOT / "finetune-4cls-v2"
 
 CLASS_NAMES = ["basketball", "rim", "person", "hoop"]
 CLASS_COLORS = {

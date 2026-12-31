@@ -9,7 +9,7 @@
 
 默认适配 Mac M3 Pro (18GB)，支持命令行参数和环境变量覆盖：
   HM_BASE_MODEL   初始权重（默认 ../models/yolo26s_3cls_mix_20261213.pt）
-  HM_DATASET_DIR  数据集目录（默认 ~/Desktop/篮球/finetune-4cls-multiangle）
+  HM_DATASET_DIR  数据集目录（默认 ~/HighlightMomentData/train/finetune-4cls-v2）
   HM_DEVICE       训练设备（auto / mps / cpu / cuda）
 """
 
@@ -20,7 +20,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BASE_MODEL = REPO_ROOT / "models" / "yolo26s_3cls_mix_20261213.pt"
-DEFAULT_DATASET_DIR = Path.home() / "Desktop" / "篮球" / "finetune-4cls-multiangle"
+DEFAULT_DATASET_DIR = Path.home() / "HighlightMomentData" / "train" / "finetune-4cls-v2"
 
 
 def ensure_data_yaml(dataset_dir: Path, nc: int = 4) -> Path:

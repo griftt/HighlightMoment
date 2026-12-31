@@ -8,16 +8,16 @@
   3: hoop        (铁圈 + 篮网，用于任意角度定位与兜底)
 
 数据来源：
-  - 底盘数据：~/Desktop/篮球/finetune-1213-mix (train=430, val=76)
+  - 底盘数据：~/HighlightMomentData/train/finetune-1213-mix (train=430, val=76)
       保留 GT: 0=basketball, 1=rim, 2=person
       补齐缺失: 3=hoop（基于 GT rim 按 E-BARD 真实 hoop 像素高宽比 1/0.87 向下延伸生成初稿）
-  - 开源数据：~/Desktop/篮球/external/e-bard-detection/extracted/yolo (train=1440, val=180, test=180)
+  - 开源数据：~/HighlightMomentData/train/external/e-bard-detection/extracted/yolo (train=1440, val=180, test=180)
       保留 GT: 0=basketball, 2=person(player+referee), 3=hoop
       补齐缺失: 1=rim（先用 yolo26s_3cls_mix_20261213.pt 在 GT hoop 上半部匹配；
                        若未检出，则取 GT hoop 顶部比例作为兜底初稿并写入 review 清单）
 
 输出目录：
-  ~/Desktop/篮球/finetune-4cls-multiangle/
+  ~/HighlightMomentData/train/finetune-4cls-multiangle/
     ├── data.yaml
     ├── images/{train,val}/
     ├── labels/{train,val}/
@@ -38,11 +38,12 @@ import cv2
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BASE_MODEL = REPO_ROOT / "models" / "yolo26s_3cls_mix_20261213.pt"
-DEFAULT_BASE_DATASET = Path.home() / "Desktop" / "篮球" / "finetune-1213-mix"
+TRAIN_ROOT = Path.home() / "HighlightMomentData" / "train"
+DEFAULT_BASE_DATASET = TRAIN_ROOT / "finetune-1213-mix"
 DEFAULT_EBARD_DATASET = (
-    Path.home() / "Desktop" / "篮球" / "external" / "e-bard-detection" / "extracted" / "yolo"
+    TRAIN_ROOT / "external" / "e-bard-detection" / "extracted" / "yolo"
 )
-DEFAULT_OUT_DATASET = Path.home() / "Desktop" / "篮球" / "finetune-4cls-multiangle"
+DEFAULT_OUT_DATASET = TRAIN_ROOT / "finetune-4cls-multiangle"
 
 CLASS_NAMES = ["basketball", "rim", "person", "hoop"]
 CLASS_COLORS = {

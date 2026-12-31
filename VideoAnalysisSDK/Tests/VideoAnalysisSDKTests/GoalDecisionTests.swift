@@ -215,8 +215,8 @@ final class GoalDecisionTests: XCTestCase {
         defer { if shouldCleanupModel { try? FileManager.default.removeItem(at: modelURL) } }
 
         let cases: [(name: String, path: String, start: TimeInterval, end: TimeInterval, expectedMode: String)] = [
-            ("0211_far_165s", "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4", 0.0, 165.0, "roi_2x"),
-            ("mine_near_120s", "/Users/grifftwu/Desktop/篮球/1213/TC05_near_top_4k100_mine.MP4", 0.0, 120.0, "full_1.5x"),
+            ("0211_far_165s", "/Users/grifftwu/HighlightMomentData/videos/1208/TC01_far_front_1080p_0211.MP4", 0.0, 165.0, "roi_2x"),
+            ("mine_near_120s", "/Users/grifftwu/HighlightMomentData/videos/1213/TC05_near_top_4k100_mine.MP4", 0.0, 120.0, "full_1.5x"),
         ]
 
         let cacheDir = FileManager.default.temporaryDirectory
@@ -350,8 +350,8 @@ final class GoalDecisionTests: XCTestCase {
         }
 
         let cases: [(name: String, path: String, start: TimeInterval, end: TimeInterval, expectedMode: GoalDecisionReviewMode, expectedW: Int, expectedH: Int)] = [
-            ("0211_far_60s", "/Users/grifftwu/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4", 0.0, 65.0, .roi2x, 720, 720),
-            ("mine_near_60s", "/Users/grifftwu/Desktop/篮球/1213/TC05_near_top_4k100_mine.MP4", 0.0, 60.0, .full1_5x, 1920, 1080),
+            ("0211_far_60s", "/Users/grifftwu/HighlightMomentData/videos/1208/TC01_far_front_1080p_0211.MP4", 0.0, 65.0, .roi2x, 720, 720),
+            ("mine_near_60s", "/Users/grifftwu/HighlightMomentData/videos/1213/TC05_near_top_4k100_mine.MP4", 0.0, 60.0, .full1_5x, 1920, 1080),
         ]
 
         for item in cases {
@@ -433,7 +433,7 @@ final class GoalDecisionTests: XCTestCase {
         defer { if shouldCleanupModel { try? FileManager.default.removeItem(at: modelURL) } }
 
         let cases: [(name: String, path: String, start: TimeInterval, end: TimeInterval, rotate180: Bool)] = [
-            ("0205_r180_1080p", "/Users/grifftwu/Desktop/篮球/0915/TC07_uncalibrated_1080p_0205.MP4", 0.0, 120.0, true),
+            ("0205_r180_1080p", "/Users/grifftwu/HighlightMomentData/videos/0915/TC07_uncalibrated_1080p_0205.MP4", 0.0, 120.0, true),
         ]
 
         let cacheDir = FileManager.default.temporaryDirectory
@@ -525,7 +525,7 @@ final class GoalDecisionTests: XCTestCase {
         let (modelURL, shouldCleanupModel) = try resolveE2EModelURL()
         defer { if shouldCleanupModel { try? FileManager.default.removeItem(at: modelURL) } }
 
-        let videoURL = URL(fileURLWithPath: "/Users/grifftwu/Desktop/篮球/1213/TC05_near_top_4k100_mine.MP4")
+        let videoURL = URL(fileURLWithPath: "/Users/grifftwu/HighlightMomentData/videos/1213/TC05_near_top_4k100_mine.MP4")
         let outDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("VideoAnalysisSDK-E2E-mine-full-\(UUID().uuidString.prefix(6))", isDirectory: true)
         let cacheDir = FileManager.default.temporaryDirectory

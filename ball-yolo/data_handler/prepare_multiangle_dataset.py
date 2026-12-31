@@ -11,7 +11,7 @@
 子命令：
   1. prelabel  用现有 yolo26s_3cls_mix_20261213.pt 对新采集的多角度图片做预标注，
                并列出未检出铁圈的图片清单，方便优先人工补标。
-  2. merge     把底盘数据集（默认 ~/Desktop/篮球/finetune-1213-mix）、新增多角度数据集、
+  2. merge     把底盘数据集（默认 ~/HighlightMomentData/train/finetune-1213-mix）、新增多角度数据集、
                外部开源 YOLO 数据集、以及纯背景难负样本安全合并为新的训练目录
                （不改动原目录），同时做口径审计（揪出疑似含篮网的异常大 rim 框）。
   3. audit     对任意 YOLO 数据集做类别统计与 rim 框口径异常检查。
@@ -49,8 +49,9 @@ DEFAULT_NAME_MAP = {
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BASE_MODEL = REPO_ROOT / "models" / "yolo26s_3cls_mix_20261213.pt"
-DEFAULT_BASE_DATASET = Path.home() / "Desktop" / "篮球" / "finetune-1213-mix"
-DEFAULT_OUT_DATASET = Path.home() / "Desktop" / "篮球" / "finetune-multiangle"
+TRAIN_ROOT = Path.home() / "HighlightMomentData" / "train"
+DEFAULT_BASE_DATASET = TRAIN_ROOT / "finetune-1213-mix"
+DEFAULT_OUT_DATASET = TRAIN_ROOT / "finetune-multiangle"
 
 
 def list_images(directory: Path) -> List[Path]:
