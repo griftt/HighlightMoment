@@ -241,11 +241,11 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
           chmod 600 "$KEYSTORE_FILE"
 
-          APK_DIR="cross/apps/cliphoop-app/src-tauri/gen/android/app/build/outputs/apk/release"
-          mapfile -t BUILT_APKS < <(find "$APK_DIR" -maxdepth 1 -type f -name "*.apk" | sort)
+          APK_ROOT="cross/apps/cliphoop-app/src-tauri/gen/android/app/build/outputs/apk"
+          mapfile -t BUILT_APKS < <(find "$APK_ROOT" -type f -name "*.apk" | sort)
           if [ "${#BUILT_APKS[@]}" -ne 1 ]; then
-            echo "Expected exactly one release APK in $APK_DIR, found ${#BUILT_APKS[@]}" >&2
-            ls -la "$APK_DIR" >&2 || true
+            echo "Expected exactly one release APK under $APK_ROOT, found ${#BUILT_APKS[@]}" >&2
+            find "$APK_ROOT" -type f >&2 || true
             exit 1
           fi
 
