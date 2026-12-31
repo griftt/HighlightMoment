@@ -26,7 +26,7 @@ ShooterGroupingUserVideo/
 
 - **进仓库的**：清单、人工标注、5 种策略结果、基线、报告页、基准代码。
 - **在本目录但不进仓库（已 ignore）**：`clips/` 17 条片段（约 1.6GB，`manifest.json` 的 `clipPath` 已指向这里）；`thumbs/`、`previews/`、`avatars/` 只影响报告页展示，可随时重新生成。
-- **仍在外部**：全场追踪读取 `sourceVideoPath`（`~/HighlightMomentData/videos/用户视频/TC03_far_topleft_4k60_0167.MP4` 原始整场视频，4.9GB），换机器时这条原视频要放回同一路径。
+- **仍在外部**：全场追踪读取 `sourceVideoPath`（`~/Desktop/篮球/用户视频/TC03_far_topleft_4k60_0167.MP4` 原始整场视频，4.9GB），换机器时这条原视频要放回同一路径。
 
 ## 回归依赖（重跑必须有）
 

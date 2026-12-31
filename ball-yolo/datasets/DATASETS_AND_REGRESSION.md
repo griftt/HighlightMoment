@@ -1,6 +1,6 @@
 # HighlightMoment 训练数据与回归测试索引
 
-> 所有训练与测试数据已统一归整至独立目录 `~/HighlightMomentData/`（目录分层：`train/`、`videos/`、`clips/`、`goal-regression/`、`shooter-grouping/`、`labels/`、`metadata-backup/`）。
+> 所有训练与测试数据集/切片/标注已统一归整至独立目录 `~/HighlightMomentData/`（`train/`、`clips/`、`goal-regression/`、`shooter-grouping/`、`labels/`、`metadata-backup/`）；`~/Desktop/篮球/` 仅存放整片原始录像。
 > 本目录集中保存**训练数据位置索引**、**固定回归测试清单**和**一键复测命令**。
 > 当前 1/2/3 阶段全量参数配置、定参依据与避坑清单见 [`docs/PIPELINE_PARAMETERS_AND_DECISIONS.md`](../../docs/PIPELINE_PARAMETERS_AND_DECISIONS.md)。
 
@@ -50,21 +50,21 @@
 
 *(注：原 `~/Downloads/Download (1).mp4` 与 `Download (2).mp4` 测试后已不在 Downloads 目录，故未写入 `regression_posneg22.json`；如后续补回手持/切镜负例与正例，可另建 `regression_handheld.json`。)*
 
-### 独立整片验证视频（`~/HighlightMomentData/videos/`）
+### 独立整片验证视频（`~/Desktop/篮球/`）
 
 | 编号 | 文件路径 | 规格 / 说明 |
 | --- | --- | --- |
-| `TC01` | `~/HighlightMomentData/videos/1208/TC01_far_front_1080p_0211.MP4` | 1080p，8.9G（远景正面） |
-| `TC02` | `~/HighlightMomentData/videos/1208/TC02_far_mid_1080p_0213.MP4` | 1080p，5.5G（远景中位） |
-| `TC03` | `~/HighlightMomentData/videos/用户视频/TC03_far_topleft_4k60_0167.MP4` | 4K 60fps，4.8G，6m08s；项目真值 9 球（源自已移除的旧版 `highlightmoment-cli` 历史实验基线）：`(24.56, 69.70, 95.16, 129.36, 210.48, 277.18, 318.95, 329.63, 356.19)` |
-| `TC04` | `~/HighlightMomentData/videos/1208/TC04_far_1080p_0212.MP4` | 1080p，5.3G（远景） |
-| `TC05` | `~/HighlightMomentData/videos/1213/TC05_near_top_4k100_mine.MP4` | 4K 100fps，4.3G（近景篮顶） |
-| `TC06` | `~/HighlightMomentData/videos/1124/TC06_near_top_1080p_0207.MP4` | 1080p，16G（近景篮顶） |
-| `TC07` | `~/HighlightMomentData/videos/0915/TC07_uncalibrated_1080p_0205.MP4` | 1080p，16G（画面倒置 180°，需开旋转） |
-| `TC08` | `~/HighlightMomentData/videos/0915/TC08_untested_1080p_0206.MP4` | 1080p，11G（未测） |
-| `TC09` | `~/HighlightMomentData/videos/1124/TC09_untested_1080p_0208.MP4` | 1080p，16G（未测） |
-| `20261223` | `~/HighlightMomentData/videos/20261223/DJI_20261223191639_0215_D.MP4` / `DJI_20261223210213_0216_D.MP4` | 1080p HEVC，共 18G（超远景基准，`0216_D` 为 `goal-regression/20261223-0216-10min` 源视频） |
-| 近景 | `~/HighlightMomentData/videos/1222/Download.mp4` | `576×894`，540 帧（近景大篮筐基准，重点帧 `#103`） |
+| `TC01` | `~/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4` | 1080p，8.9G（远景正面） |
+| `TC02` | `~/Desktop/篮球/1208/TC02_far_mid_1080p_0213.MP4` | 1080p，5.5G（远景中位） |
+| `TC03` | `~/Desktop/篮球/用户视频/TC03_far_topleft_4k60_0167.MP4` | 4K 60fps，4.8G，6m08s；项目真值 9 球（源自已移除的旧版 `highlightmoment-cli` 历史实验基线）：`(24.56, 69.70, 95.16, 129.36, 210.48, 277.18, 318.95, 329.63, 356.19)` |
+| `TC04` | `~/Desktop/篮球/1208/TC04_far_1080p_0212.MP4` | 1080p，5.3G（远景） |
+| `TC05` | `~/Desktop/篮球/1213/TC05_near_top_4k100_mine.MP4` | 4K 100fps，4.3G（近景篮顶） |
+| `TC06` | `~/Desktop/篮球/1124/TC06_near_top_1080p_0207.MP4` | 1080p，16G（近景篮顶） |
+| `TC07` | `~/Desktop/篮球/0915/TC07_uncalibrated_1080p_0205.MP4` | 1080p，16G（画面倒置 180°，需开旋转） |
+| `TC08` | `~/Desktop/篮球/0915/TC08_untested_1080p_0206.MP4` | 1080p，11G（未测） |
+| `TC09` | `~/Desktop/篮球/1124/TC09_untested_1080p_0208.MP4` | 1080p，16G（未测） |
+| `20261223` | `~/Desktop/篮球/20261223/DJI_20261223191639_0215_D.MP4` / `DJI_20261223210213_0216_D.MP4` | 1080p HEVC，共 18G（超远景基准，`0216_D` 为 `goal-regression/20261223-0216-10min` 源视频） |
+| 近景 | `~/Desktop/篮球/1222/Download.mp4` | `576×894`，540 帧（近景大篮筐基准，重点帧 `#103`） |
 
 ### 全量已标记进球切片库 & 负样本池
 

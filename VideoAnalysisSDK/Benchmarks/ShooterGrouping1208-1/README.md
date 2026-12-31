@@ -26,7 +26,7 @@ ShooterGrouping1208-1/
 
 - **进仓库的**：清单、人工标注、5 种策略结果、基线、报告页、基准代码（纯文本，约几百 KB）。
 - **在本目录但不进仓库（已 ignore）**：`clips/` 30 条片段（约 810MB，`manifest.json` 的 `clipPath` 已指向这里）；`thumbs/`、`previews/`、`avatars/` 只影响报告页展示，可随时重新生成。
-- **仍在外部**：全场追踪读取 `sourceVideoPath`（`~/HighlightMomentData/videos/1208/TC01_far_front_1080p_0211.MP4` 原始整场视频），换机器时这条原视频要放回同一路径。
+- **仍在外部**：全场追踪读取 `sourceVideoPath`（`~/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4` 原始整场视频），换机器时这条原视频要放回同一路径。
 
 ## 回归依赖（重跑必须有）
 

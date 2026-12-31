@@ -2,7 +2,7 @@
 
 测试环境：`VideoAnalysisSDK`（原生 `AVFoundation` 送审导出 + 系统 `AnalysisLogicService` 篮筐校准 + `models/yolo26s_3cls_mix_20261213.mlpackage` + `GeminiDecision2Strategy` + `confirmThreshold=0.85`）。
 
-> 原始录像文件已统一归整至 `~/HighlightMomentData/videos/`，并按以下 `TC01`–`TC09` 规范重命名（保留各自子目录与 `.MP4` 扩展名）。
+> 原始录像文件统一存放在 `~/Desktop/篮球/`（仅放整片原片），并按以下 `TC01`–`TC09` 规范重命名（保留各自子目录与 `.MP4` 扩展名）。
 
 ## 用例清单与实测结果
 
