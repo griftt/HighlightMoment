@@ -3,7 +3,7 @@
   One-click installer for single-file ClipHoop CLI (Windows x64) with strict SHA-256 verification.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts/install_cliphoop.ps1
-  powershell -ExecutionPolicy Bypass -File scripts/install_cliphoop.ps1 -Version v0.1.0
+  powershell -ExecutionPolicy Bypass -File scripts/install_cliphoop.ps1 -Version cliphoop-v0.1.0
 #>
 [CmdletBinding()]
 param(

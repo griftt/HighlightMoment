@@ -45,6 +45,16 @@
 
 安装步骤见开头的 **安装（首次打开必看）**。不想下载编译好的包，也可以从源码运行，见下方 [从源码运行](#从源码运行)。
 
+### 免费安装 AI Agent Skill（`cliphoop-cli`，macOS / Windows）
+
+如果想在 **Claude Code / Cursor / Codex / Antigravity** 等 AI Agent 中用自然语言驱动免 Python 单文件 Rust CLI（`cliphoop`）检测进球、按球员分组并剪辑导出，可通过 `skills.sh` 一键免费安装：
+
+```bash
+npx skills add griftt/HighlightMoment --skill cliphoop-cli
+```
+
+安装完成后按 [skills/cliphoop-cli/INSTALL.md](skills/cliphoop-cli/INSTALL.md) 运行一键脚本从 GitHub Releases（`releases/latest/download/`）下载单文件 CLI，再执行 `cliphoop models download --json` 下载 5 个 FP16 ONNX 模型即可使用。
+
 ## 它解决什么问题
 
 打完一场球，群里都在等集锦。1 小时的录像要剪出十几个进球，得从头拖到尾，剪完天都亮了。
@@ -405,6 +415,7 @@ App 通过 `modelName: "best"` 从 Bundle 加载模型（见 `ProcessingViewMode
 HighlightMoment/            SwiftUI macOS 应用（当前主力）
 VideoAnalysisSDK/           视频分析、切片与进球人分组（本地 Swift Package）
   Benchmarks/               三套人工标注回归基线（进球人分组策略对比）
+skills/cliphoop-cli/        AI Agent Skill（支持 `npx skills add griftt/HighlightMoment --skill cliphoop-cli` 免费安装）
 models/                     历史与当前检测模型的 .pt / .mlpackage 存档（命名规范见其 README）
 ball-yolo/                  YOLO 训练 / CoreML 导出 / 检测实验
 promo/                      自媒体宣发素材、宣传片工程与设计稿

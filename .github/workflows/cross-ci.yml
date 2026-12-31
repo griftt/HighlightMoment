@@ -53,6 +53,10 @@ jobs:
       - name: Run cargo clippy (cross workspace)
         run: cargo clippy --manifest-path cross/Cargo.toml --all-targets -- -D warnings
 
+      - name: Validate cliphoop-cli skill package & manifest sync
+        if: runner.os == 'Linux'
+        run: python3 cross/scripts/build_skillpay_package.py --verify-only
+
       - name: Synthetic video smoke test (cliphoop-cli doctor / clip / merge)
         shell: bash
         run: |
