@@ -1,5 +1,7 @@
 # HighlightMoment 跨平台 CLI Implementation Plan
 
+> **⚠️ 历史归档**：本实施计划对应的旧版 Python `highlightmoment-cli/` 已从仓库移除，由免 Python 单文件 Rust CLI `cliphoop-cli` 取代（源码位于 `cross/crates/cliphoop-cli/`，AI Agent Skill 位于 `skills/cliphoop-cli/`）。保留本文档仅作历史记录。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在仓库内新增自包含的 `highlightmoment-cli/` 目录，提供一套 Python CLI，在 Windows 和 macOS 上本地完成篮球录像的进球检测、剪辑和缩略图输出，并以 JSON + 固定错误码 + 日志文件的形式供 agent 调用。

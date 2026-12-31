@@ -263,7 +263,7 @@ pub fn draw_normalized_grid(frame: &RgbImage, step: f64) -> Result<RgbImage, Str
         return Ok(out);
     }
 
-    let line_rgb = [255, 230, 0]; // high-visibility yellow matching highlightmoment-cli
+    let line_rgb = [255, 230, 0]; // high-visibility yellow for normalized calibration grid
     let steps = (1.0 / step).round() as usize;
     let scale = if w >= 900 { 2 } else { 1 };
 

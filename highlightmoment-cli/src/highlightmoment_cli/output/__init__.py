@@ -1,1 +1,0 @@
-"""Result JSON schema helpers."""

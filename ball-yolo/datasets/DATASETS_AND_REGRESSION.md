@@ -56,7 +56,7 @@
 | --- | --- | --- |
 | `TC01` | `~/Desktop/篮球/1208/TC01_far_front_1080p_0211.MP4` | 1080p，8.9G（远景正面） |
 | `TC02` | `~/Desktop/篮球/1208/TC02_far_mid_1080p_0213.MP4` | 1080p，5.5G（远景中位） |
-| `TC03` | `~/Desktop/篮球/用户视频/TC03_far_topleft_4k60_0167.MP4` | 4K 60fps，4.8G，6m08s；项目真值 9 球见 `highlightmoment-cli/experiments/baseline_prompt_v2_mine_user.py`：`(24.56, 69.70, 95.16, 129.36, 210.48, 277.18, 318.95, 329.63, 356.19)` |
+| `TC03` | `~/Desktop/篮球/用户视频/TC03_far_topleft_4k60_0167.MP4` | 4K 60fps，4.8G，6m08s；项目真值 9 球（源自已移除的旧版 `highlightmoment-cli` 历史实验基线）：`(24.56, 69.70, 95.16, 129.36, 210.48, 277.18, 318.95, 329.63, 356.19)` |
 | `TC04` | `~/Desktop/篮球/1208/TC04_far_1080p_0212.MP4` | 1080p，5.3G（远景） |
 | `TC05` | `~/Desktop/篮球/1213/TC05_near_top_4k100_mine.MP4` | 4K 100fps，4.3G（近景篮顶） |
 | `TC06` | `~/Desktop/篮球/1124/TC06_near_top_1080p_0207.MP4` | 1080p，16G（近景篮顶） |
@@ -164,7 +164,7 @@ swift test --filter testPrecisionRecallWhenEnvProvided
 
 ### 2026-12-24：`gemini-decision-2` 精排验证（`20261223` 超远景 31 条）
 
-- **配置**：复用 `highlightmoment-cli` 生产链路（`clips.py` 远景 `rimW < 0.06` 正方形 ROI `9×` 篮筐宽、短边下限 `45%`、中心下偏 `8%`，缩放 `720×720`、`3.5s` 窗口 `[-1.5s, +2.0s]`、`2.0×` 慢放无声 MP4 + `gemini.py` `gemini-decision-2`、`resolution: high`、`v4` 提示词）。
+- **配置**：复用当时旧版 Python `highlightmoment-cli` 生产链路（已移除，现由 `cross/crates/cliphoop-core/src/goal_decision/` 承接；远景 `rimW < 0.06` 正方形 ROI `9×` 篮筐宽、短边下限 `45%`、中心下偏 `8%`，缩放 `720×720`、`3.5s` 窗口 `[-1.5s, +2.0s]`、`2.0×` 慢放无声 MP4 + `gemini-decision-2`、`resolution: high`、`v4` 提示词）。
 - **样本**：`bench_20261223_31.json`（31 条：`20` 真进球 + `11` 条 `Player_B` 复核误报）。
 - **运行与消耗**：`31/31` 成功，`0` 报错，`0` 缓存命中；切片约 `42s`，4 并发 API `29.2s`，总耗时 `1m11s`；消耗 **`74,834` input tokens**（均值 **`2,414.0`/条**），`total_output_tokens = 0`。结果已缓存在 `~/Library/Caches/highlightmoment/decision/cache.json`，逐条明细见 `/Users/grifftwu/.gemini/antigravity/brain/b23dd812-c047-402a-bea6-617defd7de55/scratch/decision2_20261223_report.json`。
 

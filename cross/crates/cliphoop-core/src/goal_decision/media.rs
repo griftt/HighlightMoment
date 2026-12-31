@@ -60,8 +60,7 @@ pub struct ReviewClipPlan {
 }
 
 impl ReviewClipPlan {
-    /// Builds a review clip plan aligned with `highlightmoment-cli/decision/clips.py`
-    /// and `VideoAnalysisSDK/GoalDecisionMediaBuilder.swift`.
+    /// Builds a review clip plan aligned with `VideoAnalysisSDK/GoalDecisionMediaBuilder.swift`.
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         timestamp: f64,
@@ -175,8 +174,7 @@ pub fn should_use_rim_roi(
 }
 
 /// Computes a clamped, even-sized square crop centered slightly below the rim.
-/// Matches `highlightmoment-cli/decision/clips.py::compute_rim_roi_crop` and
-/// `VideoAnalysisSDK/GoalDecisionMediaBuilder.computeRimROICrop`.
+/// Matches `VideoAnalysisSDK/GoalDecisionMediaBuilder.computeRimROICrop`.
 pub fn compute_rim_roi_crop(
     rim_box: Rect,
     frame_width: usize,

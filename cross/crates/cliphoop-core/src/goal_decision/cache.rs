@@ -10,7 +10,7 @@ use super::models::{GoalDecisionAnswer, GoalDecisionMedia};
 static NEXT_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// Thread-safe persistent SHA-256 cache for cloud decision answers,
-/// aligned with `highlightmoment-cli/decision/cache.py` and `VideoAnalysisSDK/GoalDecisionCache.swift`.
+/// aligned with `VideoAnalysisSDK/GoalDecisionCache.swift`.
 pub struct GoalDecisionCache {
     file_path: PathBuf,
     entries: Mutex<BTreeMap<String, GoalDecisionAnswer>>,

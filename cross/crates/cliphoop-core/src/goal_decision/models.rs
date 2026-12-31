@@ -379,7 +379,7 @@ impl GoalDecisionError {
     }
 }
 
-/// Configuration for cloud goal decision review, aligned with `highlightmoment-cli` and `VideoAnalysisSDK`.
+/// Configuration for cloud goal decision review, aligned with `VideoAnalysisSDK`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GoalDecisionConfig {
@@ -490,7 +490,7 @@ impl GoalDecisionConfig {
         Ok(())
     }
 
-    /// Unified threshold classification aligned with `highlightmoment-cli` and `VideoAnalysisSDK`:
+    /// Unified threshold classification aligned with `VideoAnalysisSDK`:
     /// only explicit made-goal outcomes at or above `confirm_threshold` confirm.
     pub fn classify(
         &self,
