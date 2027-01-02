@@ -43,10 +43,15 @@ impl SimpleIoUTracker {
         }
     }
 
+    /// Assigns track ids to `detections`.
+    ///
+    /// The returned vector is aligned with `detections` (same length, same order):
+    /// `assigned[i]` always describes `detections[i]`. Greedy IoU pairing may visit
+    /// detections out of order, so assignments are stored in a per-detection slot and
+    /// only collapsed into the output vector after all detections are placed.
     pub fn update(&mut self, detections: &[(f32, Rect)]) -> Vec<TrackedPerson> {
-        let mut assigned = Vec::with_capacity(detections.len());
+        let mut slots: Vec<Option<TrackedPerson>> = vec![None; detections.len()];
         let mut used_tracks = BTreeSet::new();
-        let mut used_dets = BTreeSet::new();
 
         let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
         for (di, &(_, box_rect)) in detections.iter().enumerate() {
@@ -60,10 +65,9 @@ impl SimpleIoUTracker {
         pairs.sort_by(|a, b| b.0.total_cmp(&a.0));
 
         for (_, di, tid) in pairs {
-            if used_dets.contains(&di) || used_tracks.contains(&tid) {
+            if slots[di].is_some() || used_tracks.contains(&tid) {
                 continue;
             }
-            used_dets.insert(di);
             used_tracks.insert(tid);
             let (conf, box_rect) = detections[di];
             self.tracks.insert(
@@ -73,7 +77,7 @@ impl SimpleIoUTracker {
                     missed: 0,
                 },
             );
-            assigned.push(TrackedPerson {
+            slots[di] = Some(TrackedPerson {
                 track_id: tid,
                 confidence: conf,
                 box_rect,
@@ -81,7 +85,7 @@ impl SimpleIoUTracker {
         }
 
         for (di, &(conf, box_rect)) in detections.iter().enumerate() {
-            if used_dets.contains(&di) {
+            if slots[di].is_some() {
                 continue;
             }
             let tid = self.next_id;
@@ -93,12 +97,17 @@ impl SimpleIoUTracker {
                     missed: 0,
                 },
             );
-            assigned.push(TrackedPerson {
+            slots[di] = Some(TrackedPerson {
                 track_id: tid,
                 confidence: conf,
                 box_rect,
             });
         }
+
+        let assigned: Vec<TrackedPerson> = slots
+            .into_iter()
+            .map(|slot| slot.expect("every detection slot is filled"))
+            .collect();
 
         let active_ids: BTreeSet<usize> = assigned.iter().map(|p| p.track_id).collect();
         let mut expired = Vec::new();
